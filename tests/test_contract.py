@@ -1,0 +1,127 @@
+"""The API contract is checked for internal consistency, and against the real app routes.
+
+When routers are added (weeks 2-5) the route-coverage test fails any route that is not listed in
+app/api/contract.py, so no endpoint can ship without a named permission and scope.
+"""
+from __future__ import annotations
+
+from app.api.contract import ENDPOINTS
+from app.config import Settings
+from app.domain.roles import Permission, Role, roles_with
+from app.factory import create_app
+from tests.conftest import valid_env
+
+IDEMPOTENT_REQUIRED = {
+    ("POST", "/api/applications"), ("POST", "/api/claims"), ("POST", "/api/securities-requests"),
+    ("POST", "/api/applications/{application_id}/consent"),
+    ("POST", "/api/companies/{company_id}/deductions/approve"),
+    ("POST", "/api/companies/{company_id}/payroll-exports"),
+    ("POST", "/api/underwriting/applications/{application_id}/issue"),
+}
+
+
+def test_method_and_path_pairs_are_unique():
+    pairs = [(e.method, e.path) for e in ENDPOINTS]
+    assert len(pairs) == len(set(pairs))
+
+
+def test_paths_live_under_api_and_methods_are_known():
+    for e in ENDPOINTS:
+        assert e.path.startswith("/api/")
+        assert e.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
+        assert 1 <= e.week <= 6
+
+
+def test_public_endpoints_have_no_permission_and_protected_ones_do():
+    for e in ENDPOINTS:
+        if e.public:
+            assert e.permission is None and e.scope == "public", e
+        else:
+            assert e.permission is not None, f"{e.method} {e.path} has no permission"
+
+
+def test_only_auth_and_health_endpoints_are_public():
+    for e in ENDPOINTS:
+        if e.public:
+            assert e.path == "/api/health" or e.path.startswith("/api/auth/"), e.path
+
+
+def test_every_protected_endpoint_is_reachable_by_some_role():
+    for e in ENDPOINTS:
+        if e.permission:
+            assert roles_with(e.permission), e
+
+
+def test_scope_kind_matches_the_path():
+    for e in ENDPOINTS:
+        if "{company_id}" in e.path:
+            assert e.scope == "company", e.path
+        if e.path.startswith("/api/underwriting/"):
+            assert e.scope == "provider", e.path
+        if e.path.startswith("/api/admin/"):
+            assert e.scope == "global", e.path
+        if e.scope == "self":
+            assert "{company_id}" not in e.path
+
+
+def test_company_endpoints_are_for_hr_roles_and_super_admin_only():
+    for e in ENDPOINTS:
+        if e.scope == "company" and e.permission:
+            assert roles_with(e.permission) == {Role.COMPANY_HR, Role.GROUP_ADMIN, Role.SUPER_ADMIN}, e.path
+
+
+def test_underwriting_endpoints_are_for_underwriters_and_super_admin_only():
+    for e in ENDPOINTS:
+        if e.path.startswith("/api/underwriting/"):
+            assert roles_with(e.permission) == {Role.UNDERWRITER, Role.SUPER_ADMIN}, e.path
+
+
+def test_employees_cannot_reach_staff_endpoints():
+    for e in ENDPOINTS:
+        if e.permission and (e.path.startswith(("/api/admin/", "/api/underwriting/")) or e.scope == "company"):
+            assert Role.EMPLOYEE not in roles_with(e.permission), e.path
+
+
+def test_hr_roles_cannot_reach_claims_applications_or_policies():
+    for e in ENDPOINTS:
+        if e.path.startswith(("/api/claims", "/api/applications", "/api/policies", "/api/underwriting")):
+            allowed = roles_with(e.permission)
+            assert not ({Role.COMPANY_HR, Role.GROUP_ADMIN} & allowed), e.path
+
+
+def test_super_admin_reaches_every_staff_endpoint():
+    """Decision: super admin has access to everything. Only the employee self-service endpoints
+    (own purchases, claims, dependents) are not for it."""
+    from app.domain.roles import SELF_SERVICE
+    for e in ENDPOINTS:
+        if e.permission and e.permission not in SELF_SERVICE:
+            assert Role.SUPER_ADMIN in roles_with(e.permission), f"{e.method} {e.path}"
+        if e.permission in SELF_SERVICE:
+            assert Role.SUPER_ADMIN not in roles_with(e.permission), f"{e.method} {e.path}"
+
+
+def test_money_and_state_creating_writes_are_idempotent():
+    declared = {(e.method, e.path) for e in ENDPOINTS if e.idempotent}
+    assert declared >= IDEMPOTENT_REQUIRED
+    for e in ENDPOINTS:
+        if e.idempotent:
+            assert e.method == "POST"
+
+
+def test_every_permission_is_used_by_an_endpoint():
+    used = {e.permission for e in ENDPOINTS if e.permission}
+    unused = set(Permission) - used
+    # USER_MANAGE is reserved for super-admin-only account administration added with the admin module.
+    assert unused <= {Permission.USER_MANAGE}, unused
+
+
+def test_every_app_route_is_in_the_contract():
+    app = create_app(Settings.from_env(valid_env()))
+    listed = {(e.method, e.path) for e in ENDPOINTS}
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        methods = getattr(route, "methods", None) or set()
+        if not path.startswith("/api/") or path.startswith("/api/_t/"):
+            continue
+        for m in methods - {"HEAD", "OPTIONS"}:
+            assert (m, path) in listed, f"{m} {path} is not in app/api/contract.py"

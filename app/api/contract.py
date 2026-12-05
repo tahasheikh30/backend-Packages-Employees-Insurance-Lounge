@@ -1,0 +1,107 @@
+"""The API contract: the single source of truth for every endpoint.
+
+Each endpoint names ONE permission (or is public / any signed-in user). Allowed roles are derived
+from app.domain.roles, never repeated here. docs/API_CONTRACT.md is generated from this file, and
+tests/test_contract.py fails if a route exists in the app that is not listed here.
+
+scope:  public | self (caller's own records) | company (path company_id must be in the caller's
+        scope) | provider (restricted to the underwriter's provider grants) | global
+idempotent: the request needs an Idempotency-Key header (money or state creating writes).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.domain.roles import Permission as P
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    method: str
+    path: str
+    summary: str
+    permission: P | None          # None for public and for 'any signed-in user' endpoints
+    scope: str
+    public: bool = False
+    idempotent: bool = False
+    week: int = 1                 # build week in which it is delivered
+
+
+def E(method: str, path: str, summary: str, permission: P | None, scope: str, *,
+      public: bool = False, idempotent: bool = False, week: int = 1) -> Endpoint:
+    return Endpoint(method, path, summary, permission, scope, public, idempotent, week)
+
+
+ENDPOINTS: tuple[Endpoint, ...] = (
+    # ---- platform and authentication (weeks 1-2)
+    E("GET", "/api/health", "Liveness check", None, "public", public=True, week=1),
+    E("POST", "/api/auth/login", "Step 1: username and password; sends the email OTP", None, "public", public=True, week=2),
+    E("POST", "/api/auth/otp/verify", "Step 2: verify the emailed OTP and receive the session token", None, "public", public=True, week=2),
+    E("POST", "/api/auth/otp/resend", "Resend the OTP (rate limited)", None, "public", public=True, week=2),
+    E("POST", "/api/auth/password/forgot", "Send a password-reset OTP (same answer for unknown accounts)", None, "public", public=True, week=2),
+    E("POST", "/api/auth/password/reset", "Reset the password with the OTP", None, "public", public=True, week=2),
+    E("POST", "/api/auth/password/change", "Change own password (forced on first sign-in)", P.PROFILE_READ_OWN, "self", week=2),
+    E("POST", "/api/auth/logout", "End the session", P.PROFILE_READ_OWN, "self", week=2),
+    E("GET", "/api/me", "Signed-in user, role and grants", P.PROFILE_READ_OWN, "self", week=2),
+    E("GET", "/api/me/employments", "Own employments (one per company)", P.PROFILE_READ_OWN, "self", week=2),
+    # ---- employee
+    E("GET", "/api/dependents", "Own dependents (masked ID numbers)", P.DEPENDENT_MANAGE_OWN, "self", week=3),
+    E("POST", "/api/dependents", "Add a dependent", P.DEPENDENT_MANAGE_OWN, "self", week=3),
+    E("PATCH", "/api/dependents/{dependent_id}", "Edit a dependent", P.DEPENDENT_MANAGE_OWN, "self", week=3),
+    E("DELETE", "/api/dependents/{dependent_id}", "Remove a dependent", P.DEPENDENT_MANAGE_OWN, "self", week=3),
+    E("GET", "/api/catalogue/products", "Products and active plans with employee prices", P.CATALOGUE_READ, "global", week=3),
+    E("GET", "/api/catalogue/products/{product_id}", "One product with plans and terms", P.CATALOGUE_READ, "global", week=3),
+    E("POST", "/api/quotes", "Price a plan for the employee and members (no data saved)", P.QUOTE_CREATE_OWN, "self", week=3),
+    E("POST", "/api/applications", "Submit a purchase request for underwriting review", P.APPLICATION_CREATE_OWN, "self", idempotent=True, week=3),
+    E("GET", "/api/applications", "Own applications", P.APPLICATION_READ_OWN, "self", week=3),
+    E("GET", "/api/applications/{application_id}", "One own application with status history", P.APPLICATION_READ_OWN, "self", week=3),
+    E("POST", "/api/applications/{application_id}/withdraw", "Withdraw before approval", P.APPLICATION_CREATE_OWN, "self", week=3),
+    E("POST", "/api/applications/{application_id}/consent", "Give electronic consent to the payroll deduction", P.CONSENT_GIVE_OWN, "self", idempotent=True, week=4),
+    E("GET", "/api/policies", "Own policies (the wallet)", P.POLICY_READ_OWN, "self", week=4),
+    E("GET", "/api/policies/{policy_id}", "One own policy", P.POLICY_READ_OWN, "self", week=4),
+    E("POST", "/api/claims", "Intimate a claim; routed to the provider's underwriters", P.CLAIM_CREATE_OWN, "self", idempotent=True, week=5),
+    E("GET", "/api/claims", "Own claims and status", P.CLAIM_READ_OWN, "self", week=5),
+    E("GET", "/api/claims/{claim_id}", "One own claim", P.CLAIM_READ_OWN, "self", week=5),
+    E("POST", "/api/claims/{claim_id}/documents", "Upload a claim document (PDF/JPEG/PNG, 10 MB)", P.CLAIM_CREATE_OWN, "self", week=5),
+    E("POST", "/api/securities-requests", "Request an IGI Securities account", P.SECURITIES_REQUEST_OWN, "self", idempotent=True, week=5),
+    # ---- company HR and group admin (never claims or medical details)
+    E("GET", "/api/hr/companies", "Companies the caller may manage", P.EMPLOYMENT_READ, "company", week=2),
+    E("GET", "/api/companies/{company_id}/employments", "Employees of one company", P.EMPLOYMENT_READ, "company", week=2),
+    E("POST", "/api/companies/{company_id}/employments", "Add an employee", P.EMPLOYMENT_MANAGE, "company", week=2),
+    E("PATCH", "/api/companies/{company_id}/employments/{employment_id}", "Edit an employee", P.EMPLOYMENT_MANAGE, "company", week=2),
+    E("POST", "/api/companies/{company_id}/employments/{employment_id}/deactivate", "Remove an employee (offboarding)", P.EMPLOYMENT_MANAGE, "company", week=2),
+    E("POST", "/api/companies/{company_id}/employments/upload", "Bulk upload the employee master (Excel)", P.EMPLOYMENT_MANAGE, "company", week=2),
+    E("GET", "/api/companies/{company_id}/enrollments", "Who enrolled in what, with premium (no medical detail)", P.ENROLLMENT_READ, "company", week=4),
+    E("GET", "/api/companies/{company_id}/deductions", "Scheduled deductions by period", P.DEDUCTION_READ, "company", week=4),
+    E("POST", "/api/companies/{company_id}/deductions/approve", "Approve a period's deductions", P.DEDUCTION_APPROVE, "company", idempotent=True, week=4),
+    E("GET", "/api/companies/{company_id}/payroll-formats", "Company deduction file formats", P.PAYROLL_FORMAT_MANAGE, "company", week=4),
+    E("PUT", "/api/companies/{company_id}/payroll-formats/{format_id}", "Create or change a deduction file format", P.PAYROLL_FORMAT_MANAGE, "company", week=4),
+    E("GET", "/api/companies/{company_id}/payroll-exports", "Generated deduction files", P.PAYROLL_EXPORT, "company", week=4),
+    E("POST", "/api/companies/{company_id}/payroll-exports", "Generate the deduction file for a period", P.PAYROLL_EXPORT, "company", idempotent=True, week=4),
+    # ---- underwriting
+    E("GET", "/api/underwriting/applications", "Review queue", P.APPLICATION_REVIEW, "provider", week=4),
+    E("GET", "/api/underwriting/applications/{application_id}", "Application with the employee's details", P.APPLICATION_REVIEW, "provider", week=4),
+    E("POST", "/api/underwriting/applications/{application_id}/start-review", "Take an application into review", P.APPLICATION_REVIEW, "provider", week=4),
+    E("POST", "/api/underwriting/applications/{application_id}/request-info", "Ask the employee for more information", P.APPLICATION_REVIEW, "provider", week=4),
+    E("POST", "/api/underwriting/applications/{application_id}/approve", "Approve", P.APPLICATION_REVIEW, "provider", week=4),
+    E("POST", "/api/underwriting/applications/{application_id}/reject", "Reject with a reason", P.APPLICATION_REVIEW, "provider", week=4),
+    E("POST", "/api/underwriting/applications/{application_id}/issue", "Enter the policy number and dates; the policy is issued", P.POLICY_ISSUE, "provider", idempotent=True, week=4),
+    E("PATCH", "/api/underwriting/policies/{policy_id}", "Update the policy number or dates", P.POLICY_ISSUE, "provider", week=4),
+    E("GET", "/api/underwriting/plans", "Plans of the underwriter's providers", P.PLAN_MANAGE, "provider", week=3),
+    E("POST", "/api/underwriting/plans", "Add a plan", P.PLAN_MANAGE, "provider", week=3),
+    E("PATCH", "/api/underwriting/plans/{plan_id}", "Modify a plan", P.PLAN_MANAGE, "provider", week=3),
+    E("DELETE", "/api/underwriting/plans/{plan_id}", "Retire a plan (soft delete)", P.PLAN_MANAGE, "provider", week=3),
+    E("PUT", "/api/underwriting/plans/{plan_id}/rates", "Replace a plan's rate table", P.PLAN_MANAGE, "provider", week=3),
+    E("PUT", "/api/underwriting/products/{product_id}/discount", "Set the flat employee discount percentage", P.DISCOUNT_MANAGE, "provider", week=3),
+    E("GET", "/api/underwriting/claims", "Claims routed to the underwriter's providers", P.CLAIM_PROCESS, "provider", week=5),
+    E("POST", "/api/underwriting/claims/{claim_id}/status", "Move a claim to its next status", P.CLAIM_PROCESS, "provider", week=5),
+    # ---- administration
+    E("GET", "/api/admin/users", "List accounts", P.HR_USER_MANAGE, "global", week=2),
+    E("POST", "/api/admin/users", "Create an account (HR accounts for group admins)", P.HR_USER_MANAGE, "global", week=2),
+    E("PATCH", "/api/admin/users/{user_id}", "Edit, activate or deactivate an account", P.HR_USER_MANAGE, "global", week=2),
+    E("POST", "/api/admin/users/{user_id}/reset-password", "Issue a new temporary password", P.HR_USER_MANAGE, "global", week=2),
+    E("PUT", "/api/admin/users/{user_id}/grants", "Set company or provider grants", P.HR_USER_MANAGE, "global", week=2),
+    E("GET", "/api/admin/companies", "List companies", P.COMPANY_MANAGE, "global", week=2),
+    E("POST", "/api/admin/companies", "Create a company", P.COMPANY_MANAGE, "global", week=2),
+    E("GET", "/api/admin/audit", "Audit log with chain verification", P.AUDIT_READ, "global", week=2),
+)
