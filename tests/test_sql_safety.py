@@ -1,0 +1,48 @@
+"""SQL is composed ONLY from constant fragments chosen by our own code; every value is a bound parameter.
+This test fails if anyone interpolates anything else into an f-string inside a repository."""
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+REPOS = Path(__file__).resolve().parent.parent / "app" / "repositories"
+
+# file -> interpolations that are allowed there, with the reason each one is safe.
+ALLOWED = {
+    "users.py": {"_COLS", "suffix", "where"},                    # constant column list; constant FOR UPDATE suffix; constant WHERE built from literals
+    "base.py": {"column"},                                       # always a literal passed by repository code to scope_clause
+    "employments.py": {"_LIST_COLS", "base", "clause", "suffix", "sets", "c", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
+    "companies.py": {"clause"},
+    "audit.py": {"' AND '.join(where)"},
+    "otp.py": {"_COLS", "suffix"},
+    "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
+}
+
+
+def interpolations(path: Path):
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.JoinedStr):
+            for part in node.values:
+                if isinstance(part, ast.FormattedValue):
+                    yield ast.unparse(part.value), node.lineno
+
+
+def test_repositories_interpolate_only_approved_constant_fragments():
+    bad = []
+    for f in sorted(REPOS.glob("*.py")):
+        for expr, line in interpolations(f):
+            if expr not in ALLOWED.get(f.name, set()):
+                bad.append(f"{f.name}:{line} interpolates {expr}")
+    assert not bad, bad
+
+
+def test_the_one_dynamic_column_list_is_checked_against_an_allow_list():
+    src = (REPOS / "employments.py").read_text()
+    assert 'allowed = {"work_email", "department", "grade", "joining_date", "extra"}' in src
+    assert "cols = [k for k in fields if k in allowed]" in src
+
+
+def test_no_repository_builds_sql_with_percent_formatting_or_format():
+    for f in REPOS.glob("*.py"):
+        text = f.read_text()
+        assert '" % ' not in text and "' % " not in text and ".format(" not in text, f.name

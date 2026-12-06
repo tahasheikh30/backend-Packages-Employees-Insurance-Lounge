@@ -38,6 +38,8 @@ def valid_env() -> dict[str, str]:
     key2 = base64.b64encode(b"b" * 32).decode()
     return {
         "ENVIRONMENT": "test",
+        "NOTIFIER": "console",
+        "BCRYPT_ROUNDS": "4",
         "DATABASE_URL": DEFAULT_URL,
         "JWT_SECRET": "j" * 48,
         "FIELD_ENCRYPTION_KEY": key,
@@ -78,3 +80,9 @@ def conn(db_url: str) -> Iterator[psycopg2.extensions.connection]:
 @pytest.fixture
 def world(conn: psycopg2.extensions.connection) -> factories.World:
     return factories.build_world(conn)
+
+
+@pytest.fixture
+def env(conn):
+    from tests.env import Env
+    return Env(conn)

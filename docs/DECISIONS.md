@@ -12,6 +12,14 @@
 9. Security sign-off: InfoSec team and Head of IT.
 10. Super admin has access to everything (every company and provider, all HR, underwriting and admin functions). Excluded only: employee self-service actions (own purchases, claims, dependents), because a platform account has no employment. Because the role is so powerful: OTP on every sign-in, a very small number of accounts, and every access to sensitive data is written to the audit log.
 
+11. Employees sign in with their work email, or their employee number when exactly one person holds it (employee numbers repeat across companies; the work email always works). **Please confirm.**
+12. Employee accounts are created when the employee is added to the master (single add or Excel upload) and receive a temporary password by email; they must change it at first sign-in.
+13. HR edits employment fields only (email, department, grade, joining date). Identity fields (name, CNIC) are set when the person is first created and are not overwritten by another company's upload.
+14. A bulk upload accepts the valid rows and reports the rejected ones with row, field and reason (never the CNIC value). Maximum 5,000 rows and 10 MB per file.
+15. Offboarding an employee's last active employment switches their sign-in off immediately; a rehire switches it back on with a new temporary password.
+16. Signing out ends every session of the account.
+17. Email OTP code delivery is queued in an outbox and removed once sent; one-time codes and temporary passwords are never kept after delivery.
+
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
 * Hosting target and staging environment; InfoSec rules on where employee data may be hosted.

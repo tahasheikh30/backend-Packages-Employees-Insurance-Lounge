@@ -1,0 +1,200 @@
+"""Sign-in: password, then an emailed one-time code. Also password change and reset.
+
+Design rules carried over from the Attendance app, plus its two findings designed out:
+* Role and grants are read from the database on every request; the token only identifies.
+* Wrong credentials, unknown accounts and locked accounts all answer identically.
+* Lockout is per ACCOUNT, never per IP, so offices sharing one address cannot lock each other out
+  (ATT-11). Wrong password changes and wrong codes count toward the same account lockout.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from app.domain.access import CurrentUser
+from app.domain.errors import RateLimited, Unauthorized
+from app.domain.otp import OtpPolicy, code_matches, generate_code, hash_code
+from app.domain.passwords import validate_new_password
+from app.domain.ports import Clock, PasswordHasher, TokenCodec
+from app.domain.records import UserRecord
+from app.repositories.unit_of_work import UnitOfWork
+from app.services import audit
+
+GENERIC_LOGIN = "Invalid credentials, or the account is temporarily locked"
+GENERIC_CODE = "The code is invalid or has expired"
+LOCK_AFTER = 5
+LOCK_MINUTES = 15
+
+
+@dataclass(frozen=True)
+class SessionResult:
+    token: str
+    must_change_password: bool
+
+
+class AuthService:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher, tokens: TokenCodec,
+                 policy: OtpPolicy, otp_key: bytes) -> None:
+        self._uow, self._clock, self._hasher, self._tokens = uow, clock, hasher, tokens
+        self._policy, self._otp_key = policy, otp_key
+
+    # ------------------------------------------------------------------ step 1: password
+    def login(self, identifier: str, password: str) -> UUID:
+        challenge: UUID | None = None
+        with self._uow() as uow:
+            now = self._clock.now()
+            user = uow.users.find_for_login(identifier)
+            if user is None or not user.is_active or user.is_locked(now):
+                self._hasher.verify_decoy(password)
+            elif not self._hasher.verify(password, user.password_hash):
+                uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
+                audit.record(uow, None, "auth.login_failed", entity_type="user", entity_id=user.id)
+            else:
+                challenge = self._issue_otp(uow, user, "login", enforce_resend=False)
+                audit.record(uow, user.id, "auth.password_ok", entity_type="user", entity_id=user.id)
+        if challenge is None:
+            raise Unauthorized(GENERIC_LOGIN)
+        return challenge
+
+    # ------------------------------------------------------------------ step 2: code
+    def verify_login_code(self, challenge_id: UUID, code: str) -> SessionResult:
+        result: SessionResult | None = None
+        with self._uow() as uow:
+            now = self._clock.now()
+            user = self._check_code(uow, challenge_id, code, "login")
+            if user is not None:
+                uow.users.register_success(user.id, now)
+                audit.record(uow, user.id, "auth.login", entity_type="user", entity_id=user.id)
+                result = SessionResult(self._tokens.issue(user.id, user.fingerprint), user.must_change_password)
+        if result is None:
+            raise Unauthorized(GENERIC_CODE)
+        return result
+
+    def resend_code(self, challenge_id: UUID) -> UUID:
+        """New code for an existing challenge. Unknown challenges get a plausible id and no email."""
+        with self._uow() as uow:
+            old = uow.otp.get(challenge_id)
+            user = uow.users.get(old.user_id) if old else None
+            if old is None or user is None or not user.is_active:
+                return uuid4()
+            return self._issue_otp(uow, user, old.purpose, enforce_resend=True)
+
+    # ------------------------------------------------------------------ password reset
+    def forgot_password(self, identifier: str) -> UUID:
+        """Always answers the same way, whether or not the account exists."""
+        with self._uow() as uow:
+            user = uow.users.find_for_login(identifier)
+            if user is None or not user.is_active:
+                return uuid4()
+            try:
+                challenge = self._issue_otp(uow, user, "password_reset", enforce_resend=True)
+            except RateLimited:
+                return uuid4()
+            audit.record(uow, None, "auth.password_reset_requested", entity_type="user", entity_id=user.id)
+            return challenge
+
+    def reset_password(self, challenge_id: UUID, code: str, new_password: str) -> None:
+        done = False
+        with self._uow() as uow:
+            user = self._check_code(uow, challenge_id, code, "password_reset", consume_on_success=False)
+            if user is not None:
+                validate_new_password(new_password, username=user.username)   # raises 422 before the code is spent
+                uow.otp.consume(challenge_id, self._clock.now())
+                uow.users.set_password(user.id, self._hasher.hash(new_password), self._clock.now(), must_change=False)
+                audit.record(uow, None, "auth.password_reset", entity_type="user", entity_id=user.id)
+                done = True
+        if not done:
+            raise Unauthorized(GENERIC_CODE)
+
+    def change_password(self, user_id: UUID, current: str, new: str) -> SessionResult:
+        result: SessionResult | None = None
+        with self._uow() as uow:
+            now = self._clock.now()
+            user = uow.users.get(user_id, for_update=True)
+            if user is None or not user.is_active or user.is_locked(now):
+                raise Unauthorized("Not allowed")
+            if self._hasher.verify(current, user.password_hash):
+                validate_new_password(new, username=user.username, old=current)
+                uow.users.set_password(user.id, self._hasher.hash(new), now, must_change=False)
+                audit.record(uow, user.id, "auth.password_changed", entity_type="user", entity_id=user.id)
+                fresh = uow.users.get(user.id)
+                assert fresh is not None
+                result = SessionResult(self._tokens.issue(fresh.id, fresh.fingerprint), False)
+            else:
+                # Counts toward the ACCOUNT's lockout only, never an IP-wide one.
+                uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
+                audit.record(uow, user.id, "auth.password_change_failed", entity_type="user", entity_id=user.id)
+        if result is None:
+            raise Unauthorized("The current password is incorrect")
+        return result
+
+    def logout(self, user_id: UUID) -> None:
+        with self._uow() as uow:
+            uow.users.revoke_sessions(user_id, self._clock.now())
+            audit.record(uow, user_id, "auth.logout", entity_type="user", entity_id=user_id)
+
+    def profile(self, user_id: UUID) -> dict[str, object]:
+        with self._uow() as uow:
+            user = uow.users.get(user_id)
+            if user is None:
+                raise Unauthorized("Invalid or expired session")
+            return {"id": user.id, "username": user.username, "email": user.email, "role": user.role.value,
+                    "must_change_password": user.must_change_password,
+                    "company_ids": sorted(uow.users.company_grants(user.id)) if user.role.value == "company_hr" else [],
+                    "provider_ids": sorted(uow.users.provider_grants(user.id)) if user.role.value == "underwriter" else []}
+
+    # ------------------------------------------------------------------ every request
+    def authenticate(self, token: str) -> CurrentUser:
+        claims = self._tokens.decode(token)
+        with self._uow() as uow:
+            user = uow.users.get(claims.user_id)
+            if (user is None or not user.is_active or user.fingerprint != claims.fingerprint
+                    or claims.issued_at <= user.sessions_valid_after.timestamp()):
+                raise Unauthorized("Invalid or expired session")
+            return CurrentUser(
+                id=user.id, role=user.role, person_id=user.person_id,
+                company_grants=uow.users.company_grants(user.id),
+                provider_grants=uow.users.provider_grants(user.id),
+                employment_company_ids=uow.users.employment_company_ids(user.person_id) if user.person_id else frozenset(),
+                is_active=True, must_change_password=user.must_change_password)
+
+    # ------------------------------------------------------------------ internals
+    def _issue_otp(self, uow: UnitOfWork, user: UserRecord, purpose: str, *, enforce_resend: bool) -> UUID:
+        now, p = self._clock.now(), self._policy
+        if uow.otp.count_since(user.id, purpose, now - timedelta(hours=1)) >= p.max_per_hour:
+            raise RateLimited("Too many codes requested. Try again later")
+        last = uow.otp.latest_created_at(user.id, purpose)
+        if enforce_resend and last is not None and (now - last).total_seconds() < p.resend_seconds:
+            raise RateLimited("Please wait a moment before asking for another code")
+        uow.otp.burn_open(user.id, purpose, now)
+        challenge_id, code = uuid4(), generate_code()
+        uow.otp.create(challenge_id, user.id, purpose, hash_code(code, challenge_id, self._otp_key), now,
+                       now + timedelta(seconds=p.ttl_seconds), p.max_attempts)
+        template = "otp_login" if purpose == "login" else "otp_password_reset"
+        uow.outbox.enqueue(user.email, template, {"code": code, "minutes": p.ttl_seconds // 60}, now)
+        return challenge_id
+
+    def _check_code(self, uow: UnitOfWork, challenge_id: UUID, code: str, purpose: str, *,
+                    consume_on_success: bool = True) -> UserRecord | None:
+        """The user if the code is right; None for every kind of failure (the caller answers generically).
+        A wrong code counts toward the attempt limit AND the account lockout."""
+        now = self._clock.now()
+        ch = uow.otp.get(challenge_id, for_update=True)
+        if (ch is None or ch.purpose != purpose or ch.consumed_at is not None or ch.expires_at <= now
+                or ch.attempts >= ch.max_attempts):
+            return None
+        user = uow.users.get(ch.user_id, for_update=True)
+        if user is None or not user.is_active or user.is_locked(now):
+            return None
+        if code_matches(code, challenge_id, self._otp_key, ch.code_hash):
+            if consume_on_success:
+                uow.otp.consume(challenge_id, now)
+            return user
+        attempts = uow.otp.add_attempt(challenge_id)
+        if attempts >= ch.max_attempts:
+            uow.otp.consume(challenge_id, now)
+        uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
+        audit.record(uow, None, "auth.code_failed", entity_type="user", entity_id=user.id)
+        return None

@@ -1,35 +1,54 @@
-"""Application factory. Builds the FastAPI app from Settings; routers are added per module."""
+"""Application factory. Builds the FastAPI app from Settings and an optional Container."""
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.routers import admin, auth, hr
 from app.config import Settings
+from app.container import Container
+from app.core.ratelimit import SlidingWindowLimiter
 from app.domain.errors import AppError
+from app.middleware.limits import BodyLimitMiddleware, RateLimitMiddleware
 from app.middleware.security import CatchAllMiddleware, NulGuardMiddleware, SecurityHeadersMiddleware
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, container: Container | None = None) -> FastAPI:
     app = FastAPI(
         title="Packages Employees Insurance Lounge",
         docs_url="/api/docs" if settings.enable_docs else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if settings.enable_docs else None,
     )
+    app.state.container = container
 
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         return JSONResponse({"detail": exc.message, "code": exc.code}, status_code=exc.status_code)
 
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # Field names and plain reasons only; the submitted values are never echoed back.
+        problems = [{"field": ".".join(str(p) for p in e["loc"][1:]), "message": e["msg"]} for e in exc.errors()]
+        return JSONResponse({"detail": "Validation failed", "code": "validation_failed", "errors": problems}, status_code=422)
+
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    # Order matters: the last added is the outermost.
+    app.include_router(auth.router)
+    app.include_router(hr.router)
+    app.include_router(admin.router)
+
+    # Order matters: the first added is the innermost, the last the outermost.
     app.add_middleware(CatchAllMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(NulGuardMiddleware)
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.max_body_bytes)
+    app.add_middleware(RateLimitMiddleware, general=SlidingWindowLimiter(settings.rate_limit_per_ip),
+                       auth=SlidingWindowLimiter(settings.auth_rate_limit_per_ip), trusted_proxies=settings.trusted_proxies)
+    app.add_middleware(SecurityHeadersMiddleware)
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,

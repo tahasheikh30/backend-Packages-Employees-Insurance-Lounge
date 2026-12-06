@@ -13,6 +13,7 @@
 | 2 | GET | `/api/admin/users` | List accounts | `hr_user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/users` | Create an account (HR accounts for group admins) | `hr_user.manage` | group_admin, super_admin | global |  |
 | 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `hr_user.manage` | group_admin, super_admin | global |  |
+| 2 | GET | `/api/admin/users/{user_id}/grants` | Read an account's company or provider grants | `hr_user.manage` | group_admin, super_admin | global |  |
 | 2 | PUT | `/api/admin/users/{user_id}/grants` | Set company or provider grants | `hr_user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/users/{user_id}/reset-password` | Issue a new temporary password | `hr_user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/auth/login` | Step 1: username and password; sends the email OTP | public | anyone | public |  |

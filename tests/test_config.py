@@ -78,3 +78,37 @@ def test_true_and_false_are_accepted(word, expected):
 def test_integer_settings_are_range_checked(name, value):
     with pytest.raises(ConfigError):
         Settings.from_env(env(**{name: value}))
+
+
+# ---------------------------------------------------------------- week 2 settings
+def test_console_notifier_is_refused_in_production():
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(ENVIRONMENT="production", NOTIFIER="console"))
+
+
+def test_smtp_notifier_needs_a_host_and_sender():
+    base = {k: v for k, v in valid_env().items() if k != "NOTIFIER"}
+    with pytest.raises(ConfigError):
+        Settings.from_env(base)                                   # default is smtp, but no host
+    with pytest.raises(ConfigError):
+        Settings.from_env({**base, "SMTP_HOST": "mail.example.org"})
+    s = Settings.from_env({**base, "SMTP_HOST": "mail.example.org", "SMTP_FROM": "lounge@example.org"})
+    assert s.notifier == "smtp" and s.smtp_port == 587
+
+
+def test_unknown_notifier_is_refused():
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(NOTIFIER="carrier-pigeon"))
+
+
+@pytest.mark.parametrize("name,value", [("BCRYPT_ROUNDS", "3"), ("BCRYPT_ROUNDS", "20"), ("RATE_LIMIT_PER_IP", "1"),
+                                        ("AUTH_RATE_LIMIT_PER_IP", "0"), ("MAX_BODY_BYTES", "10"), ("SMTP_PORT", "70000")])
+def test_week_2_integer_settings_are_range_checked(name, value):
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(**{name: value}))
+
+
+def test_production_defaults_are_safe():
+    base = {k: v for k, v in valid_env().items() if k != "BCRYPT_ROUNDS"}
+    s = Settings.from_env({**base, "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"})
+    assert s.bcrypt_rounds == 12 and s.enable_docs is False and s.max_body_bytes == 1_048_576

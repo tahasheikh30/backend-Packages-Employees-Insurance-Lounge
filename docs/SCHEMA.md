@@ -1,6 +1,6 @@
 # Schema
 
-Baseline: `migrations/sql/0001_baseline.sql`, applied by Alembic revision `0001`.
+Baseline: `migrations/sql/0001_baseline.sql` (revision `0001`). Revision `0002` adds `users.sessions_valid_after` (server-side session revocation).
 
 ## Identity and tenancy
 | Table | Notes |

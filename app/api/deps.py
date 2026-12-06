@@ -1,0 +1,58 @@
+"""Request dependencies: the container, the signed-in user, and permission checks."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from uuid import UUID
+
+from fastapi import Depends, Header, Request
+
+from app.container import Container
+from app.domain.access import CurrentUser
+from app.domain.errors import AppError, Forbidden, Unauthorized
+from app.domain.roles import Permission
+
+# A user who must change a temporary password may only do these until they have.
+ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/auth/password/change", "/api/auth/logout", "/api/me"}
+
+
+class PasswordChangeRequired(Forbidden):
+    code = "password_change_required"
+
+
+class ServiceUnavailable(AppError):
+    status_code = 503
+    code = "service_unavailable"
+
+
+def container(request: Request) -> Container:
+    c = getattr(request.app.state, "container", None)
+    if c is None:
+        raise ServiceUnavailable("The service is not configured")
+    return c  # type: ignore[no-any-return]
+
+
+def current_user(request: Request, authorization: str | None = Header(default=None),
+                 c: Container = Depends(container)) -> CurrentUser:
+    if not authorization or not authorization.startswith("Bearer ") or len(authorization) > 2100:
+        raise Unauthorized("Sign in to continue")
+    user = c.auth.authenticate(authorization[7:].strip())
+    if user.must_change_password and request.url.path not in ALLOWED_BEFORE_PASSWORD_CHANGE:
+        raise PasswordChangeRequired("You must change your temporary password first")
+    return user
+
+
+def require(permission: Permission) -> Callable[..., CurrentUser]:
+    """Route dependency: signed in AND holding the permission, checked before the body is parsed."""
+    def dependency(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+        user.require(permission)
+        return user
+    return dependency
+
+
+def require_company(permission: Permission) -> Callable[..., CurrentUser]:
+    """Permission AND the company in the path must be within the caller's scope, checked before the
+    request body is even parsed, so a caller never learns anything about a company that is not theirs."""
+    def dependency(company_id: UUID, user: CurrentUser = Depends(require(permission))) -> CurrentUser:
+        user.company_scope().require(company_id)
+        return user
+    return dependency

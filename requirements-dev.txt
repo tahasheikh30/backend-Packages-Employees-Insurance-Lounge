@@ -6,3 +6,4 @@ mypy==1.14.0
 bandit==1.8.0
 pip-audit==2.7.3
 import-linter==2.1
+pytest-cov==6.0.0

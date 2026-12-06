@@ -1,0 +1,53 @@
+"""Email adapters. FakeNotifier records messages for tests; ConsoleNotifier is for development only
+(the configuration refuses it in production); SmtpNotifier is the real one."""
+from __future__ import annotations
+
+import logging
+import smtplib
+import ssl
+from collections.abc import Mapping
+from email.message import EmailMessage
+from typing import Any
+
+from app.domain.email_templates import render
+
+log = logging.getLogger("lounge.notifier")
+
+
+class FakeNotifier:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, dict[str, Any]]] = []
+        self.fail_next = 0
+
+    def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
+        if self.fail_next:
+            self.fail_next -= 1
+            raise RuntimeError("simulated delivery failure")
+        self.sent.append((recipient, template, dict(payload)))
+
+    def last(self, template: str | None = None) -> tuple[str, str, dict[str, Any]]:
+        items = [m for m in self.sent if template is None or m[1] == template]
+        return items[-1]
+
+
+class ConsoleNotifier:
+    def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
+        subject, body = render(template, payload)
+        print(f"[dev email] to={recipient} subject={subject}\n{body}")   # noqa: T201 - development only
+
+
+class SmtpNotifier:
+    def __init__(self, host: str, port: int, user: str, password: str, sender: str) -> None:
+        self._host, self._port, self._user, self._password, self._sender = host, port, user, password, sender
+
+    def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
+        subject, body = render(template, payload)
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
+        msg.set_content(body)
+        with smtplib.SMTP(self._host, self._port, timeout=15) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            if self._user:
+                smtp.login(self._user, self._password)
+            smtp.send_message(msg)
+        log.info("email sent template=%s", template)       # never the recipient or the payload

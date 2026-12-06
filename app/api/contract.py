@@ -100,6 +100,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/admin/users", "Create an account (HR accounts for group admins)", P.HR_USER_MANAGE, "global", week=2),
     E("PATCH", "/api/admin/users/{user_id}", "Edit, activate or deactivate an account", P.HR_USER_MANAGE, "global", week=2),
     E("POST", "/api/admin/users/{user_id}/reset-password", "Issue a new temporary password", P.HR_USER_MANAGE, "global", week=2),
+    E("GET", "/api/admin/users/{user_id}/grants", "Read an account's company or provider grants", P.HR_USER_MANAGE, "global", week=2),
     E("PUT", "/api/admin/users/{user_id}/grants", "Set company or provider grants", P.HR_USER_MANAGE, "global", week=2),
     E("GET", "/api/admin/companies", "List companies", P.COMPANY_MANAGE, "global", week=2),
     E("POST", "/api/admin/companies", "Create a company", P.COMPANY_MANAGE, "global", week=2),
