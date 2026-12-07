@@ -85,6 +85,7 @@ class CurrentUser:
     # employee: every company where this person has an active employment.
     employment_company_ids: frozenset[UUID] = frozenset()
     is_active: bool = True
+    must_change_password: bool = False
 
     def can(self, permission: Permission) -> bool:
         return self.is_active and self.role in roles_with(permission)

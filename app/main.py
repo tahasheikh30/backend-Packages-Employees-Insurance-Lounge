@@ -2,6 +2,8 @@
 import os
 
 from app.config import Settings
+from app.container import build_container
 from app.factory import create_app
 
-app = create_app(Settings.from_env(os.environ))
+_settings = Settings.from_env(os.environ)
+app = create_app(_settings, build_container(_settings))

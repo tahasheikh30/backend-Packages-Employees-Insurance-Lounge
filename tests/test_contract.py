@@ -116,12 +116,19 @@ def test_every_permission_is_used_by_an_endpoint():
 
 
 def test_every_app_route_is_in_the_contract():
+    """Read from the OpenAPI schema so it works however the framework nests routers."""
     app = create_app(Settings.from_env(valid_env()))
     listed = {(e.method, e.path) for e in ENDPOINTS}
-    for route in app.routes:
-        path = getattr(route, "path", "")
-        methods = getattr(route, "methods", None) or set()
-        if not path.startswith("/api/") or path.startswith("/api/_t/"):
-            continue
-        for m in methods - {"HEAD", "OPTIONS"}:
-            assert (m, path) in listed, f"{m} {path} is not in app/api/contract.py"
+    found = {(m.upper(), path) for path, ops in app.openapi()["paths"].items() for m in ops
+             if m.upper() in {"GET", "POST", "PUT", "PATCH", "DELETE"}}
+    assert found, "the app exposes no routes"
+    missing = {f for f in found if f not in listed and not f[1].startswith("/api/_t/")}
+    assert not missing, f"routes not in app/api/contract.py: {sorted(missing)}"
+
+
+def test_every_week_2_endpoint_is_implemented():
+    """Contract entries marked week 1 or 2 must exist in the app, so the contract never promises what is not built."""
+    app = create_app(Settings.from_env(valid_env()))
+    found = {(m.upper(), path) for path, ops in app.openapi()["paths"].items() for m in ops}
+    absent = [(e.method, e.path) for e in ENDPOINTS if e.week <= 2 and (e.method, e.path) not in found]
+    assert not absent, absent

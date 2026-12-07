@@ -1,0 +1,91 @@
+"""Test environment for the HTTP layer: the real app and services over the real schema, with a fake
+mailbox, a movable clock and a cheap password hasher. One connection, rolled back after each test."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.container import Container, build_container
+from app.core.clock import FixedClock
+from app.core.database import SavepointDatabase
+from app.core.hasher import BcryptHasher
+from app.core.notifier import FakeNotifier
+from app.domain.roles import Role
+from app.factory import create_app
+from tests import factories as f
+from tests.conftest import valid_env
+
+PASSWORD = "Sup3r-Secret-pw"
+
+
+@dataclass
+class Account:
+    id: UUID
+    username: str
+    password: str = PASSWORD
+
+
+class Env:
+    def __init__(self, conn: Any, **overrides: str) -> None:
+        env = valid_env()
+        env.update(overrides)
+        self.settings = Settings.from_env(env)
+        self.conn = conn
+        self.clock = FixedClock()
+        self.notifier = FakeNotifier()
+        self.container: Container = build_container(
+            self.settings, db=SavepointDatabase(conn), clock=self.clock, notifier=self.notifier,
+            hasher=BcryptHasher(4))
+        self.app = create_app(self.settings, self.container)
+        self.client = TestClient(self.app, raise_server_exceptions=False)
+
+    # ---------------------------------------------------------------- accounts
+    def staff(self, username: str, role: Role, *, companies: tuple[UUID, ...] = (), providers: tuple[UUID, ...] = (),
+              must_change: bool = False, password: str = PASSWORD) -> Account:
+        uid = f.one(self.conn,
+                    "INSERT INTO users (username, email, role, password_hash, must_change_password, sessions_valid_after) "
+                    "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                    (username, f"{username}@example.com", role.value, self.container.hasher.hash(password),
+                     must_change, self.clock.now() - timedelta(seconds=1)))
+        for c in companies:
+            f.run(self.conn, "INSERT INTO user_company_access (user_id, company_id) VALUES (%s,%s)", (uid, c))
+        for p in providers:
+            f.run(self.conn, "INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (uid, p))
+        return Account(uid, username, password)
+
+    def employee(self, username: str, company_id: UUID, employee_no: str, *, password: str = PASSWORD,
+                 must_change: bool = False) -> Account:
+        pe = f.person(self.conn, username.title())
+        f.employment(self.conn, company_id, pe, employee_no)
+        uid = f.one(self.conn,
+                    "INSERT INTO users (username, email, role, password_hash, person_id, must_change_password, sessions_valid_after) "
+                    "VALUES (%s,%s,'employee',%s,%s,%s,%s) RETURNING id",
+                    (username, f"{username}@example.com", self.container.hasher.hash(password), pe, must_change, self.clock.now() - timedelta(seconds=1)))
+        return Account(uid, username, password)
+
+    # ---------------------------------------------------------------- signing in
+    def start_login(self, identifier: str, password: str = PASSWORD):
+        return self.client.post("/api/auth/login", json={"identifier": identifier, "password": password})
+
+    def last_code(self, template: str = "otp_login") -> str:
+        return str(self.notifier.last(template)[2]["code"])
+
+    def sign_in(self, who: Account | str, password: str | None = None) -> dict[str, str]:
+        name = who.username if isinstance(who, Account) else who
+        pw = password or (who.password if isinstance(who, Account) else PASSWORD)
+        r = self.start_login(name, pw)
+        assert r.status_code == 200, r.text
+        v = self.client.post("/api/auth/otp/verify", json={"challenge_id": r.json()["challenge_id"], "code": self.last_code()})
+        assert v.status_code == 200, v.text
+        return {"Authorization": f"Bearer {v.json()['access_token']}"}
+
+
+def new_world(env: Env) -> dict[str, Any]:
+    """Two companies with HR users, an employee each, plus a group admin, super admin and underwriter."""
+    w = f.build_world(env.conn)
+    return {"w": w}

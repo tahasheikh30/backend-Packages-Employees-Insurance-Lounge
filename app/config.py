@@ -49,6 +49,16 @@ class Settings:
     otp_ttl_seconds: int
     otp_max_attempts: int
     otp_resend_seconds: int
+    bcrypt_rounds: int
+    notifier: str
+    smtp_host: str
+    smtp_port: int
+    smtp_user: str
+    smtp_password: str
+    smtp_from: str
+    rate_limit_per_ip: int
+    auth_rate_limit_per_ip: int
+    max_body_bytes: int
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Settings:
@@ -61,8 +71,18 @@ class Settings:
         origins = tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip())
         if any(o == "*" for o in origins):
             raise ConfigError("CORS_ORIGINS must list explicit origins, not '*'")
+        environment = env.get("ENVIRONMENT", "production")
+        notifier = env.get("NOTIFIER", "smtp").strip().lower()
+        if notifier not in {"smtp", "console"}:
+            raise ConfigError("NOTIFIER must be 'smtp' or 'console'")
+        if notifier == "console" and environment == "production":
+            raise ConfigError("The console notifier prints one-time codes and is not allowed in production")
+        if notifier == "smtp" and not env.get("SMTP_HOST") :
+            raise ConfigError("SMTP_HOST is required when NOTIFIER=smtp")
+        if notifier == "smtp" and not env.get("SMTP_FROM"):
+            raise ConfigError("SMTP_FROM is required when NOTIFIER=smtp")
         return cls(
-            environment=env.get("ENVIRONMENT", "production"),
+            environment=environment,
             database_url=url,
             jwt_secret=secret,
             field_encryption_key=_key(env.get("FIELD_ENCRYPTION_KEY"), "FIELD_ENCRYPTION_KEY"),
@@ -74,6 +94,16 @@ class Settings:
             otp_ttl_seconds=_int(env, "OTP_TTL_SECONDS", 600, 60, 1800),
             otp_max_attempts=_int(env, "OTP_MAX_ATTEMPTS", 5, 3, 10),
             otp_resend_seconds=_int(env, "OTP_RESEND_SECONDS", 60, 30, 600),
+            bcrypt_rounds=_int(env, "BCRYPT_ROUNDS", 12, 4, 15),
+            notifier=notifier,
+            smtp_host=env.get("SMTP_HOST", ""),
+            smtp_port=_int(env, "SMTP_PORT", 587, 1, 65535),
+            smtp_user=env.get("SMTP_USER", ""),
+            smtp_password=env.get("SMTP_PASSWORD", ""),
+            smtp_from=env.get("SMTP_FROM", ""),
+            rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
+            auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
+            max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
         )
 
 

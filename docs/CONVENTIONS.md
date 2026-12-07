@@ -41,3 +41,11 @@ Code, tests, regenerated docs, and the documentation section updated together; `
 
 ## Test layers
 domain unit (`test_roles_access`, `test_money`, `test_crypto`, `test_config`) -> schema and tenancy on real PostgreSQL (`test_schema`, `test_tenancy_db`, `test_audit_db`, `test_migrations`) -> app and middleware (`test_app`) -> contract (`test_contract`, `test_docs_in_sync`) -> architecture and deploy files. Service, API and tenancy-matrix tests arrive with each module.
+
+## Rules learned while building week 2
+* Permission and company scope are checked in a **route dependency** (`require`, `require_company`), before the body is parsed, so a caller gets 401/403 before any validation message.
+* Failures that must be remembered (a wrong password, a wrong code) are recorded, the unit of work commits, and only then is the error raised.
+* Anything that can partly fail inside a batch (spreadsheet rows) runs in a **savepoint**, so one bad row leaves nothing behind.
+* Secrets (codes, temporary passwords) travel through the outbox only and are scrubbed on delivery; audit details never hold secrets or ID numbers (tests assert it).
+* Every new service method gets a test for: allowed role, every other role refused, another company's data refused, bad input, and what is written to the audit log.
+* `tests/test_role_matrix.py` drives every implemented endpoint with every role from the contract; it needs no change when a route is added, only the contract entry.

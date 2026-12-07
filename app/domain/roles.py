@@ -80,7 +80,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     # The only things it lacks are the personal self-service actions (buying, claiming, managing
     # dependents as an employee), because those act on the caller's own employment and a platform
     # account has none. Every access is audited and the OTP is required on every sign-in.
-    Role.SUPER_ADMIN: frozenset(Permission) - SELF_SERVICE,
+    Role.SUPER_ADMIN: frozenset(p for p in Permission if p not in SELF_SERVICE),
 }
 
 # Roles that must pass the email OTP second factor on every sign-in.

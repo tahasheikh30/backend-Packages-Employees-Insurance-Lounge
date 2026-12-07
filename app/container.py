@@ -1,0 +1,67 @@
+"""Composition root: the one place that builds the object graph. Everything else receives its
+dependencies; nothing creates its own. Tests build a container with fakes (see tests/conftest.py)."""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Any
+
+from app.config import Settings
+from app.core.clock import SystemClock
+from app.core.crypto import BlindIndex, FieldCipher
+from app.core.database import Database, PooledDatabase
+from app.core.hasher import BcryptHasher
+from app.core.notifier import ConsoleNotifier, SmtpNotifier
+from app.core.spreadsheet import ExcelReader
+from app.core.tokens import JwtCodec
+from app.domain.otp import OtpPolicy
+from app.domain.ports import Clock, Notifier, PasswordHasher, SpreadsheetReader, TokenCodec
+from app.repositories.unit_of_work import UnitOfWork
+from app.services.admin import AdminService
+from app.services.auth import AuthService
+from app.services.employees import EmployeeService
+from app.services.notifications import NotificationService
+
+
+@dataclass
+class Container:
+    settings: Settings
+    db: Database
+    clock: Clock
+    hasher: PasswordHasher
+    tokens: TokenCodec
+    notifier: Notifier
+    auth: AuthService
+    admin: AdminService
+    employees: EmployeeService
+    notifications: NotificationService
+
+
+def build_container(settings: Settings, *, db: Database | None = None, clock: Clock | None = None,
+                    notifier: Notifier | None = None, reader: SpreadsheetReader | None = None,
+                    hasher: PasswordHasher | None = None) -> Container:
+    clock = clock or SystemClock()
+    db = db or PooledDatabase(settings.database_url)
+    hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
+    tokens = JwtCodec(settings.jwt_secret, settings.session_hours, clock)
+    notifier = notifier or _notifier(settings)
+    cipher, blind = FieldCipher(settings.field_encryption_key), BlindIndex(settings.blind_index_key)
+    otp_key = hashlib.sha256(b"otp:" + settings.jwt_secret.encode()).digest()
+    policy = OtpPolicy(settings.otp_ttl_seconds, settings.otp_max_attempts, settings.otp_resend_seconds)
+
+    def uow() -> UnitOfWork:
+        return UnitOfWork(db)
+
+    return Container(
+        settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
+        auth=AuthService(uow, clock, hasher, tokens, policy, otp_key),
+        admin=AdminService(uow, clock, hasher),
+        employees=EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader()),
+        notifications=NotificationService(uow, clock, notifier),
+    )
+
+
+def _notifier(s: Settings) -> Any:
+    if s.notifier == "console":
+        return ConsoleNotifier()
+    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from)

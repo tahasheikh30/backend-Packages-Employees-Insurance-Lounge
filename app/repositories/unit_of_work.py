@@ -1,0 +1,57 @@
+"""One connection, one transaction, every repository bound to it. Commits on a clean exit and rolls
+back on any exception, so a use case is all-or-nothing and its audit entry commits with it."""
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from types import TracebackType
+from typing import Any
+
+from app.core.database import Database
+from app.repositories.audit import AuditRepository
+from app.repositories.companies import CompanyRepository
+from app.repositories.employments import EmploymentRepository
+from app.repositories.otp import OtpRepository
+from app.repositories.outbox import OutboxRepository
+from app.repositories.users import UserRepository
+
+
+class UnitOfWork:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+        self._conn: Any = None
+
+    def __enter__(self) -> UnitOfWork:
+        self._conn = self._db.acquire()
+        c = self._conn
+        self.users, self.otp, self.audit = UserRepository(c), OtpRepository(c), AuditRepository(c)
+        self.companies, self.employments, self.outbox = CompanyRepository(c), EmploymentRepository(c), OutboxRepository(c)
+        return self
+
+    def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
+        try:
+            if exc_type is None:
+                self._db.commit(self._conn)
+            else:
+                self._db.rollback(self._conn)
+        finally:
+            self._db.release(self._conn)
+            self._conn = None
+
+    @contextmanager
+    def savepoint(self) -> Iterator[None]:
+        """A nested all-or-nothing block: used so one bad spreadsheet row cannot spoil the others."""
+        self._sp = getattr(self, "_sp", 0) + 1
+        name = f"sp_{self._sp}"
+        with self._conn.cursor() as cur:
+            cur.execute(f"SAVEPOINT {name}")
+        try:
+            yield
+        except BaseException:
+            with self._conn.cursor() as cur:
+                cur.execute(f"ROLLBACK TO SAVEPOINT {name}")
+                cur.execute(f"RELEASE SAVEPOINT {name}")
+            raise
+        else:
+            with self._conn.cursor() as cur:
+                cur.execute(f"RELEASE SAVEPOINT {name}")
