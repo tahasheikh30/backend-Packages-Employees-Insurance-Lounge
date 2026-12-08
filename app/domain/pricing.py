@@ -1,0 +1,335 @@
+"""Pricing: how a plan's rate table and the employee's answers become a premium.
+
+Each product names a pricing STRATEGY (an object); the rate tables are data that underwriters edit.
+Adding a product normally means data only; a genuinely new way of pricing means one new strategy class
+registered in STRATEGIES. Nothing here touches the database or the framework.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from app.domain.errors import ValidationFailed
+from app.domain.money import Money
+
+PERIODS = ("year", "month", "trip")
+MAX_VEHICLE_VALUE = Decimal(100_000_000)
+
+
+@dataclass(frozen=True)
+class Rate:
+    method: str  # fixed | percent_of_value
+    criteria: Mapping[str, Any]
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class MemberInfo:
+    kind: str  # self | spouse | child
+    age: int | None
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class PriceBreakdown:
+    gross: Money
+    period: str
+    lines: tuple[tuple[str, Money], ...] = ()
+
+
+def select_rate(rates: Sequence[Rate], values: Mapping[str, Any]) -> Rate | None:
+    """The most specific rate whose criteria all hold. age_min/age_max are a range test on values['age']."""
+    best: Rate | None = None
+    for r in rates:
+        ok = True
+        for key, want in r.criteria.items():
+            if key == "age_min":
+                ok = values.get("age") is not None and values["age"] >= want
+            elif key == "age_max":
+                ok = values.get("age") is not None and values["age"] <= want
+            else:
+                ok = key in values and values[key] == want
+            if not ok:
+                break
+        if ok and (best is None or len(r.criteria) > len(best.criteria)):
+            best = r
+    return best
+
+
+def _decimal(value: Any, name: str, *, lo: Decimal, hi: Decimal) -> Decimal:
+    if isinstance(value, bool | float):
+        raise ValidationFailed(f"{name} must be a number given as text or integer")
+    try:
+        d = Decimal(str(value))
+    except Exception as exc:  # noqa: BLE001
+        raise ValidationFailed(f"{name} is not a valid number") from exc
+    if not d.is_finite() or d < lo or d > hi:
+        raise ValidationFailed(f"{name} must be between {lo} and {hi}")
+    return d
+
+
+def _reject_unknown(inputs: Mapping[str, Any], allowed: set[str]) -> None:
+    extra = sorted(set(inputs) - allowed)
+    if extra:
+        raise ValidationFailed(f"Unexpected details: {', '.join(extra)}")
+
+
+class PricingStrategy(ABC):
+    name: str
+
+    @abstractmethod
+    def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate and clean the employee's answers; raise ValidationFailed for anything wrong."""
+
+    @abstractmethod
+    def price(
+        self, rates: Sequence[Rate], inputs: dict[str, Any], members: Sequence[MemberInfo], terms: Mapping[str, Any]
+    ) -> PriceBreakdown: ...
+
+    @abstractmethod
+    def validate_rate(self, rate: Rate, terms: Mapping[str, Any]) -> None:
+        """Called when an underwriter saves a rate table, so a bad table can never be stored."""
+
+    @abstractmethod
+    def allowed_term_keys(self) -> set[str]: ...
+
+
+class VehicleValueStrategy(PricingStrategy):
+    """Premium = a percentage of the insured value (vehicle plus accessories), per year (motor, bike)."""
+
+    name = "vehicle_value"
+
+    def allowed_term_keys(self) -> set[str]:
+        return {"period", "round_to", "benefits", "exclusions"}
+
+    def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
+        _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "registration_no", "make_model"})
+        out: dict[str, Any] = {
+            "vehicle_value": _decimal(inputs.get("vehicle_value"), "vehicle_value", lo=Decimal(1), hi=MAX_VEHICLE_VALUE),
+            "accessories_value": _decimal(inputs.get("accessories_value", 0), "accessories_value", lo=Decimal(0), hi=MAX_VEHICLE_VALUE),
+        }
+        if "tracker" in inputs:
+            if not isinstance(inputs["tracker"], bool):
+                raise ValidationFailed("tracker must be true or false")
+            out["tracker"] = inputs["tracker"]
+        for key in ("registration_no", "make_model"):
+            if key in inputs:
+                v = str(inputs[key]).strip()
+                if not v or len(v) > 80 or any(ord(c) < 32 for c in v):
+                    raise ValidationFailed(f"{key} is not valid")
+                out[key] = v
+        return out
+
+    def price(
+        self, rates: Sequence[Rate], inputs: dict[str, Any], members: Sequence[MemberInfo], terms: Mapping[str, Any]
+    ) -> PriceBreakdown:
+        base = Money(inputs["vehicle_value"] + inputs["accessories_value"])
+        rate = select_rate(rates, {k: inputs[k] for k in ("tracker",) if k in inputs})
+        if rate is None:
+            raise ValidationFailed("No rate is set for these details")
+        premium = base.percent(rate.amount).amount
+        step = terms.get("round_to")
+        if step:
+            premium = (premium / Decimal(step)).quantize(Decimal(1), rounding=ROUND_HALF_UP) * Decimal(step)
+        return PriceBreakdown(Money(premium), "year", (("Insured value", base), ("Premium", Money(premium))))
+
+    def validate_rate(self, rate: Rate, terms: Mapping[str, Any]) -> None:
+        if rate.method != "percent_of_value" or not (Decimal(0) < rate.amount <= Decimal(100)):
+            raise ValidationFailed("Vehicle rates must be a percentage above 0 and up to 100")
+        if set(rate.criteria) - {"tracker"} or any(not isinstance(v, bool) for v in rate.criteria.values()):
+            raise ValidationFailed("Vehicle rates may only depend on tracker (true or false)")
+
+
+class CriteriaFixedStrategy(PricingStrategy):
+    """A fixed amount chosen by matching the answers to rate rows (handset tiers, travel, term life).
+    The plan's terms say which answers matter (pricing_keys), which values are allowed (input_options),
+    which extra details are collected for underwriting (detail_keys), and the period (year/month/trip)."""
+
+    name = "criteria_fixed"
+
+    def allowed_term_keys(self) -> set[str]:
+        return {"period", "pricing_keys", "input_options", "detail_keys", "benefits", "exclusions"}
+
+    def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
+        keys: list[str] = list(terms.get("pricing_keys", []))
+        options: Mapping[str, list[Any]] = terms.get("input_options", {})
+        details: Mapping[str, str] = terms.get("detail_keys", {})
+        _reject_unknown(inputs, set(keys) | set(details))
+        out: dict[str, Any] = {}
+        for k in keys:
+            if k not in inputs:
+                raise ValidationFailed(f"{k} is required")
+            v = inputs[k]
+            if k in options and v not in options[k]:
+                raise ValidationFailed(f"{k} must be one of: {', '.join(map(str, options[k]))}")
+            if isinstance(v, bool) or not isinstance(v, str | int):
+                raise ValidationFailed(f"{k} is not valid")
+            out[k] = v
+        for k, kind in details.items():
+            if k not in inputs:
+                raise ValidationFailed(f"{k} is required")
+            if kind == "money":
+                out[k] = _decimal(inputs[k], k, lo=Decimal(1), hi=Decimal(100_000_000))
+            else:
+                v = str(inputs[k]).strip()
+                if not v or len(v) > 100 or any(ord(c) < 32 for c in v):
+                    raise ValidationFailed(f"{k} is not valid")
+                out[k] = v
+        return out
+
+    def price(
+        self, rates: Sequence[Rate], inputs: dict[str, Any], members: Sequence[MemberInfo], terms: Mapping[str, Any]
+    ) -> PriceBreakdown:
+        keys = list(terms.get("pricing_keys", []))
+        rate = select_rate(rates, {k: inputs[k] for k in keys})
+        if rate is None:
+            raise ValidationFailed("No rate is set for these details")
+        amount = Money(rate.amount)
+        period = str(terms.get("period", "year"))
+        return PriceBreakdown(amount, period, (("Premium", amount),))
+
+    def validate_rate(self, rate: Rate, terms: Mapping[str, Any]) -> None:
+        if rate.method != "fixed" or rate.amount <= 0:
+            raise ValidationFailed("This product uses fixed amounts above zero")
+        allowed = set(terms.get("pricing_keys", []))
+        if set(rate.criteria) - allowed:
+            raise ValidationFailed(f"Rates may only depend on: {', '.join(sorted(allowed)) or 'nothing (one amount)'}")
+        for k, v in rate.criteria.items():
+            if isinstance(v, bool) or not isinstance(v, str | int):
+                raise ValidationFailed(f"Criteria {k} is not valid")
+            if k in terms.get("input_options", {}) and v not in terms["input_options"][k]:
+                raise ValidationFailed(f"Criteria {k} must be one of the plan's allowed values")
+
+
+class AgeBandStrategy(PricingStrategy):
+    """A yearly amount per covered person from an age band (family health). Age counts on the NEXT birthday
+    when the plan says so, which is how the health brochure prices it."""
+
+    name = "age_band"
+
+    def allowed_term_keys(self) -> set[str]:
+        return {"period", "age_basis", "adult_ages", "child_ages", "benefits", "exclusions"}
+
+    def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
+        _reject_unknown(inputs, {"include_self"})
+        include = inputs.get("include_self", True)
+        if not isinstance(include, bool):
+            raise ValidationFailed("include_self must be true or false")
+        return {"include_self": include}
+
+    def price(
+        self, rates: Sequence[Rate], inputs: dict[str, Any], members: Sequence[MemberInfo], terms: Mapping[str, Any]
+    ) -> PriceBreakdown:
+        covered = [m for m in members if m.kind != "self" or inputs["include_self"]]
+        if not covered:
+            raise ValidationFailed("Choose at least one person to cover")
+        adult_lo, adult_hi = terms.get("adult_ages", [18, 64])
+        child_lo, child_hi = terms.get("child_ages", [2, 24])
+        lines: list[tuple[str, Money]] = []
+        total = Money(Decimal(0))
+        for m in covered:
+            if m.age is None:
+                raise ValidationFailed(f"Date of birth is missing for {m.label or m.kind}")
+            lo, hi = (child_lo, child_hi) if m.kind == "child" else (adult_lo, adult_hi)
+            if not lo <= m.age <= hi:
+                raise ValidationFailed(f"{m.label or m.kind} (age {m.age}) is outside the eligible ages {lo} to {hi}")
+            basis = m.age + 1 if terms.get("age_basis") == "next_birthday" else m.age
+            rate = select_rate(rates, {"age": basis})
+            if rate is None:
+                raise ValidationFailed(f"No rate is set for {m.label or m.kind} (age {m.age})")
+            amount = Money(rate.amount)
+            lines.append((f"{m.label or m.kind}, age {m.age}", amount))
+            total = total + amount
+        return PriceBreakdown(total, "year", tuple(lines))
+
+    def validate_rate(self, rate: Rate, terms: Mapping[str, Any]) -> None:
+        if rate.method != "fixed" or rate.amount <= 0:
+            raise ValidationFailed("Age-band rates are fixed amounts above zero")
+        keys = set(rate.criteria)
+        if keys != {"age_min", "age_max"}:
+            raise ValidationFailed("Each age-band rate needs age_min and age_max")
+        lo, hi = rate.criteria["age_min"], rate.criteria["age_max"]
+        if isinstance(lo, bool) or isinstance(hi, bool) or not isinstance(lo, int) or not isinstance(hi, int) or not 0 <= lo <= hi <= 120:
+            raise ValidationFailed("age_min and age_max must be whole ages with age_min not above age_max")
+
+
+STRATEGIES: dict[str, PricingStrategy] = {s.name: s for s in (VehicleValueStrategy(), CriteriaFixedStrategy(), AgeBandStrategy())}
+
+
+def strategy_for(name: str) -> PricingStrategy:
+    try:
+        return STRATEGIES[name]
+    except KeyError as exc:
+        raise ValidationFailed(f"Unknown pricing strategy {name}") from exc
+
+
+def check_rate_table(strategy: PricingStrategy, rates: Sequence[Rate], terms: Mapping[str, Any]) -> None:
+    """Every row valid for the strategy, and no two rows with identical criteria or overlapping age bands."""
+    seen: set[str] = set()
+    bands: list[tuple[int, int]] = []
+    for r in rates:
+        strategy.validate_rate(r, terms)
+        key = repr(sorted(r.criteria.items()))
+        if key in seen:
+            raise ValidationFailed("Two rates have exactly the same criteria")
+        seen.add(key)
+        if "age_min" in r.criteria:
+            bands.append((r.criteria["age_min"], r.criteria["age_max"]))
+    bands.sort()
+    for (_a_lo, a_hi), (b_lo, _b_hi) in zip(bands, bands[1:], strict=False):
+        if b_lo <= a_hi:
+            raise ValidationFailed("Age bands overlap")
+
+
+def _check_text_list(terms: Mapping[str, Any], key: str) -> None:
+    items = terms.get(key, [])
+    if not isinstance(items, list) or len(items) > 40 or any(not isinstance(i, str) or not 1 <= len(i) <= 300 for i in items):
+        raise ValidationFailed(f"{key} must be a list of up to 40 short texts")
+
+
+def _check_ages(terms: Mapping[str, Any], key: str) -> None:
+    v = terms.get(key)
+    if v is not None and (not isinstance(v, list) or len(v) != 2 or not all(isinstance(a, int) for a in v) or not 0 <= v[0] <= v[1] <= 120):
+        raise ValidationFailed(f"{key} must be two ages, low then high")
+
+
+def _check_shapes(terms: Mapping[str, Any]) -> None:
+    step = terms.get("round_to")
+    if step is not None and (not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= 1000):
+        raise ValidationFailed("round_to must be a whole number from 1 to 1000")
+    keys = terms.get("pricing_keys")
+    if keys is not None and (
+        not isinstance(keys, list) or len(keys) > 6 or any(not isinstance(k, str) or not k.isidentifier() for k in keys)
+    ):
+        raise ValidationFailed("pricing_keys must be a short list of names")
+    opts = terms.get("input_options")
+    if opts is not None and (
+        not isinstance(opts, dict) or len(opts) > 6 or any(not isinstance(v, list) or len(v) > 50 for v in opts.values())
+    ):
+        raise ValidationFailed("input_options must map names to short lists")
+    details = terms.get("detail_keys")
+    if details is not None and (
+        not isinstance(details, dict) or len(details) > 6 or any(v not in ("text", "money") for v in details.values())
+    ):
+        raise ValidationFailed("detail_keys must map names to text or money")
+    if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
+        raise ValidationFailed("age_basis must be next_birthday or last_birthday")
+
+
+def validate_terms(strategy: PricingStrategy, terms: Mapping[str, Any]) -> dict[str, Any]:
+    """Plan terms are a small fixed shape, not free-form JSON."""
+    extra = set(terms) - strategy.allowed_term_keys()
+    if extra:
+        raise ValidationFailed(f"Unknown plan terms: {', '.join(sorted(extra))}")
+    if terms.get("period", "year") not in PERIODS:
+        raise ValidationFailed("period must be year, month or trip")
+    for key in ("benefits", "exclusions"):
+        _check_text_list(terms, key)
+    for key in ("adult_ages", "child_ages"):
+        _check_ages(terms, key)
+    _check_shapes(terms)
+    return dict(terms)

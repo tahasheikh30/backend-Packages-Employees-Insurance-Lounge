@@ -78,3 +78,23 @@ def test_audit_functions_are_removed_on_downgrade(scratch_url):
             assert cur.fetchone()[0] == 0
     finally:
         c.close()
+
+
+def test_each_revision_can_be_undone_on_its_own(scratch_url):
+    command.upgrade(cfg(scratch_url), "head")
+    command.downgrade(cfg(scratch_url), "0002")
+
+    def columns(table):
+        c = psycopg2.connect(scratch_url)
+        try:
+            with c.cursor() as cur:
+                cur.execute("SELECT column_name FROM information_schema.columns WHERE table_name=%s", (table,))
+                return {r[0] for r in cur.fetchall()}
+        finally:
+            c.close()
+    assert "pricing_strategy" not in columns("products") and "premium_period" not in columns("applications")
+    assert "sessions_valid_after" in columns("users")                       # revision 0002 is still in place
+    command.downgrade(cfg(scratch_url), "0001")
+    assert "sessions_valid_after" not in columns("users")
+    command.upgrade(cfg(scratch_url), "head")
+    assert "pricing_strategy" in columns("products")

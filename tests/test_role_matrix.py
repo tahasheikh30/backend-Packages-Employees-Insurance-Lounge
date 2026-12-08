@@ -99,5 +99,5 @@ def test_the_implemented_endpoints_match_the_contract_weeks(matrix):
     env, *_ = matrix
     impl = {(e.method, e.path) for e in implemented(env)}
     for e in ENDPOINTS:
-        if e.week <= 2:
+        if e.week <= 3:
             assert (e.method, e.path) in impl

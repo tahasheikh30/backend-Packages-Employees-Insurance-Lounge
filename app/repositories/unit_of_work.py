@@ -8,9 +8,13 @@ from types import TracebackType
 from typing import Any
 
 from app.core.database import Database
+from app.repositories.applications import ApplicationRepository
 from app.repositories.audit import AuditRepository
+from app.repositories.catalogue import CatalogueRepository
 from app.repositories.companies import CompanyRepository
+from app.repositories.dependents import DependentRepository
 from app.repositories.employments import EmploymentRepository
+from app.repositories.idempotency import IdempotencyRepository
 from app.repositories.otp import OtpRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.users import UserRepository
@@ -26,6 +30,8 @@ class UnitOfWork:
         c = self._conn
         self.users, self.otp, self.audit = UserRepository(c), OtpRepository(c), AuditRepository(c)
         self.companies, self.employments, self.outbox = CompanyRepository(c), EmploymentRepository(c), OutboxRepository(c)
+        self.catalogue, self.dependents = CatalogueRepository(c), DependentRepository(c)
+        self.applications, self.idempotency = ApplicationRepository(c), IdempotencyRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:

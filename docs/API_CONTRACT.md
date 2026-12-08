@@ -47,6 +47,7 @@
 | 3 | DELETE | `/api/underwriting/plans/{plan_id}` | Retire a plan (soft delete) | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PATCH | `/api/underwriting/plans/{plan_id}` | Modify a plan | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/plans/{plan_id}/rates` | Replace a plan's rate table | `plan.manage` | super_admin, underwriter | provider |  |
+| 3 | GET | `/api/underwriting/products` | Products of the underwriter's providers, including those without plans | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/products/{product_id}/discount` | Set the flat employee discount percentage | `discount.manage` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/applications/{application_id}/consent` | Give electronic consent to the payroll deduction | `consent.give_own` | employee | self | yes |
 | 4 | GET | `/api/companies/{company_id}/deductions` | Scheduled deductions by period | `deduction.read` | company_hr, group_admin, super_admin | company |  |

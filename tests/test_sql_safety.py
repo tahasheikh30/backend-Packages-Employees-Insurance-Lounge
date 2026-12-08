@@ -15,6 +15,9 @@ ALLOWED = {
     "companies.py": {"clause"},
     "audit.py": {"' AND '.join(where)"},
     "otp.py": {"_COLS", "suffix"},
+    "catalogue.py": {"_PLAN", "suffix", "where", "sets", "c", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
+    "dependents.py": {"_COLS", "extra", "suffix", "sets", "c"},                        # `c` comes from a fixed allow-list
+    "applications.py": {"_COLS", "_FROM", "clause", "suffix"},
     "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
 }
 
@@ -40,6 +43,13 @@ def test_the_one_dynamic_column_list_is_checked_against_an_allow_list():
     src = (REPOS / "employments.py").read_text()
     assert 'allowed = {"work_email", "department", "grade", "joining_date", "extra"}' in src
     assert "cols = [k for k in fields if k in allowed]" in src
+
+
+def test_dynamic_column_lists_are_checked_against_allow_lists():
+    for name, needle in (("catalogue.py", 'allowed = {"name", "description", "sum_insured", "terms", "is_active", "effective_from", "effective_to"}'),
+                         ("dependents.py", 'allowed = {"full_name", "date_of_birth", "relation", "id_number_enc", "id_number_bidx", "id_number_last4"}')):
+        src = (REPOS / name).read_text()
+        assert needle in src and "cols = [k for k in fields if k in allowed]" in src, name
 
 
 def test_no_repository_builds_sql_with_percent_formatting_or_format():

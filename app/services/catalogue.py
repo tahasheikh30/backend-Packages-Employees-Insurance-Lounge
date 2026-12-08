@@ -1,0 +1,155 @@
+"""What employees can buy and what it costs for them. Quoting writes nothing."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from app.domain.access import CurrentUser
+from app.domain.errors import Forbidden, NotFound, ValidationFailed
+from app.domain.money import Money
+from app.domain.people import age_on
+from app.domain.ports import Clock
+from app.domain.pricing import MemberInfo, PriceBreakdown, PricingStrategy, Rate, strategy_for
+from app.repositories.unit_of_work import UnitOfWork
+
+FREQUENCIES = {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}
+ALLOWED_FREQUENCIES = {"year": ("monthly", "quarterly", "half_yearly", "annual"), "month": ("monthly",), "trip": ("annual",)}
+
+
+def money_text(m: Money) -> str:
+    return f"{m.amount:.2f}"
+
+
+def instalment_options(period: str, net: Money) -> list[dict[str, Any]]:
+    """What each payroll frequency would deduct each time (the first instalment carries any odd cents)."""
+    out = []
+    for freq in ALLOWED_FREQUENCIES[period]:
+        count = FREQUENCIES[freq] if period == "year" else 1
+        parts = net.split(count)
+        out.append({"frequency": freq, "count": count, "first_amount": money_text(parts[0]), "total": money_text(net)})
+    return out
+
+
+@dataclass
+class Priced:
+    plan: dict[str, Any]
+    strategy: PricingStrategy
+    inputs: dict[str, Any]
+    members: list[MemberInfo]
+    dependent_ids: list[UUID]
+    breakdown: PriceBreakdown
+    discount: Decimal
+    net: Money
+
+
+class CatalogueService:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
+        self._uow, self._clock = uow, clock
+
+    # ------------------------------------------------------------------ browsing
+    def products(self, actor: CurrentUser) -> list[dict[str, Any]]:
+        today = self._clock.now().date()
+        with self._uow() as uow:
+            plans = uow.catalogue.plans(only_current=True, today=today)
+            discounts = uow.catalogue.discounts(today)
+            out: dict[UUID, dict[str, Any]] = {}
+            for p in plans:
+                prod = out.setdefault(
+                    p["product_id"],
+                    {
+                        "id": p["product_id"],
+                        "code": p["product_code"],
+                        "name": p["product_name"],
+                        "category": p["category"],
+                        "provider": p["provider_code"],
+                        "discount_percent": f"{discounts.get(p['product_id'], Decimal(0)):.2f}",
+                        "plans": [],
+                    },
+                )
+                prod["plans"].append(self._plan_view(p))
+            return sorted(out.values(), key=lambda x: x["name"])
+
+    def product(self, actor: CurrentUser, product_id: UUID) -> dict[str, Any]:
+        found = [p for p in self.products(actor) if p["id"] == product_id]
+        if not found:
+            raise NotFound("Product not found")
+        return found[0]
+
+    @staticmethod
+    def _plan_view(p: dict[str, Any]) -> dict[str, Any]:
+        terms = p["terms"] or {}
+        return {
+            "id": p["id"],
+            "code": p["code"],
+            "name": p["name"],
+            "description": p["description"],
+            "sum_insured": None if p["sum_insured"] is None else f"{Decimal(p['sum_insured']):.2f}",
+            "period": terms.get("period", "year"),
+            "benefits": terms.get("benefits", []),
+            "exclusions": terms.get("exclusions", []),
+            "inputs": {
+                "pricing_keys": terms.get("pricing_keys", []),
+                "input_options": terms.get("input_options", {}),
+                "detail_keys": terms.get("detail_keys", {}),
+            },
+        }
+
+    # ------------------------------------------------------------------ pricing (shared with applications)
+    def price(self, uow: UnitOfWork, actor: CurrentUser, plan_id: UUID, raw_inputs: dict[str, Any], member_ids: Sequence[UUID]) -> Priced:
+        if actor.person_id is None:
+            raise Forbidden("Only employees can request a quote")
+        today = self._clock.now().date()
+        plan = uow.catalogue.plan(plan_id)
+        if plan is None or not self._current(plan, today):
+            raise NotFound("This plan is not available")
+        strategy = strategy_for(plan["pricing_strategy"])
+        terms = plan["terms"] or {}
+        inputs = strategy.normalise(raw_inputs, terms)
+        person = uow.dependents.person(actor.person_id)
+        assert person is not None
+        ids = list(dict.fromkeys(member_ids))
+        deps = uow.dependents.get_many(actor.person_id, ids)
+        if len(deps) != len(ids):
+            raise ValidationFailed("One or more of the people you chose are not your dependents")
+        members = [MemberInfo("self", age_on(person["date_of_birth"], today) if person["date_of_birth"] else None, person["full_name"])]
+        members += [MemberInfo(d["relation"], age_on(d["date_of_birth"], today), d["full_name"]) for d in deps]
+        rates = [Rate(r["method"], dict(r["criteria"]), Decimal(r["amount"])) for r in uow.catalogue.rates(plan_id)]
+        breakdown = strategy.price(rates, inputs, members, terms)
+        discount = uow.catalogue.discount(plan["product_id"], today)
+        return Priced(
+            plan, strategy, inputs, members, [d["id"] for d in deps], breakdown, discount, breakdown.gross.apply_discount(discount)
+        )
+
+    @staticmethod
+    def _current(plan: dict[str, Any], today: date) -> bool:
+        return (
+            plan["is_active"]
+            and plan["product_active"]
+            and plan["effective_from"] <= today
+            and (plan["effective_to"] is None or plan["effective_to"] >= today)
+        )
+
+    def quote(self, actor: CurrentUser, plan_id: UUID, raw_inputs: dict[str, Any], member_ids: Sequence[UUID]) -> dict[str, Any]:
+        with self._uow() as uow:
+            p = self.price(uow, actor, plan_id, raw_inputs, member_ids)
+            return self.view(p)
+
+    @staticmethod
+    def view(p: Priced) -> dict[str, Any]:
+        b = p.breakdown
+        return {
+            "plan_id": p.plan["id"],
+            "plan": p.plan["name"],
+            "product": p.plan["product_name"],
+            "period": b.period,
+            "gross": money_text(b.gross),
+            "discount_percent": f"{p.discount:.2f}",
+            "net": money_text(p.net),
+            "lines": [{"label": label, "amount": money_text(a)} for label, a in b.lines],
+            "payroll_options": instalment_options(b.period, p.net),
+        }

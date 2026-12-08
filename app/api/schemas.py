@@ -3,10 +3,11 @@ and booleans are strict (only true/false, never "yes" or 1)."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, StringConstraints
 
 
 def _no_control(v: str) -> str:
@@ -95,3 +96,70 @@ class GrantsIn(Body):
 class CompanyIn(Body):
     code: ShortText
     name: ShortText
+
+
+# ---------------------------------------------------------------- week 3: dependents, quotes, applications, plans
+Scalar = StrictBool | StrictInt | Annotated[StrictStr, StringConstraints(max_length=100), AfterValidator(_no_control)]
+Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")]
+
+
+class DependentIn(Body):
+    relation: Literal["spouse", "child"]
+    full_name: ShortText
+    date_of_birth: date
+    id_number: ShortText | None = None
+
+
+class DependentPatch(Body):
+    full_name: ShortText | None = None
+    date_of_birth: date | None = None
+    id_number: ShortText | None = None
+
+
+class QuoteIn(Body):
+    plan_id: UUID
+    inputs: dict[Name, Scalar] = Field(default_factory=dict, max_length=20)
+    member_ids: list[UUID] = Field(default_factory=list, max_length=10)
+
+
+class ApplicationIn(QuoteIn):
+    frequency: Literal["monthly", "quarterly", "half_yearly", "annual"]
+    employment_id: UUID | None = None
+
+
+class PlanIn(Body):
+    product_id: UUID
+    code: ShortText
+    name: ShortText
+    description: Annotated[str, StringConstraints(max_length=1000), AfterValidator(_no_control)] | None = None
+    sum_insured: Decimal | None = Field(default=None, max_digits=14, decimal_places=2)
+    terms: dict[str, Any] = Field(default_factory=dict, max_length=12)
+    effective_from: date | None = None
+
+
+class PlanPatch(Body):
+    version: StrictInt = Field(ge=1)
+    name: ShortText | None = None
+    description: Annotated[str, StringConstraints(max_length=1000), AfterValidator(_no_control)] | None = None
+    sum_insured: Decimal | None = Field(default=None, max_digits=14, decimal_places=2)
+    terms: dict[str, Any] | None = Field(default=None, max_length=12)
+    is_active: StrictBool | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+
+
+class RateIn(Body):
+    method: Literal["fixed", "percent_of_value"]
+    criteria: dict[Name, StrictBool | StrictInt | Annotated[StrictStr, StringConstraints(max_length=60)]] = Field(
+        default_factory=dict, max_length=6
+    )
+    amount: Decimal = Field(max_digits=14, decimal_places=4)
+
+
+class RatesIn(Body):
+    rates: list[RateIn] = Field(min_length=1, max_length=500)
+
+
+class DiscountIn(Body):
+    percent: Decimal = Field(max_digits=5, decimal_places=2)
+    effective_from: date | None = None

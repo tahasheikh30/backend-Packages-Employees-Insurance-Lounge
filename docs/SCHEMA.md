@@ -1,6 +1,6 @@
 # Schema
 
-Baseline: `migrations/sql/0001_baseline.sql` (revision `0001`). Revision `0002` adds `users.sessions_valid_after` (server-side session revocation).
+Baseline: `migrations/sql/0001_baseline.sql` (revision `0001`). Revision `0002` adds `users.sessions_valid_after` (server-side session revocation). Revision `0003` adds `products.pricing_strategy` and `applications.premium_period`.
 
 ## Identity and tenancy
 | Table | Notes |
