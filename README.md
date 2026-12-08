@@ -45,6 +45,7 @@ tests/             see docs/CONVENTIONS.md
 | `docs/CONVENTIONS.md` | Engineering rules, how to add a product or endpoint, definition of done |
 | `docs/SCHEMA.md` | Tables, tenancy and data-protection design |
 | `docs/AUTH.md` | Sign-in, codes, lockout, sessions, password rules |
+| `docs/CATALOGUE.md` | Pricing strategies, rate tables, discount, quotes, applications, idempotency |
 | `docs/SCOPE_MATRIX.md` | Role and permission matrix (generated) |
 | `docs/API_CONTRACT.md` | Every endpoint with permission, roles, scope, week (generated) |
 | `docs/DECISIONS.md` | Decisions taken so far and the ones still open |

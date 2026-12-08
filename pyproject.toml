@@ -19,9 +19,11 @@ ignore = ["S101", "B008"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "E501", "E702", "B017", "C901"]
 "migrations/*" = ["S608"]
-"app/repositories/*" = ["S608"]   # SQL built from fixed fragments only; tests/test_sql_safety.py proves it
+"app/repositories/*" = ["S608", "E501"]   # SQL built from fixed fragments only; tests/test_sql_safety.py proves it
 "app/api/contract.py" = ["E501"]   # one endpoint per line, readable as a table
 "scripts/*" = ["E501", "S101"]
+"app/seed_data.py" = ["E501"]   # data tables
+"app/seed.py" = ["E501"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

@@ -1,0 +1,200 @@
+"""Purchase requests from employees. Creating one is idempotent: a retry never makes a second request."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from app.domain.access import AccessScope, CurrentUser
+from app.domain.application import ApplicationStatus, ensure_transition
+from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from app.domain.ports import Clock
+from app.domain.serialization import json_safe
+from app.repositories.unit_of_work import UnitOfWork
+from app.services import audit
+from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
+
+
+@dataclass(frozen=True)
+class CreateResult:
+    status_code: int
+    body: dict[str, Any]
+    replayed: bool
+
+
+def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = json_safe({
+        "id": a["id"],
+        "status": a["status"],
+        "product": a["product_name"],
+        "plan": a["plan_name"],
+        "category": a["category"],
+        "premium_gross": money_text_dec(a["premium_gross"]),
+        "discount_percent": f"{a['discount_percent']:.2f}",
+        "premium_net": money_text_dec(a["premium_net"]),
+        "premium_period": a["premium_period"],
+        "frequency": a["frequency"],
+        "details": a["details"],
+        "review_note": a["review_note"],
+        "submitted_at": a["submitted_at"],
+        "version": a["version"],
+        "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
+    })
+    return out
+
+
+def money_text_dec(value: Any) -> str:
+    return f"{value:.2f}"
+
+
+class ApplicationService:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, catalogue: CatalogueService) -> None:
+        self._uow, self._clock, self._catalogue = uow, clock, catalogue
+
+    # ------------------------------------------------------------------ create (idempotent)
+    def create(
+        self,
+        actor: CurrentUser,
+        *,
+        key: str,
+        plan_id: UUID,
+        inputs: dict[str, Any],
+        member_ids: Sequence[UUID],
+        frequency: str,
+        employment_id: UUID | None,
+    ) -> CreateResult:
+        if actor.person_id is None:
+            raise Forbidden("Only employees can request insurance")
+        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id)
+        with self._uow() as uow:
+            if not uow.idempotency.claim(actor.id, key, request_hash):
+                prior = uow.idempotency.existing(actor.id, key)
+                assert prior is not None
+                if prior["request_hash"] != request_hash:
+                    raise Conflict("This Idempotency-Key was already used for a different request")
+                if prior["response"] is None:
+                    raise Conflict("A request with this key is still being processed")
+                return CreateResult(prior["status_code"], prior["response"], True)
+            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id)
+            uow.idempotency.store(actor.id, key, 201, body)
+            return CreateResult(201, body, False)
+
+    def _create(
+        self,
+        uow: UnitOfWork,
+        actor: CurrentUser,
+        plan_id: UUID,
+        inputs: dict[str, Any],
+        member_ids: Sequence[UUID],
+        frequency: str,
+        employment_id: UUID | None,
+    ) -> dict[str, Any]:
+        assert actor.person_id is not None
+        employment = self._employment(uow, actor.person_id, employment_id)
+        priced = self._catalogue.price(uow, actor, plan_id, inputs, member_ids)
+        period = priced.breakdown.period
+        if frequency not in ALLOWED_FREQUENCIES[period]:
+            raise ValidationFailed(f"For this plan the payroll frequency must be: {', '.join(ALLOWED_FREQUENCIES[period])}")
+        now = self._clock.now()
+        details = {"inputs": priced.inputs, "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.breakdown.lines]}
+        app_id = uow.applications.create(
+            company_id=employment["company_id"],
+            employment_id=employment["id"],
+            plan_id=plan_id,
+            details=details,
+            gross=priced.breakdown.gross.amount,
+            discount=priced.discount,
+            net=priced.net.amount,
+            period=period,
+            frequency=frequency,
+            now=now,
+        )
+        if priced.inputs.get("include_self", True):
+            uow.applications.add_member(employment["company_id"], app_id, None)
+        for dep_id in priced.dependent_ids:
+            uow.applications.add_member(employment["company_id"], app_id, dep_id)
+        audit.record(
+            uow,
+            actor,
+            "application.submitted",
+            company_id=employment["company_id"],
+            entity_type="application",
+            entity_id=app_id,
+            plan=priced.plan["code"],
+            net=money_text(priced.net),
+        )
+        return self._read(uow, actor, app_id)
+
+    # ------------------------------------------------------------------ reads and withdraw
+    def list(self, actor: CurrentUser, *, limit: int, offset: int) -> list[dict[str, Any]]:
+        person, scope = self._owner(actor)
+        with self._uow() as uow:
+            return [
+                _view(a, uow.applications.members(scope, a["id"]))
+                for a in uow.applications.list_for_person(scope, person, limit=limit, offset=offset)
+            ]
+
+    def get(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
+        with self._uow() as uow:
+            return self._read(uow, actor, application_id)
+
+    def withdraw(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
+        person, scope = self._owner(actor)
+        with self._uow() as uow:
+            a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
+            if a is None:
+                raise NotFound("Application not found")
+            ensure_transition(a["status"], ApplicationStatus.WITHDRAWN)
+            if not uow.applications.set_status(application_id, ApplicationStatus.WITHDRAWN.value, a["version"]):
+                raise Conflict("The application was changed by someone else; reload and try again")
+            audit.record(
+                uow, actor, "application.withdrawn", company_id=a["company_id"], entity_type="application", entity_id=application_id
+            )
+            return self._read(uow, actor, application_id)
+
+    # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _owner(actor: CurrentUser) -> tuple[UUID, AccessScope]:
+        if actor.person_id is None:
+            raise Forbidden("Only employees have applications")
+        return actor.person_id, actor.company_scope()
+
+    def _read(self, uow: UnitOfWork, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
+        person, scope = self._owner(actor)
+        a = uow.applications.get_for_person(scope, person, application_id)
+        if a is None:
+            raise NotFound("Application not found")  # also the answer for someone else's application
+        return _view(a, uow.applications.members(scope, application_id))
+
+    @staticmethod
+    def _employment(uow: UnitOfWork, person_id: UUID, employment_id: UUID | None) -> dict[str, Any]:
+        active = uow.applications.active_employments(person_id)
+        if not active:
+            raise Forbidden("You have no active employment")
+        if employment_id is not None:
+            match = [e for e in active if e["id"] == employment_id]
+            if not match:
+                raise ValidationFailed("That employment is not one of yours")
+            return match[0]
+        if len(active) > 1:
+            raise ValidationFailed("You work for more than one company: choose which one this request is for (employment_id)")
+        return active[0]
+
+    @staticmethod
+    def _hash(plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None) -> str:
+        canonical = json.dumps(
+            {
+                "plan": str(plan_id),
+                "inputs": inputs,
+                "members": sorted(str(m) for m in member_ids),
+                "frequency": frequency,
+                "employment": str(employment_id) if employment_id else None,
+            },
+            sort_keys=True,
+            default=str,
+        )
+        return hashlib.sha256(canonical.encode()).hexdigest()

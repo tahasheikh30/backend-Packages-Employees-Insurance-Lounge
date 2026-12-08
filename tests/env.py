@@ -3,7 +3,7 @@ mailbox, a movable clock and a cheap password hasher. One connection, rolled bac
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -59,14 +59,30 @@ class Env:
         return Account(uid, username, password)
 
     def employee(self, username: str, company_id: UUID, employee_no: str, *, password: str = PASSWORD,
-                 must_change: bool = False) -> Account:
+                 must_change: bool = False, age: int | None = 30) -> Account:
         pe = f.person(self.conn, username.title())
+        if age is not None:
+            f.run(self.conn, "UPDATE persons SET date_of_birth=%s WHERE id=%s", (self.dob_for_age(age), pe))
         f.employment(self.conn, company_id, pe, employee_no)
         uid = f.one(self.conn,
                     "INSERT INTO users (username, email, role, password_hash, person_id, must_change_password, sessions_valid_after) "
                     "VALUES (%s,%s,'employee',%s,%s,%s,%s) RETURNING id",
                     (username, f"{username}@example.com", self.container.hasher.hash(password), pe, must_change, self.clock.now() - timedelta(seconds=1)))
         return Account(uid, username, password)
+
+    def dob_for_age(self, years: int, extra_days: int = 100) -> date:
+        """A birth date that makes someone exactly `years` old today (and not close to a birthday)."""
+        today = self.clock.now().date()
+        return today.replace(year=today.year - years) - timedelta(days=extra_days)
+
+    def seed(self) -> dict[str, int]:
+        from app.repositories.unit_of_work import UnitOfWork
+        from app.seed import seed_catalogue
+        return seed_catalogue(lambda: UnitOfWork(self.container.db), self.clock.now().date())
+
+    def plan_id(self, product_code: str, plan_code: str) -> UUID:
+        return f.one(self.conn, "SELECT pl.id FROM plans pl JOIN products pr ON pr.id=pl.product_id WHERE pr.code=%s AND pl.code=%s",
+                     (product_code, plan_code))
 
     # ---------------------------------------------------------------- signing in
     def start_login(self, identifier: str, password: str = PASSWORD):

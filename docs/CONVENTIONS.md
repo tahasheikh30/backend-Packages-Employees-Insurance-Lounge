@@ -31,7 +31,9 @@ These rules are enforced by tests and CI, not by good intentions.
 4. Implement route -> service -> repository.
 
 ## Adding a product
-Add a `Product` strategy class and register it; add plans, rates and the discount percentage through the admin API, not code. Tests: pricing boundaries, eligibility, rounding, discount.
+Normally data only: a product row (with its pricing strategy), plans, rate tables and the discount, through the underwriting API
+(see `docs/CATALOGUE.md`). A new way of pricing is one new `PricingStrategy` class in `app/domain/pricing.py`, registered in
+`STRATEGIES`, with tests for: valid answers, every invalid answer, boundaries, rate-table validation, and the plan terms it allows.
 
 ## Adding a table
 Classify it in `tests/test_schema.py` (tenant or global). A tenant table needs `company_id NOT NULL` with a foreign key and an index starting with `company_id`; its children use composite foreign keys `(parent_id, company_id)`.

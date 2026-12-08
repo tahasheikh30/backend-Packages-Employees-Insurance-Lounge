@@ -20,6 +20,14 @@
 16. Signing out ends every session of the account.
 17. Email OTP code delivery is queued in an outbox and removed once sent; one-time codes and temporary passwords are never kept after delivery.
 
+18. Week 3 prices from the prototype's ILLUSTRATIVE rate tables, loaded as data (`python -m app.seed --illustrative`); IGI underwriting replaces them through the underwriting API. Bike has a product but no plan until real rates are supplied.
+19. One flat discount percentage per product, effective-dated; a discount cannot start in the past.
+20. The price, discount and answers are snapshotted on the application; later rate changes never alter an existing request.
+21. Creating an application is idempotent (`Idempotency-Key`); an employee may withdraw until it is issued.
+22. Handset and term life are priced and deducted monthly, travel per trip (one deduction), motor and health yearly (monthly, quarterly, half-yearly or annual deductions).
+23. Family health ages count on the next birthday; adults 18 to 64, children 2 to 24; at most 8 dependents, one spouse.
+24. Plans and rate tables are edited by underwriters within their provider grants; plans are retired, never deleted.
+
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
 * Hosting target and staging environment; InfoSec rules on where employee data may be hosted.

@@ -243,3 +243,21 @@ def test_otp_purpose_is_restricted(conn, world):
 def test_dependents_may_only_be_spouse_or_child(conn, world):
     with db_error(conn, psycopg2.errors.CheckViolation):
         f.run(conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,'parent','Pa','1960-01-01')", (world.a.person_id,))
+
+
+# ---------------------------------------------------------------- revision 0003
+@pytest.mark.parametrize("strategy", ["magic", "", "Vehicle_Value"])
+def test_unknown_pricing_strategies_are_refused(conn, world, strategy):
+    with db_error(conn, psycopg2.errors.CheckViolation):
+        f.run(conn, "INSERT INTO products (provider_id, code, name, category, pricing_strategy) VALUES (%s,'x','X','vehicle',%s)", (world.provider_id, strategy))
+
+
+@pytest.mark.parametrize("period", ["week", "", "Year"])
+def test_unknown_premium_periods_are_refused(conn, world, period):
+    with db_error(conn, psycopg2.errors.CheckViolation):
+        f.run(conn, "UPDATE applications SET premium_period=%s WHERE id=%s", (period, world.a.application_id))
+
+
+def test_new_columns_have_safe_defaults(conn, world):
+    assert f.one(conn, "SELECT premium_period FROM applications WHERE id=%s", (world.a.application_id,)) == "year"
+    assert f.one(conn, "SELECT pricing_strategy FROM products WHERE id=%s", (world.product_id,)) == "criteria_fixed"

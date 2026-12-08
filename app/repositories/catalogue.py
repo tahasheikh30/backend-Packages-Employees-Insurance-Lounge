@@ -1,0 +1,139 @@
+"""Providers, products, plans, rates and discounts. The catalogue is global (not owned by a company)."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from app.repositories.base import Repository
+
+_PLAN = (
+    "pl.id, pl.product_id, pl.code, pl.name, pl.description, pl.sum_insured, pl.terms, pl.is_active, "
+    "pl.effective_from, pl.effective_to, pl.version, pr.code AS product_code, pr.name AS product_name, "
+    "pr.category, pr.pricing_strategy, pr.provider_id, pr.is_active AS product_active, pv.code AS provider_code"
+)
+
+
+class CatalogueRepository(Repository):
+    # ------------------------------------------------------------------ reads
+    def products(self, *, provider_ids: set[UUID] | None = None) -> list[dict[str, Any]]:
+        where, params = "", []
+        if provider_ids is not None:
+            where, params = "WHERE pr.provider_id = ANY(%s::uuid[])", [list(provider_ids)]
+        return self._all(
+            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id, pv.code AS provider_code, "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"pv.name AS provider_name FROM products pr JOIN providers pv ON pv.id=pr.provider_id {where} ORDER BY pr.name",
+            params,
+        )
+
+    def product(self, product_id: UUID) -> dict[str, Any] | None:
+        return self._one(
+            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id "
+            "FROM products pr WHERE pr.id=%s",
+            (product_id,),
+        )
+
+    def plans(
+        self, *, product_id: UUID | None = None, provider_ids: set[UUID] | None = None, only_current: bool, today: date
+    ) -> list[dict[str, Any]]:
+        where, params = ["TRUE"], []
+        if product_id:
+            where.append("pl.product_id = %s")
+            params.append(product_id)
+        if provider_ids is not None:
+            where.append("pr.provider_id = ANY(%s::uuid[])")
+            params.append(list(provider_ids))
+        if only_current:
+            where.append("pl.is_active AND pr.is_active AND pl.effective_from <= %s AND (pl.effective_to IS NULL OR pl.effective_to >= %s)")
+            params += [today, today]
+        return self._all(
+            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"WHERE {' AND '.join(where)} ORDER BY pr.name, pl.sum_insured NULLS LAST, pl.name",
+            params,
+        )
+
+    def plan(self, plan_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
+        suffix = " FOR UPDATE OF pl" if for_update else ""
+        return self._one(
+            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"WHERE pl.id=%s{suffix}",
+            (plan_id,),
+        )
+
+    def rates(self, plan_id: UUID) -> list[dict[str, Any]]:
+        return self._all("SELECT id, method, criteria, amount FROM plan_rates WHERE plan_id=%s ORDER BY id", (plan_id,))
+
+    def discount(self, product_id: UUID, on: date) -> Decimal:
+        row = self._one(
+            "SELECT percent FROM product_discounts WHERE product_id=%s AND effective_from <= %s " "ORDER BY effective_from DESC LIMIT 1",
+            (product_id, on),
+        )
+        return Decimal(row["percent"]) if row else Decimal(0)
+
+    def discounts(self, on: date) -> dict[UUID, Decimal]:
+        rows = self._all(
+            "SELECT DISTINCT ON (product_id) product_id, percent FROM product_discounts WHERE effective_from <= %s "
+            "ORDER BY product_id, effective_from DESC",
+            (on,),
+        )
+        return {r["product_id"]: Decimal(r["percent"]) for r in rows}
+
+    def provider_by_code(self, code: str) -> dict[str, Any] | None:
+        return self._one("SELECT id, code, name, kind FROM providers WHERE code=%s", (code,))
+
+    # ------------------------------------------------------------------ writes (underwriting and seeding)
+    def create_provider(self, code: str, name: str, kind: str) -> UUID:
+        return self._scalar("INSERT INTO providers (code, name, kind) VALUES (%s,%s,%s) RETURNING id", (code, name, kind))
+
+    def create_product(self, *, provider_id: UUID, code: str, name: str, category: str, strategy: str) -> UUID:
+        return self._scalar(
+            "INSERT INTO products (provider_id, code, name, category, pricing_strategy) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+            (provider_id, code, name, category, strategy),
+        )
+
+    def plan_code_taken(self, product_id: UUID, code: str) -> bool:
+        return bool(self._scalar("SELECT 1 FROM plans WHERE product_id=%s AND code=%s", (product_id, code)))
+
+    def create_plan(
+        self,
+        *,
+        product_id: UUID,
+        code: str,
+        name: str,
+        description: str | None,
+        sum_insured: Decimal | None,
+        terms: dict[str, Any],
+        effective_from: date,
+        created_by: UUID | None,
+    ) -> UUID:
+        return self._scalar(
+            "INSERT INTO plans (product_id, code, name, description, sum_insured, terms, effective_from, created_by) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (product_id, code, name, description, sum_insured, json.dumps(terms), effective_from, created_by),
+        )
+
+    def update_plan(self, plan_id: UUID, version: int, fields: dict[str, Any]) -> bool:
+        """Optimistic locking: succeeds only if nobody changed the plan since `version` was read."""
+        allowed = {"name", "description", "sum_insured", "terms", "is_active", "effective_from", "effective_to"}
+        cols = [k for k in fields if k in allowed]
+        sets = ", ".join(f"{c}=%s" for c in cols) + (", " if cols else "") + "version=version+1"
+        vals = [json.dumps(fields[c]) if c == "terms" else fields[c] for c in cols]
+        return self._exec(f"UPDATE plans SET {sets} WHERE id=%s AND version=%s", vals + [plan_id, version]) == 1  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+
+    def replace_rates(self, plan_id: UUID, rates: list[tuple[str, dict[str, Any], Decimal]], effective_from: date) -> None:
+        self._exec("DELETE FROM plan_rates WHERE plan_id=%s", (plan_id,))
+        for method, criteria, amount in rates:
+            self._exec(
+                "INSERT INTO plan_rates (plan_id, method, criteria, amount, effective_from) VALUES (%s,%s,%s,%s,%s)",
+                (plan_id, method, json.dumps(criteria), amount, effective_from),
+            )
+
+    def set_discount(self, product_id: UUID, percent: Decimal, effective_from: date, set_by: UUID | None) -> None:
+        self._exec(
+            "INSERT INTO product_discounts (product_id, percent, effective_from, set_by) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (product_id, effective_from) DO UPDATE SET percent=EXCLUDED.percent, set_by=EXCLUDED.set_by",
+            (product_id, percent, effective_from, set_by),
+        )

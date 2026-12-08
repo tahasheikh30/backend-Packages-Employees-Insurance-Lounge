@@ -87,6 +87,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/underwriting/applications/{application_id}/reject", "Reject with a reason", P.APPLICATION_REVIEW, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/issue", "Enter the policy number and dates; the policy is issued", P.POLICY_ISSUE, "provider", idempotent=True, week=4),
     E("PATCH", "/api/underwriting/policies/{policy_id}", "Update the policy number or dates", P.POLICY_ISSUE, "provider", week=4),
+    E("GET", "/api/underwriting/products", "Products of the underwriter's providers, including those without plans", P.PLAN_MANAGE, "provider", week=3),
     E("GET", "/api/underwriting/plans", "Plans of the underwriter's providers", P.PLAN_MANAGE, "provider", week=3),
     E("POST", "/api/underwriting/plans", "Add a plan", P.PLAN_MANAGE, "provider", week=3),
     E("PATCH", "/api/underwriting/plans/{plan_id}", "Modify a plan", P.PLAN_MANAGE, "provider", week=3),

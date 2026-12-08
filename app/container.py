@@ -18,9 +18,13 @@ from app.domain.otp import OtpPolicy
 from app.domain.ports import Clock, Notifier, PasswordHasher, SpreadsheetReader, TokenCodec
 from app.repositories.unit_of_work import UnitOfWork
 from app.services.admin import AdminService
+from app.services.applications import ApplicationService
 from app.services.auth import AuthService
+from app.services.catalogue import CatalogueService
+from app.services.dependents import DependentService
 from app.services.employees import EmployeeService
 from app.services.notifications import NotificationService
+from app.services.plans import PlanService
 
 
 @dataclass
@@ -35,6 +39,10 @@ class Container:
     admin: AdminService
     employees: EmployeeService
     notifications: NotificationService
+    catalogue: CatalogueService
+    dependents: DependentService
+    applications: ApplicationService
+    plans: PlanService
 
 
 def build_container(settings: Settings, *, db: Database | None = None, clock: Clock | None = None,
@@ -52,12 +60,17 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     def uow() -> UnitOfWork:
         return UnitOfWork(db)
 
+    catalogue = CatalogueService(uow, clock)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key),
         admin=AdminService(uow, clock, hasher),
         employees=EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader()),
         notifications=NotificationService(uow, clock, notifier),
+        catalogue=catalogue,
+        dependents=DependentService(uow, clock, cipher, blind),
+        applications=ApplicationService(uow, clock, catalogue),
+        plans=PlanService(uow, clock),
     )
 
 
