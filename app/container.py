@@ -21,10 +21,14 @@ from app.services.admin import AdminService
 from app.services.applications import ApplicationService
 from app.services.auth import AuthService
 from app.services.catalogue import CatalogueService
+from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
 from app.services.employees import EmployeeService
 from app.services.notifications import NotificationService
+from app.services.payroll import PayrollService
 from app.services.plans import PlanService
+from app.services.policies import PolicyService
+from app.services.underwriting import UnderwritingService
 
 
 @dataclass
@@ -43,6 +47,10 @@ class Container:
     dependents: DependentService
     applications: ApplicationService
     plans: PlanService
+    underwriting: UnderwritingService
+    policies: PolicyService
+    deductions: DeductionService
+    payroll: PayrollService
 
 
 def build_container(settings: Settings, *, db: Database | None = None, clock: Clock | None = None,
@@ -71,6 +79,10 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         dependents=DependentService(uow, clock, cipher, blind),
         applications=ApplicationService(uow, clock, catalogue),
         plans=PlanService(uow, clock),
+        underwriting=UnderwritingService(uow, clock),
+        policies=PolicyService(uow, clock),
+        deductions=DeductionService(uow, clock),
+        payroll=PayrollService(uow, clock),
     )
 
 

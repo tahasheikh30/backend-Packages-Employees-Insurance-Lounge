@@ -78,6 +78,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("PUT", "/api/companies/{company_id}/payroll-formats/{format_id}", "Create or change a deduction file format", P.PAYROLL_FORMAT_MANAGE, "company", week=4),
     E("GET", "/api/companies/{company_id}/payroll-exports", "Generated deduction files", P.PAYROLL_EXPORT, "company", week=4),
     E("POST", "/api/companies/{company_id}/payroll-exports", "Generate the deduction file for a period", P.PAYROLL_EXPORT, "company", idempotent=True, week=4),
+    E("GET", "/api/companies/{company_id}/payroll-exports/{export_id}/download", "Download a generated deduction file (CSV)", P.PAYROLL_EXPORT, "company", week=4),
     # ---- underwriting
     E("GET", "/api/underwriting/applications", "Review queue", P.APPLICATION_REVIEW, "provider", week=4),
     E("GET", "/api/underwriting/applications/{application_id}", "Application with the employee's details", P.APPLICATION_REVIEW, "provider", week=4),

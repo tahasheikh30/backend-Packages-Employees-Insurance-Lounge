@@ -24,6 +24,9 @@ class ServiceUnavailable(AppError):
     code = "service_unavailable"
 
 
+IdempotencyKey = Header(alias="Idempotency-Key", min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 def container(request: Request) -> Container:
     c = getattr(request.app.state, "container", None)
     if c is None:

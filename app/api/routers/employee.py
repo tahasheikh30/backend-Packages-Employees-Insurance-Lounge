@@ -5,16 +5,15 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.api import schemas as s
-from app.api.deps import container, require
+from app.api.deps import IdempotencyKey, container, require
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.roles import Permission
 
 router = APIRouter(prefix="/api", tags=["employee"])
-IdempotencyKey = Header(alias="Idempotency-Key", min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 # ---------------------------------------------------------------- dependents
@@ -116,3 +115,46 @@ def withdraw_application(
     application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)), c: Container = Depends(container)
 ) -> dict[str, Any]:
     return c.applications.withdraw(user, application_id)
+
+
+# ---------------------------------------------------------------- consent and the policy wallet
+def _client_ip(request: Request) -> str | None:
+    """The caller's address for the consent record, only if it is a real IP address."""
+    import ipaddress
+
+    host = request.client.host if request.client else None
+    try:
+        return str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        return None
+
+
+@router.post("/applications/{application_id}/consent", status_code=201)
+def give_consent(
+    application_id: UUID,
+    body: s.ConsentIn,
+    request: Request,
+    response: Response,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.CONSENT_GIVE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.deductions.consent(user, application_id, key=idempotency_key, text_version=body.text_version, client_ip=_client_ip(request))
+    response.status_code = result.status_code
+    if result.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    return result.body
+
+
+@router.get("/policies")
+def list_policies(
+    user: CurrentUser = Depends(require(Permission.POLICY_READ_OWN)), c: Container = Depends(container)
+) -> list[dict[str, Any]]:
+    return c.policies.list(user)
+
+
+@router.get("/policies/{policy_id}")
+def get_policy(
+    policy_id: UUID, user: CurrentUser = Depends(require(Permission.POLICY_READ_OWN)), c: Container = Depends(container)
+) -> dict[str, Any]:
+    return c.policies.get(user, policy_id)
