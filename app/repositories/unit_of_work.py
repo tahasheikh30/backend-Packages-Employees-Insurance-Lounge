@@ -12,11 +12,14 @@ from app.repositories.applications import ApplicationRepository
 from app.repositories.audit import AuditRepository
 from app.repositories.catalogue import CatalogueRepository
 from app.repositories.companies import CompanyRepository
+from app.repositories.deductions import DeductionRepository
 from app.repositories.dependents import DependentRepository
 from app.repositories.employments import EmploymentRepository
 from app.repositories.idempotency import IdempotencyRepository
 from app.repositories.otp import OtpRepository
 from app.repositories.outbox import OutboxRepository
+from app.repositories.payroll import PayrollRepository
+from app.repositories.policies import PolicyRepository
 from app.repositories.users import UserRepository
 
 
@@ -32,6 +35,7 @@ class UnitOfWork:
         self.companies, self.employments, self.outbox = CompanyRepository(c), EmploymentRepository(c), OutboxRepository(c)
         self.catalogue, self.dependents = CatalogueRepository(c), DependentRepository(c)
         self.applications, self.idempotency = ApplicationRepository(c), IdempotencyRepository(c)
+        self.policies, self.deductions, self.payroll = PolicyRepository(c), DeductionRepository(c), PayrollRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:

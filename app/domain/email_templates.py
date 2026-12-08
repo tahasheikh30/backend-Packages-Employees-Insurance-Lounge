@@ -25,4 +25,19 @@ def render(template: str, payload: Mapping[str, Any]) -> tuple[str, str]:
         return ("Your Insurance Lounge password was reset",
                 f"Username: {p['username']}\nTemporary password: {p['password']}\n"
                 "You will be asked to choose a new password the next time you sign in." + _FOOTER)
+    if template == "application_info_requested":
+        return ("More information is needed for your insurance request",
+                f"The underwriter reviewing your {p['product']} request needs more information:\n\n{p['reason']}\n\n"
+                "Please contact the Insurance Lounge team to provide it." + _FOOTER)
+    if template == "application_approved":
+        return ("Your insurance request was approved",
+                f"Your {p['product']} request was approved. Please sign in to the Insurance Lounge and confirm your consent to the "
+                "payroll deduction if you have not already. You will receive your policy number once the policy is issued." + _FOOTER)
+    if template == "application_rejected":
+        return ("Your insurance request was not approved",
+                f"Your {p['product']} request was not approved.\n\nReason: {p['reason']}" + _FOOTER)
+    if template == "policy_issued":
+        return ("Your policy has been issued",
+                f"Your {p['product']} policy has been issued.\nPolicy number: {p['policy_number']}\n"
+                f"Cover: {p['start_date']} to {p['end_date']}\nYou can see it in your policy wallet in the Insurance Lounge." + _FOOTER)
     raise ValidationFailed(f"Unknown email template {template!r}")

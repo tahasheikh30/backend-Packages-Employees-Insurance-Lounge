@@ -5,25 +5,21 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.application import ApplicationStatus, ensure_transition
+from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
+from app.services.idempotency import CreateResult
 
-
-@dataclass(frozen=True)
-class CreateResult:
-    status_code: int
-    body: dict[str, Any]
-    replayed: bool
+__all__ = ["ApplicationService", "CreateResult"]
 
 
 def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
@@ -40,6 +36,8 @@ def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         "frequency": a["frequency"],
         "details": a["details"],
         "review_note": a["review_note"],
+        "consent_given": a["consent_given"],
+        "consent_text_version": CONSENT_TEXT_VERSION,
         "submitted_at": a["submitted_at"],
         "version": a["version"],
         "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
@@ -151,6 +149,7 @@ class ApplicationService:
             ensure_transition(a["status"], ApplicationStatus.WITHDRAWN)
             if not uow.applications.set_status(application_id, ApplicationStatus.WITHDRAWN.value, a["version"]):
                 raise Conflict("The application was changed by someone else; reload and try again")
+            uow.policies.discard_pending(application_id)      # an approved application has a policy still waiting for its number
             audit.record(
                 uow, actor, "application.withdrawn", company_id=a["company_id"], entity_type="application", entity_id=application_id
             )

@@ -1,4 +1,5 @@
-"""Purchase requests. Employees reach only their own (by person AND by company scope); underwriting reads arrive in week 4."""
+"""Purchase requests. Employees reach only their own (by person AND by company scope). Underwriters reach the applications of their
+provider grants, HR reaches the operational view of their company; both still pass an AccessScope."""
 
 from __future__ import annotations
 
@@ -13,12 +14,27 @@ from app.repositories.base import Repository, scope_clause
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, "
     "a.premium_period, a.frequency, a.review_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
-    "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category"
+    "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
+    "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
 )
 _FROM = (
     "FROM applications a JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id "
     "JOIN plans pl ON pl.id=a.plan_id JOIN products pr ON pr.id=pl.product_id"
 )
+
+
+OPEN_STATUSES = ("submitted", "in_review", "info_requested", "approved")
+ENROLLED_STATUSES = (*OPEN_STATUSES, "issued")
+_REVIEW_COLS = (
+    f"{_COLS}, pr.provider_id, e.work_email, e.employee_no, e.department, c.name AS company_name, "
+    "p.full_name AS employee_name, p.cnic_last4, p.date_of_birth AS employee_dob, a.reviewed_at"
+)
+_REVIEW_FROM = f"{_FROM} JOIN persons p ON p.id=e.person_id JOIN companies c ON c.id=a.company_id"
+
+
+def _like(text: str) -> str:
+    """A user's search text as a literal LIKE pattern: the wildcard characters lose their meaning."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 class ApplicationRepository(Repository):
@@ -87,3 +103,71 @@ class ApplicationRepository(Repository):
 
     def active_employments(self, person_id: UUID) -> list[dict[str, Any]]:
         return self._all("SELECT id, company_id FROM employments WHERE person_id=%s AND status='active' ORDER BY created_at", (person_id,))
+
+    # ------------------------------------------------------------------ underwriting
+    def queue(self, scope: AccessScope, provider_ids: set[UUID] | None, statuses: tuple[str, ...], *, limit: int, offset: int
+              ) -> tuple[list[dict[str, Any]], int]:
+        clause, params = scope_clause(scope, "a.company_id")
+        where, params = [clause, "a.status = ANY(%s::text[])"], params + [list(statuses)]
+        if provider_ids is not None:
+            where.append("pr.provider_id = ANY(%s::uuid[])")
+            params.append(list(provider_ids))
+        total = self._scalar(f"SELECT count(*) {_REVIEW_FROM} WHERE {' AND '.join(where)}", params)  # nosec B608 - fixed fragments only
+        rows = self._all(
+            f"SELECT {_REVIEW_COLS} {_REVIEW_FROM} WHERE {' AND '.join(where)} ORDER BY a.submitted_at, a.id LIMIT %s OFFSET %s",  # nosec B608
+            params + [limit, offset],
+        )
+        return rows, int(total)
+
+    def get_for_review(self, scope: AccessScope, provider_ids: set[UUID] | None, application_id: UUID, *, for_update: bool = False
+                       ) -> dict[str, Any] | None:
+        clause, params = scope_clause(scope, "a.company_id")
+        where, params = [clause, "a.id = %s"], params + [application_id]
+        if provider_ids is not None:
+            where.append("pr.provider_id = ANY(%s::uuid[])")
+            params.append(list(provider_ids))
+        suffix = " FOR UPDATE OF a" if for_update else ""
+        return self._one(f"SELECT {_REVIEW_COLS} {_REVIEW_FROM} WHERE {' AND '.join(where)}{suffix}", params)  # nosec B608
+
+    def members_for_review(self, application_id: UUID) -> list[dict[str, Any]]:
+        """Reviewers also need dates of birth. Reached only after get_for_review has checked the caller's scope."""
+        return self._all(
+            "SELECT d.relation, COALESCE(d.full_name, p.full_name) AS full_name, COALESCE(d.date_of_birth, p.date_of_birth) AS date_of_birth "
+            "FROM application_members m JOIN applications a ON a.id=m.application_id AND a.company_id=m.company_id "
+            "JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id JOIN persons p ON p.id=e.person_id "
+            "LEFT JOIN dependents d ON d.id=m.dependent_id WHERE m.application_id=%s ORDER BY d.relation NULLS FIRST, 2",
+            (application_id,),
+        )
+
+    def review(self, application_id: UUID, status: str, version: int, *, reviewer_id: UUID, note: str | None, now: Any) -> bool:
+        return (
+            self._exec(
+                "UPDATE applications SET status=%s, version=version+1, updated_at=%s, reviewed_by=%s, reviewed_at=%s, "
+                "review_note=COALESCE(%s, review_note) WHERE id=%s AND version=%s",
+                (status, now, reviewer_id, now, note, application_id, version),
+            )
+            == 1
+        )
+
+    def has_consent(self, application_id: UUID) -> bool:
+        return bool(self._scalar("SELECT EXISTS (SELECT 1 FROM deduction_consents WHERE application_id=%s)", (application_id,)))
+
+    # ------------------------------------------------------------------ HR
+    def enrollments(self, scope: AccessScope, company_id: UUID, *, statuses: tuple[str, ...], q: str | None, limit: int, offset: int
+                    ) -> tuple[list[dict[str, Any]], int]:
+        """Operational facts only: no answers from the form, no dependent names, no identity numbers."""
+        clause, params = scope_clause(scope, "a.company_id")
+        where, params = [clause, "a.company_id = %s", "a.status = ANY(%s::text[])"], params + [company_id, list(statuses)]
+        if q:
+            where.append("(p.full_name ILIKE %s ESCAPE '\\' OR e.employee_no ILIKE %s ESCAPE '\\')")
+            params += [_like(q), _like(q)]
+        base = f"{_FROM} JOIN persons p ON p.id=e.person_id LEFT JOIN policies pol ON pol.application_id=a.id WHERE {' AND '.join(where)}"
+        total = self._scalar(f"SELECT count(*) {base}", params)  # nosec B608 - fixed fragments only, values bound
+        rows = self._all(
+            "SELECT a.id AS application_id, p.full_name AS employee_name, e.employee_no, e.department, pr.name AS product, pl.name AS plan, "  # nosec B608
+            "a.status AS application_status, a.premium_net, a.premium_period, a.frequency, a.submitted_at, pol.policy_number, "
+            "pol.status AS policy_status, (SELECT count(*) FROM application_members m WHERE m.application_id=a.id) AS members_count "
+            f"{base} ORDER BY a.submitted_at, a.id LIMIT %s OFFSET %s",
+            params + [limit, offset],
+        )
+        return rows, int(total)

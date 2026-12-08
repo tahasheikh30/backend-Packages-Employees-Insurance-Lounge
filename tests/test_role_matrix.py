@@ -34,7 +34,7 @@ def implemented(env: Env):
 def request(env, e, company, headers):
     path = e.path.replace("{company_id}", str(company))
     for token in ("{employment_id}", "{user_id}", "{dependent_id}", "{application_id}", "{policy_id}", "{claim_id}",
-                  "{plan_id}", "{product_id}", "{format_id}"):
+                  "{plan_id}", "{product_id}", "{format_id}", "{export_id}"):
         path = path.replace(token, str(uuid4()))
     kwargs = {"headers": headers}
     if e.method in {"POST", "PUT", "PATCH"} and not path.endswith("/upload"):
@@ -99,5 +99,5 @@ def test_the_implemented_endpoints_match_the_contract_weeks(matrix):
     env, *_ = matrix
     impl = {(e.method, e.path) for e in implemented(env)}
     for e in ENDPOINTS:
-        if e.week <= 3:
+        if e.week <= 4:
             assert (e.method, e.path) in impl

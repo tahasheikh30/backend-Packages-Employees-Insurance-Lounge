@@ -17,7 +17,10 @@ ALLOWED = {
     "otp.py": {"_COLS", "suffix"},
     "catalogue.py": {"_PLAN", "suffix", "where", "sets", "c", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
     "dependents.py": {"_COLS", "extra", "suffix", "sets", "c"},                        # `c` comes from a fixed allow-list
-    "applications.py": {"_COLS", "_FROM", "clause", "suffix"},
+    "applications.py": {"_COLS", "_FROM", "clause", "suffix", "_REVIEW_COLS", "_REVIEW_FROM", "' AND '.join(where)", "base"},
+    "policies.py": {"_COLS", "_FROM", "suffix", "clause", "' AND '.join(where)"},
+    "deductions.py": {"clause"},
+    "payroll.py": {"_META", "_FROM"},
     "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
 }
 

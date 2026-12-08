@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
 from app.api import schemas as s
-from app.api.deps import container, require
+from app.api.deps import IdempotencyKey, container, require
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.roles import Permission
@@ -75,3 +75,93 @@ def set_discount(
     c: Container = Depends(container),
 ) -> dict[str, Any]:
     return c.plans.set_discount(user, product_id, percent=body.percent, effective_from=body.effective_from)
+
+
+# ---------------------------------------------------------------- review, issue and correct (week 4)
+@router.get("/applications")
+def review_queue(
+    status: str | None = Query(default=None, max_length=20), limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)), c: Container = Depends(container),
+) -> dict[str, Any]:
+    return c.underwriting.queue(user, status=status, limit=limit, offset=offset)
+
+
+@router.get("/applications/{application_id}")
+def review_detail(application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+                  c: Container = Depends(container)) -> dict[str, Any]:
+    return c.underwriting.get(user, application_id)
+
+
+@router.post("/applications/{application_id}/start-review")
+def start_review(application_id: UUID, bg: BackgroundTasks, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+                 c: Container = Depends(container)) -> dict[str, Any]:
+    return c.underwriting.start_review(user, application_id)
+
+
+@router.post("/applications/{application_id}/request-info")
+def request_info(
+    application_id: UUID,
+    body: s.NoteIn,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.underwriting.request_info(user, application_id, body.note)
+    bg.add_task(c.notifications.deliver_due)
+    return out
+
+
+@router.post("/applications/{application_id}/approve")
+def approve_application(
+    application_id: UUID,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.underwriting.approve(user, application_id)
+    bg.add_task(c.notifications.deliver_due)
+    return out
+
+
+@router.post("/applications/{application_id}/reject")
+def reject_application(
+    application_id: UUID,
+    body: s.NoteIn,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.underwriting.reject(user, application_id, body.note)
+    bg.add_task(c.notifications.deliver_due)
+    return out
+
+
+@router.post("/applications/{application_id}/issue", status_code=201)
+def issue_policy(
+    application_id: UUID,
+    body: s.IssueIn,
+    response: Response,
+    bg: BackgroundTasks,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.POLICY_ISSUE)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.underwriting.issue(
+        user, application_id, key=idempotency_key, policy_number=body.policy_number, start_date=body.start_date, end_date=body.end_date
+    )
+    response.status_code = result.status_code
+    if result.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    else:
+        bg.add_task(c.notifications.deliver_due)
+    return result.body
+
+
+@router.patch("/policies/{policy_id}")
+def amend_policy(
+    policy_id: UUID, body: s.PolicyAmend, user: CurrentUser = Depends(require(Permission.POLICY_ISSUE)), c: Container = Depends(container)
+) -> dict[str, Any]:
+    return c.underwriting.amend_policy(
+        user, policy_id, version=body.version, policy_number=body.policy_number, start_date=body.start_date, end_date=body.end_date
+    )

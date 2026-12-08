@@ -55,6 +55,7 @@
 | 4 | GET | `/api/companies/{company_id}/enrollments` | Who enrolled in what, with premium (no medical detail) | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 4 | GET | `/api/companies/{company_id}/payroll-exports` | Generated deduction files | `payroll.export` | company_hr, group_admin, super_admin | company |  |
 | 4 | POST | `/api/companies/{company_id}/payroll-exports` | Generate the deduction file for a period | `payroll.export` | company_hr, group_admin, super_admin | company | yes |
+| 4 | GET | `/api/companies/{company_id}/payroll-exports/{export_id}/download` | Download a generated deduction file (CSV) | `payroll.export` | company_hr, group_admin, super_admin | company |  |
 | 4 | GET | `/api/companies/{company_id}/payroll-formats` | Company deduction file formats | `payroll.format_manage` | company_hr, group_admin, super_admin | company |  |
 | 4 | PUT | `/api/companies/{company_id}/payroll-formats/{format_id}` | Create or change a deduction file format | `payroll.format_manage` | company_hr, group_admin, super_admin | company |  |
 | 4 | GET | `/api/policies` | Own policies (the wallet) | `policy.read_own` | employee | self |  |

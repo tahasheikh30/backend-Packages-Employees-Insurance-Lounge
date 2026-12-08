@@ -33,7 +33,7 @@ up its key. Two simultaneous identical requests create exactly one application (
 
 ## Application lifecycle
 draft, submitted, in_review, info_requested, approved, rejected, withdrawn, issued. Allowed moves are in
-`app/domain/application.py`; every other move is a `409`. Underwriting's review and issue steps arrive in week 4.
+`app/domain/application.py`; every other move is a `409`. Underwriting's review and issue steps are described in POLICIES_AND_PAYROLL.md.
 
 ## What underwriters do (`/api/underwriting/*`)
 List products and plans of their providers; create plans; edit (with the plan's `version`, so two people cannot overwrite
@@ -48,5 +48,5 @@ It only adds what is missing and never overwrites changes made by underwriting. 
 
 ## Known limitations
 * Pricing uses the date on the server clock; plans take effect on their `effective_from` date.
-* Premiums and instalments are computed and shown; the deduction schedule itself is created in week 4.
+* Premiums and instalments are computed and shown; the deduction schedule is created when the policy is issued (see POLICIES_AND_PAYROLL.md).
 * Health quotes need a date of birth on the employee record (upload column `date_of_birth`) and on dependents.

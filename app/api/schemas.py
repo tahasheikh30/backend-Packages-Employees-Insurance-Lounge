@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, StringConstraints, field_validator
 
 
 def _no_control(v: str) -> str:
@@ -163,3 +163,59 @@ class RatesIn(Body):
 class DiscountIn(Body):
     percent: Decimal = Field(max_digits=5, decimal_places=2)
     effective_from: date | None = None
+
+
+# ---------------------------------------------------------------- week 4: review, issue, consent, deductions, payroll files
+def _note_chars(v: str) -> str:
+    if any((ord(c) < 32 and c not in "\n") or ord(c) == 127 for c in v):
+        raise ValueError("contains invalid characters")
+    return v
+
+
+Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000), AfterValidator(_note_chars)]
+Period = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
+
+
+class NoteIn(Body):
+    note: Note
+
+
+class IssueIn(Body):
+    policy_number: ShortText
+    start_date: date
+    end_date: date
+
+
+class PolicyAmend(Body):
+    version: StrictInt = Field(ge=1)
+    policy_number: ShortText | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class ConsentIn(Body):
+    accept: StrictBool
+    text_version: ShortText
+
+    @field_validator("accept")
+    @classmethod
+    def _must_accept(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("consent must be given as true")
+        return v
+
+
+class PeriodIn(Body):
+    period: Period
+
+
+class PayrollFormatIn(Body):
+    code: ShortText
+    name: ShortText
+    is_active: StrictBool = True
+    config: dict[str, Any]
+
+
+class PayrollExportIn(Body):
+    period: Period
+    format_id: UUID
