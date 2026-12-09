@@ -97,3 +97,35 @@ class DeductionRepository(Repository):
             )
             for r in rows
         ]
+
+    def approved_lines(self, scope: AccessScope, company_id: UUID, period: date) -> dict[tuple[str, str], dict[str, Any]]:
+        """The lines waiting for payroll's answer, by (employee number, policy number)."""
+        clause, params = scope_clause(scope, "dl.company_id")
+        rows = self._all(
+            "SELECT dl.id, dl.amount, e.employee_no, pol.policy_number FROM deduction_lines dl "  # nosec B608 - fixed fragments only
+            "JOIN employments e ON e.id=dl.employment_id AND e.company_id=dl.company_id "
+            "JOIN policies pol ON pol.id=dl.policy_id AND pol.company_id=dl.company_id "
+            f"WHERE {clause} AND dl.company_id=%s AND dl.period=%s AND dl.status='approved'",
+            params + [company_id, period],
+        )
+        return {(r["employee_no"], r["policy_number"] or ""): r for r in rows}
+
+    def line_exists(self, scope: AccessScope, company_id: UUID, period: date, employee_no: str, policy_number: str) -> bool:
+        clause, params = scope_clause(scope, "dl.company_id")
+        return bool(
+            self._scalar(
+                "SELECT EXISTS (SELECT 1 FROM deduction_lines dl "  # nosec B608 - fixed fragments only
+                "JOIN employments e ON e.id=dl.employment_id AND e.company_id=dl.company_id "
+                "JOIN policies pol ON pol.id=dl.policy_id AND pol.company_id=dl.company_id "
+                f"WHERE {clause} AND dl.company_id=%s AND dl.period=%s AND e.employee_no=%s AND pol.policy_number=%s)",
+                params + [company_id, period, employee_no, policy_number],
+            )
+        )
+
+    def mark(self, line_ids: list[UUID], status: str, now: Any) -> int:
+        """Only lines still approved move, so a concurrent report cannot change a line twice."""
+        return self._exec(
+            "UPDATE deduction_lines SET status=%s, deducted_at=CASE WHEN %s='deducted' THEN %s ELSE deducted_at END, version=version+1 "
+            "WHERE id = ANY(%s::uuid[]) AND status='approved'",
+            (status, status, now, line_ids),
+        )

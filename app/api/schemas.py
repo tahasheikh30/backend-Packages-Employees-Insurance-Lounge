@@ -241,3 +241,25 @@ class SecuritiesRequestIn(Body):
     experience: Literal["new", "some", "experienced"]
     risk_comfort: Literal["cautious", "balanced", "growth"]
     employment_id: UUID | None = None
+
+
+class ReplyIn(Body):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)]
+
+    @field_validator("message")
+    @classmethod
+    def _plain(cls, v: str) -> str:
+        if any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in v):
+            raise ValueError("contains invalid characters")
+        return v
+
+
+class ReconcileRow(Body):
+    employee_no: ShortText
+    policy_number: ShortText
+    outcome: Literal["deducted", "failed"]
+
+
+class ReconcileIn(Body):
+    period: Period
+    results: Annotated[list[ReconcileRow], Field(min_length=1, max_length=5000)]

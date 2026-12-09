@@ -13,7 +13,7 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, "
-    "a.premium_period, a.frequency, a.review_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
+    "a.premium_period, a.frequency, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
     "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
     "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
 )
@@ -101,6 +101,16 @@ class ApplicationRepository(Repository):
             == 1
         )
 
+    def reply(self, application_id: UUID, version: int, message: str, now: Any) -> bool:
+        return (
+            self._exec(
+                "UPDATE applications SET status='submitted', reply_note=%s, version=version+1, updated_at=%s "
+                "WHERE id=%s AND version=%s AND status='info_requested'",
+                (message, now, application_id, version),
+            )
+            == 1
+        )
+
     def active_employments(self, person_id: UUID) -> list[dict[str, Any]]:
         return self._all("SELECT id, company_id, work_email FROM employments WHERE person_id=%s AND status='active' ORDER BY created_at", (person_id,))
 
@@ -143,8 +153,9 @@ class ApplicationRepository(Repository):
         return (
             self._exec(
                 "UPDATE applications SET status=%s, version=version+1, updated_at=%s, reviewed_by=%s, reviewed_at=%s, "
-                "review_note=COALESCE(%s, review_note) WHERE id=%s AND version=%s",
-                (status, now, reviewer_id, now, note, application_id, version),
+                "review_note=COALESCE(%s, review_note), reply_note=CASE WHEN %s='info_requested' THEN NULL ELSE reply_note END "
+                "WHERE id=%s AND version=%s",
+                (status, now, reviewer_id, now, note, status, application_id, version),
             )
             == 1
         )

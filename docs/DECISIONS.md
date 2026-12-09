@@ -44,13 +44,16 @@
 38. The employee is emailed when a claim is received and on every move (with the handler's note). The description and documents never go into an email or the audit log. HR cannot see claims at all.
 39. A securities request needs a valid Pakistani IBAN (checksum verified), nominee, experience and risk comfort. The IBAN is encrypted (AES-GCM, bound to its column) and only the last four digits are kept in the clear. One open request per employment, enforced by a partial unique index. Reporting is idempotent.
 
+40. Reconciliation: after payroll runs, HR (or group admin) reports a month's result per line (employee number, policy number, deducted or failed). Only approved lines move, in one atomic statement. Rows that match nothing, match a line that is no longer approved, or repeat an earlier row are skipped and reported back with their row number and reason, and the rest is applied (as with bulk upload). Lines not mentioned stay approved and are counted as `remaining_approved`. Idempotent; audited with counts and amounts only.
+41. An employee answers an underwriter's request for more information with a message (3 to 1000 characters, stored as `applications.reply_note`, migration 0005). The request returns to submitted and so to the queue; the underwriter sees the reply. A new request for information clears the old reply. The message is never written to the audit log.
+
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
 * Hosting target and staging environment; InfoSec rules on where employee data may be hosted.
 * Exact employee-master fields beyond the ones listed, and each company's payroll file format.
 * Whether underwriters are split by provider (General, Life, Takaful) as modelled.
-* Marking deductions as deducted or failed after payroll runs (reconciliation) and what happens to remaining deductions when an employee leaves or a policy is cancelled. The state machine allows these moves; no endpoint exists yet.
-* How an employee answers a request for more information (the application can return to submitted, but there is no employee endpoint for it yet).
+* What happens to remaining deductions when an employee leaves or a policy is cancelled (needs a business decision; the state machine allows cancelling lines, no endpoint does yet). A failed deduction can return to scheduled in the state machine, but no endpoint retries it yet.
+* Whether underwriters should be emailed when an employee answers a request for information (today it simply reappears in the queue).
 * Regulatory wording (using the default: terms, exclusions and free-look text shown at purchase, reviewed by Compliance).
 * How IGI Securities (or the Securities role) reads and works on account requests: the status column exists but no staff endpoint is in the contract yet.
 * Whether the provider's claims team should also be emailed when a claim arrives (it would need a shared mailbox per provider).

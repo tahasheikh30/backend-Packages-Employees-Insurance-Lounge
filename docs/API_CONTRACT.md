@@ -50,8 +50,10 @@
 | 3 | GET | `/api/underwriting/products` | Products of the underwriter's providers, including those without plans | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/products/{product_id}/discount` | Set the flat employee discount percentage | `discount.manage` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/applications/{application_id}/consent` | Give electronic consent to the payroll deduction | `consent.give_own` | employee | self | yes |
+| 4 | POST | `/api/applications/{application_id}/reply` | Answer an underwriter's request for more information | `application.create_own` | employee | self |  |
 | 4 | GET | `/api/companies/{company_id}/deductions` | Scheduled deductions by period | `deduction.read` | company_hr, group_admin, super_admin | company |  |
 | 4 | POST | `/api/companies/{company_id}/deductions/approve` | Approve a period's deductions | `deduction.approve` | company_hr, group_admin, super_admin | company | yes |
+| 4 | POST | `/api/companies/{company_id}/deductions/reconcile` | Report which approved deductions payroll took or could not take | `deduction.reconcile` | company_hr, group_admin, super_admin | company | yes |
 | 4 | GET | `/api/companies/{company_id}/enrollments` | Who enrolled in what, with premium (no medical detail) | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 4 | GET | `/api/companies/{company_id}/payroll-exports` | Generated deduction files | `payroll.export` | company_hr, group_admin, super_admin | company |  |
 | 4 | POST | `/api/companies/{company_id}/payroll-exports` | Generate the deduction file for a period | `payroll.export` | company_hr, group_admin, super_admin | company | yes |

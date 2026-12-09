@@ -112,6 +112,19 @@ def approve_deductions(
     return _replay(response, c.deductions.approve_period(user, company_id, key=idempotency_key, period_text=body.period))
 
 
+@router.post("/companies/{company_id}/deductions/reconcile")
+def reconcile_deductions(
+    company_id: UUID,
+    body: s.ReconcileIn,
+    response: Response,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require_company(Permission.DEDUCTION_RECONCILE)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    rows = [r.model_dump() for r in body.results]
+    return _replay(response, c.deductions.reconcile(user, company_id, key=idempotency_key, period_text=body.period, rows=rows))
+
+
 @router.get("/companies/{company_id}/payroll-formats")
 def list_payroll_formats(
     company_id: UUID, user: CurrentUser = Depends(require_company(Permission.PAYROLL_FORMAT_MANAGE)), c: Container = Depends(container)

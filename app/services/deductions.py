@@ -9,7 +9,15 @@ from uuid import UUID
 
 from app.domain.access import CurrentUser
 from app.domain.application import ApplicationStatus
-from app.domain.deduction import CONSENT_TEXT_VERSION, first_deduction_period, instalment_count, parse_period, schedule
+from app.domain.deduction import (
+    CONSENT_TEXT_VERSION,
+    DeductionStatus,
+    ensure_deduction_transition,
+    first_deduction_period,
+    instalment_count,
+    parse_period,
+    schedule,
+)
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.ports import Clock
@@ -164,6 +172,54 @@ class DeductionService:
                 return {"period": period_text, "approved": count, "amount_total": _money(total)}
 
             return run_once(uow, actor, key, request_hash, work, status_code=200)
+
+    def reconcile(self, actor: CurrentUser, company_id: UUID, *, key: str, period_text: str, rows: list[dict[str, str]]) -> CreateResult:
+        """Payroll's answer for a month: each reported line is deducted or failed. Rows that match no approved line are reported back
+        and skipped; the others are applied. Lines not mentioned stay approved."""
+        actor.require(Permission.DEDUCTION_RECONCILE)
+        period = parse_period(period_text)
+        request_hash = fingerprint("deductions.reconcile", company=str(company_id), period=period_text, rows=rows)
+        with self._uow() as uow:
+            return run_once(
+                uow, actor, key, request_hash, lambda: self._reconcile(uow, actor, company_id, period, period_text, rows), status_code=200
+            )
+
+    def _reconcile(
+        self, uow: UnitOfWork, actor: CurrentUser, company_id: UUID, period: Any, period_text: str, rows: list[dict[str, str]]
+    ) -> dict[str, Any]:
+        scope = self._scope(actor, uow, company_id)
+        waiting = uow.deductions.approved_lines(scope, company_id, period)
+        seen: set[tuple[str, str]] = set()
+        decided: dict[str, list[Any]] = {"deducted": [], "failed": []}
+        amounts = {"deducted": Decimal(0), "failed": Decimal(0)}
+        skipped: list[dict[str, Any]] = []
+        for number, row in enumerate(rows, start=1):
+            ref = (row["employee_no"].strip(), row["policy_number"].strip())
+            if ref in seen:
+                skipped.append({"row": number, "reason": "duplicate"})
+            elif ref in waiting:
+                seen.add(ref)
+                ensure_deduction_transition(DeductionStatus.APPROVED.value, DeductionStatus(row["outcome"]))
+                decided[row["outcome"]].append(waiting[ref]["id"])
+                amounts[row["outcome"]] += Decimal(waiting[ref]["amount"])
+            else:
+                exists = uow.deductions.line_exists(scope, company_id, period, *ref)
+                skipped.append({"row": number, "reason": "not_approved" if exists else "not_found"})
+        now = self._clock.now()
+        for outcome, ids in decided.items():
+            if ids:
+                uow.deductions.mark(ids, outcome, now)
+        remaining = len(waiting) - len(decided["deducted"]) - len(decided["failed"])
+        audit.record(
+            uow, actor, "deductions.reconciled", company_id=company_id, entity_type="deduction_period", entity_id=period_text,
+            period=period_text, deducted=len(decided["deducted"]), failed=len(decided["failed"]), skipped=len(skipped),
+            amount_deducted=_money(amounts["deducted"]), amount_failed=_money(amounts["failed"]),
+        )
+        return {
+            "period": period_text, "deducted": len(decided["deducted"]), "failed": len(decided["failed"]),
+            "amount_deducted": _money(amounts["deducted"]), "amount_failed": _money(amounts["failed"]),
+            "skipped": skipped, "remaining_approved": remaining,
+        }
 
     @staticmethod
     def _scope(actor: CurrentUser, uow: UnitOfWork, company_id: UUID) -> Any:

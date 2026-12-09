@@ -35,6 +35,7 @@ class Permission(StrEnum):
     ENROLLMENT_READ = "enrollment.read"
     DEDUCTION_READ = "deduction.read"
     DEDUCTION_APPROVE = "deduction.approve"
+    DEDUCTION_RECONCILE = "deduction.reconcile"
     PAYROLL_EXPORT = "payroll.export"
     PAYROLL_FORMAT_MANAGE = "payroll.format_manage"
     # Underwriting
@@ -59,7 +60,7 @@ _EMPLOYEE = frozenset({
 })
 _HR = frozenset({
     P.EMPLOYMENT_READ, P.EMPLOYMENT_MANAGE, P.ENROLLMENT_READ, P.DEDUCTION_READ,
-    P.DEDUCTION_APPROVE, P.PAYROLL_EXPORT, P.PAYROLL_FORMAT_MANAGE,
+    P.DEDUCTION_APPROVE, P.DEDUCTION_RECONCILE, P.PAYROLL_EXPORT, P.PAYROLL_FORMAT_MANAGE,
 })
 
 # Personal transactions an employee performs on their own behalf.
