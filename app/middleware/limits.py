@@ -48,6 +48,11 @@ class RateLimitMiddleware:
         await self.app(scope, receive, send)
 
 
+def _is_upload(path: str) -> bool:
+    """The routes that take a file: the employee-master spreadsheet and a claim document."""
+    return path.endswith("/employments/upload") or (path.startswith("/api/claims/") and path.endswith("/documents"))
+
+
 class BodyLimitMiddleware:
     """Refuses bodies over the cap, by declared length and by bytes actually received."""
 
@@ -58,7 +63,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = self.upload_max if scope.get("path", "").endswith("/employments/upload") else self.max
+        limit = self.upload_max if _is_upload(scope.get("path", "")) else self.max
         for k, v in scope.get("headers", []):
             if k == b"content-length":
                 try:

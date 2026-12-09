@@ -165,3 +165,28 @@ def amend_policy(
     return c.underwriting.amend_policy(
         user, policy_id, version=body.version, policy_number=body.policy_number, start_date=body.start_date, end_date=body.end_date
     )
+
+
+# ---------------------------------------------------------------- claims routed to the provider (week 5)
+@router.get("/claims")
+def claims_queue(
+    status: str | None = Query(default=None, max_length=30),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    user: CurrentUser = Depends(require(Permission.CLAIM_PROCESS)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    return c.claims.queue(user, status=status, limit=limit, offset=offset)
+
+
+@router.post("/claims/{claim_id}/status")
+def move_claim(
+    claim_id: UUID,
+    body: s.ClaimStatusIn,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.CLAIM_PROCESS)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.claims.move(user, claim_id, body.status, body.note)
+    bg.add_task(c.notifications.deliver_due)
+    return out

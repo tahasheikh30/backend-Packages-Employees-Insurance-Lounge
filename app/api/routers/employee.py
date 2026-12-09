@@ -5,12 +5,14 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, Response, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.api import schemas as s
 from app.api.deps import IdempotencyKey, container, require
 from app.container import Container
 from app.domain.access import CurrentUser
+from app.domain.errors import ValidationFailed
 from app.domain.roles import Permission
 
 router = APIRouter(prefix="/api", tags=["employee"])
@@ -158,3 +160,80 @@ def get_policy(
     policy_id: UUID, user: CurrentUser = Depends(require(Permission.POLICY_READ_OWN)), c: Container = Depends(container)
 ) -> dict[str, Any]:
     return c.policies.get(user, policy_id)
+
+
+# ---------------------------------------------------------------- claims and securities requests (week 5)
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+
+
+def _replay(response: Response, result: Any) -> dict[str, Any]:
+    response.status_code = result.status_code
+    if result.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    return result.body  # type: ignore[no-any-return]
+
+
+@router.post("/claims", status_code=201)
+def create_claim(
+    body: s.ClaimIn,
+    response: Response,
+    bg: BackgroundTasks,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.CLAIM_CREATE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.claims.intimate(
+        user, key=idempotency_key, policy_id=body.policy_id, claim_type=body.claim_type, incident_date=body.incident_date,
+        description=body.description,
+    )
+    bg.add_task(c.notifications.deliver_due)
+    return _replay(response, result)
+
+
+@router.get("/claims")
+def list_claims(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    user: CurrentUser = Depends(require(Permission.CLAIM_READ_OWN)),
+    c: Container = Depends(container),
+) -> list[dict[str, Any]]:
+    return c.claims.list_own(user, limit=limit, offset=offset)
+
+
+@router.get("/claims/{claim_id}")
+def get_claim(
+    claim_id: UUID, user: CurrentUser = Depends(require(Permission.CLAIM_READ_OWN)), c: Container = Depends(container)
+) -> dict[str, Any]:
+    return c.claims.get(user, claim_id)
+
+
+@router.post("/claims/{claim_id}/documents", status_code=201)
+async def add_claim_document(
+    claim_id: UUID,
+    file: UploadFile = File(...),
+    user: CurrentUser = Depends(require(Permission.CLAIM_CREATE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    content = await file.read(MAX_DOCUMENT_BYTES + 1)
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise ValidationFailed("The file is larger than 10 MB")
+    return await run_in_threadpool(
+        c.claims.add_document, user, claim_id, filename=file.filename, declared_type=file.content_type, content=content
+    )
+
+
+@router.post("/securities-requests", status_code=201)
+def request_securities_account(
+    body: s.SecuritiesRequestIn,
+    response: Response,
+    bg: BackgroundTasks,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.SECURITIES_REQUEST_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.securities.request(
+        user, key=idempotency_key, iban=body.iban, nominee_name=body.nominee_name, nominee_relation=body.nominee_relation,
+        experience=body.experience, risk_comfort=body.risk_comfort, employment_id=body.employment_id,
+    )
+    bg.add_task(c.notifications.deliver_due)
+    return _replay(response, result)

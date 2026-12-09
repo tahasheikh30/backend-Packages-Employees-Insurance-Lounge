@@ -219,3 +219,25 @@ class PayrollFormatIn(Body):
 class PayrollExportIn(Body):
     period: Period
     format_id: UUID
+
+
+# ---------------------------------------------------------------- claims and securities (week 5)
+class ClaimIn(Body):
+    policy_id: UUID
+    claim_type: ShortText
+    incident_date: date
+    description: StrictStr | None = Field(default=None, max_length=2000)
+
+
+class ClaimStatusIn(Body):
+    status: ShortText
+    note: StrictStr | None = Field(default=None, max_length=1000)
+
+
+class SecuritiesRequestIn(Body):
+    iban: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40), AfterValidator(_no_control)]
+    nominee_name: ShortText
+    nominee_relation: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), AfterValidator(_no_control)]
+    experience: Literal["new", "some", "experienced"]
+    risk_comfort: Literal["cautious", "balanced", "growth"]
+    employment_id: UUID | None = None

@@ -36,6 +36,13 @@
 30. Generated payroll files are stored with their SHA-256, row count and total, can be downloaded again, and every export and download is audited. The same month can be exported again on purpose.
 31. Underwriters see the employee's name, employee number, department, date of birth and the last four digits of the CNIC (never the full number). Every view of an application is audited.
 32. Underwriting emails the employee about each decision (approved, rejected, more information needed, policy issued). A mail failure never blocks the decision; it is retried from the outbox.
+33. A claim is reported against one of the employee's own active policies (an expired, cancelled or still-pending policy is refused, someone else's policy is a 404). The incident date must be today or earlier and inside the policy's cover. The kind of claim must suit the product (the lists come from the prototype). Reporting is idempotent.
+34. A claim is routed at creation to the provider that issued the policy (`routed_provider_id`). Only underwriters granted that provider (and super admin) see it; another provider's claim is a 404.
+35. Claim lifecycle: intimated, then documents_requested or under_review or rejected; documents_requested goes back to under_review; under_review to approved or rejected; approved to settled; rejected, approved and settled can be closed. Closed is final. Illegal moves are a 409. Moving to documents_requested or rejected needs a note, which the employee can read (`claims.review_note`, migration 0004). The note is never written to the audit log.
+36. Claim documents are PDF, JPEG or PNG only, decided by the file's own bytes (the name and declared type only have to agree), at most 10 MB, ten per claim, and only while the claim is open. PDFs with scripts, launch actions or embedded files are refused. File names are cleaned and given the extension of the real type. Documents are stored in the database; no endpoint serves them back yet.
+37. Claim references look like CLM-2026-K7Q2M9XA: random, so they reveal nothing about volume, and free of look-alike characters.
+38. The employee is emailed when a claim is received and on every move (with the handler's note). The description and documents never go into an email or the audit log. HR cannot see claims at all.
+39. A securities request needs a valid Pakistani IBAN (checksum verified), nominee, experience and risk comfort. The IBAN is encrypted (AES-GCM, bound to its column) and only the last four digits are kept in the clear. One open request per employment, enforced by a partial unique index. Reporting is idempotent.
 
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
@@ -45,3 +52,7 @@
 * Marking deductions as deducted or failed after payroll runs (reconciliation) and what happens to remaining deductions when an employee leaves or a policy is cancelled. The state machine allows these moves; no endpoint exists yet.
 * How an employee answers a request for more information (the application can return to submitted, but there is no employee endpoint for it yet).
 * Regulatory wording (using the default: terms, exclusions and free-look text shown at purchase, reviewed by Compliance).
+* How IGI Securities (or the Securities role) reads and works on account requests: the status column exists but no staff endpoint is in the contract yet.
+* Whether the provider's claims team should also be emailed when a claim arrives (it would need a shared mailbox per provider).
+* Serving claim documents back to the claims team (a download endpoint with auditing), and virus scanning if InfoSec requires it.
+* Mtpli, Home plus Solar and Mehfooz Aurat appear in the prototype but have no product in the catalogue yet, so they cannot be claimed on.
