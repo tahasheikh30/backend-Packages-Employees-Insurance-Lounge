@@ -79,6 +79,9 @@ class UserRepository(Repository):
         self._exec("UPDATE users SET password_hash=%s, must_change_password=%s, pwd_changed_at=%s, "
                    "failed_attempts=0, locked_until=NULL WHERE id=%s", (password_hash, must_change, now, user_id))
 
+    def clear_must_change(self, user_id: UUID) -> None:
+        self._exec("UPDATE users SET must_change_password=false WHERE id=%s", (user_id,))
+
     def revoke_sessions(self, user_id: UUID, now: datetime) -> None:
         self._exec("UPDATE users SET sessions_valid_after=%s WHERE id=%s", (now, user_id))
 

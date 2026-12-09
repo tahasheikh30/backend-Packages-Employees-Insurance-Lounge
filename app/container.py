@@ -12,10 +12,12 @@ from app.core.crypto import BlindIndex, FieldCipher
 from app.core.database import Database, PooledDatabase
 from app.core.hasher import BcryptHasher
 from app.core.notifier import ConsoleNotifier, SmtpNotifier
+from app.core.saml import Saml
 from app.core.spreadsheet import ExcelReader
+from app.core.successfactors import SuccessFactorsDirectory
 from app.core.tokens import JwtCodec
 from app.domain.otp import OtpPolicy
-from app.domain.ports import Clock, Notifier, PasswordHasher, SpreadsheetReader, TokenCodec
+from app.domain.ports import Clock, EmployeeDirectory, Notifier, PasswordHasher, SamlAuthority, SpreadsheetReader, TokenCodec
 from app.repositories.unit_of_work import UnitOfWork
 from app.services.admin import AdminService
 from app.services.applications import ApplicationService
@@ -24,12 +26,14 @@ from app.services.catalogue import CatalogueService
 from app.services.claims import ClaimService
 from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
+from app.services.directory_sync import DirectorySyncService
 from app.services.employees import EmployeeService
 from app.services.notifications import NotificationService
 from app.services.payroll import PayrollService
 from app.services.plans import PlanService
 from app.services.policies import PolicyService
 from app.services.securities import SecuritiesService
+from app.services.sso import SsoService
 from app.services.underwriting import UnderwritingService
 
 
@@ -55,11 +59,14 @@ class Container:
     payroll: PayrollService
     claims: ClaimService
     securities: SecuritiesService
+    sso: SsoService | None = None
+    directory_sync: DirectorySyncService | None = None
 
 
 def build_container(settings: Settings, *, db: Database | None = None, clock: Clock | None = None,
                     notifier: Notifier | None = None, reader: SpreadsheetReader | None = None,
-                    hasher: PasswordHasher | None = None) -> Container:
+                    hasher: PasswordHasher | None = None, saml: SamlAuthority | None = None,
+                    directory: EmployeeDirectory | None = None, frontend_url: str = "https://localhost") -> Container:
     clock = clock or SystemClock()
     db = db or PooledDatabase(settings.database_url)
     hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
@@ -72,12 +79,16 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     def uow() -> UnitOfWork:
         return UnitOfWork(db)
 
+    saml = saml or (Saml(settings.saml) if settings.saml else None)
+    directory = directory or (SuccessFactorsDirectory(settings.successfactors, clock) if settings.successfactors else None)
+    sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
+    employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
     catalogue = CatalogueService(uow, clock)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
-        auth=AuthService(uow, clock, hasher, tokens, policy, otp_key),
+        auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
         admin=AdminService(uow, clock, hasher),
-        employees=EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader()),
+        employees=employees,
         notifications=NotificationService(uow, clock, notifier),
         catalogue=catalogue,
         dependents=DependentService(uow, clock, cipher, blind),
@@ -89,6 +100,8 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         payroll=PayrollService(uow, clock),
         claims=ClaimService(uow, clock),
         securities=SecuritiesService(uow, clock, cipher),
+        sso=SsoService(uow, clock, tokens, saml, settings.saml.frontend_url if settings.saml else frontend_url) if saml else None,
+        directory_sync=DirectorySyncService(uow, clock, directory, employees) if directory else None,
     )
 
 

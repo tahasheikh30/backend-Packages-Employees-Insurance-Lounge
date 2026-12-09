@@ -32,6 +32,7 @@
 | `user.manage` |  |  |  |  | yes |
 | `company.manage` |  |  |  |  | yes |
 | `audit.read` |  |  | yes |  | yes |
+| `integration.manage` |  |  | yes |  | yes |
 
 ## Data scope per role
 

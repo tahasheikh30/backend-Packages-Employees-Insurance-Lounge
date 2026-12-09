@@ -22,6 +22,7 @@ from app.services import audit
 
 CNIC_CONTEXT = "persons.cnic"
 MAX_REJECTED_SHOWN = 200
+NO_PASSWORD = "!sso"  # noqa: S105      # not a valid bcrypt hash: no password can ever match it
 
 
 class RowRejected(Exception):
@@ -32,8 +33,9 @@ class RowRejected(Exception):
 
 class EmployeeService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher, cipher: FieldEncryptor,
-                 blind: BlindIndexer, reader: SpreadsheetReader) -> None:
+                 blind: BlindIndexer, reader: SpreadsheetReader, *, sso_only: bool = False) -> None:
         self._uow, self._clock, self._hasher, self._cipher, self._blind, self._reader = uow, clock, hasher, cipher, blind, reader
+        self._sso_only = sso_only          # employees sign in with SAP: they get no password and no welcome email
 
     # ------------------------------------------------------------------ reads
     def list(self, actor: CurrentUser, company_id: UUID, *, q: str | None, status: str | None, limit: int,
@@ -99,11 +101,7 @@ class EmployeeService:
             if row is None:
                 raise NotFound("Employee not found")
             if row["status"] == "active":
-                uow.employments.deactivate(employment_id, company_id, now.date())
-                if not uow.employments.has_other_active(row["person_id"], employment_id):
-                    user = uow.users.for_person(row["person_id"])
-                    if user and user.is_active and user.role is Role.EMPLOYEE:
-                        uow.users.set_active(user.id, False, now)
+                self._offboard(uow, company_id, employment_id, row["person_id"], now)
                 audit.record(uow, actor, "employment.deactivated", company_id=company_id, entity_type="employment", entity_id=employment_id)
             fresh = uow.employments.get(scope, employment_id, company_id=company_id)
             assert fresh is not None
@@ -129,8 +127,8 @@ class EmployeeService:
                     continue
                 try:
                     with uow.savepoint():
-                        _, was_new = self._upsert(uow, company_id, data, now)
-                    created, updated = (created + 1, updated) if was_new else (created, updated + 1)
+                        _, outcome = self._upsert(uow, company_id, data, now)
+                    created, updated = (created + 1, updated) if outcome == "created" else (created, updated + 1)
                 except RowRejected as exc:
                     rejected.append(RowError(index, exc.field, exc.message))
             rejected_rows = len({r.row for r in rejected})
@@ -160,20 +158,52 @@ class EmployeeService:
         out["cnic_masked"] = masked_id(r.get("cnic_last4"))
         return out
 
-    def _upsert(self, uow: UnitOfWork, company_id: UUID, d: EmployeeInput, now: Any) -> tuple[UUID, bool]:
-        """Create or update one employment (and the person and account behind it). True when new."""
+    def apply_directory_record(self, uow: UnitOfWork, company_id: UUID, d: EmployeeInput, sf_user_id: str, now: Any) -> str:
+        """One active employee from the directory: 'created', 'updated' or 'unchanged'. Raises RowRejected."""
+        other = uow.employments.find_by_sf_user_id(sf_user_id, for_update=True)
+        if other and other["company_id"] != company_id:
+            raise RowRejected("employee_no", "This SAP user ID is already attached to another company")
+        return self._upsert(uow, company_id, d, now, sf_user_id=sf_user_id, touch_extra=False)[1]
+
+    def offboard_directory_record(self, uow: UnitOfWork, sf_user_id: str, now: Any) -> bool:
+        """The directory says this employee has left. True when an active employment was ended."""
+        row = uow.employments.find_by_sf_user_id(sf_user_id, for_update=True)
+        if row is None or row["status"] != "active":
+            return False
+        self._offboard(uow, row["company_id"], row["id"], row["person_id"], now)
+        return True
+
+    @staticmethod
+    def _offboard(uow: UnitOfWork, company_id: UUID, employment_id: UUID, person_id: UUID, now: Any) -> None:
+        uow.employments.deactivate(employment_id, company_id, now.date())
+        if not uow.employments.has_other_active(person_id, employment_id):
+            user = uow.users.for_person(person_id)
+            if user and user.is_active and user.role is Role.EMPLOYEE:
+                uow.users.set_active(user.id, False, now)
+
+    def _upsert(self, uow: UnitOfWork, company_id: UUID, d: EmployeeInput, now: Any, *, sf_user_id: str | None = None,
+                touch_extra: bool = True) -> tuple[UUID, str]:
+        """Create or update one employment (and the person and account behind it): 'created', 'updated' or 'unchanged'."""
         emp = uow.employments
         person = emp.person_by_bidx(self._blind.compute(d.cnic))
         existing = emp.find_active_by_number(company_id, d.employee_no)
         if existing:
             if person is None or existing["person_id"] != person["id"]:
                 raise RowRejected("employee_no", "This employee number already belongs to another person in this company")
+            changes: dict[str, Any] = {"work_email": d.work_email, "department": d.department, "grade": d.grade,
+                                       "joining_date": d.joining_date}
+            if touch_extra:
+                changes["extra"] = d.extra
+            if sf_user_id is not None:
+                changes["sf_user_id"] = sf_user_id
+            differs = existing["status"] == "inactive" or any(existing.get(k) != v for k, v in changes.items() if k != "extra") \
+                or touch_extra
             if existing["status"] == "inactive":
                 emp.reactivate(existing["id"], company_id)
-            emp.update(existing["id"], company_id, {"work_email": d.work_email, "department": d.department,
-                                                    "grade": d.grade, "joining_date": d.joining_date, "extra": d.extra})
-            self._ensure_account(uow, person["id"], d, now)
-            return existing["id"], False
+            if differs:
+                emp.update(existing["id"], company_id, changes)
+            touched = self._ensure_account(uow, person["id"], d, now)
+            return existing["id"], "updated" if (differs or touched) else "unchanged"
         if person is None:
             person_id = emp.create_person(
                 full_name=d.full_name, email=d.work_email, mobile=d.mobile, dob=d.date_of_birth, gender=d.gender,
@@ -185,21 +215,31 @@ class EmployeeService:
         self._ensure_account(uow, person_id, d, now)
         employment_id = emp.create(company_id=company_id, person_id=person_id, employee_no=d.employee_no,
                                    work_email=d.work_email, department=d.department, grade=d.grade,
-                                   joining_date=d.joining_date, extra=d.extra)
-        return employment_id, True
+                                   joining_date=d.joining_date, extra=d.extra, sf_user_id=sf_user_id)
+        return employment_id, "created"
 
-    def _ensure_account(self, uow: UnitOfWork, person_id: UUID, d: EmployeeInput, now: Any) -> None:
-        """Every employee gets one sign-in account (per person, not per company); a returning employee's is switched back on."""
+    def _ensure_account(self, uow: UnitOfWork, person_id: UUID, d: EmployeeInput, now: Any) -> bool:
+        """Every employee gets one sign-in account (per person, not per company); a returning employee's is switched back on.
+        True when an account was created or switched back on. With SAP sign-in on, nobody is sent a password."""
         user = uow.users.for_person(person_id)
         if user is None:
             if uow.users.find_by_username_or_email(d.work_email, d.work_email):
                 raise RowRejected("work_email", "This email address is already used by another account")
+            if self._sso_only:
+                uow.users.create(username=d.work_email, email=d.work_email, role=Role.EMPLOYEE, password_hash=NO_PASSWORD,
+                                 person_id=person_id, now=now, must_change=False)
+                return True
             temp = generate_temporary_password()
             uow.users.create(username=d.work_email, email=d.work_email, role=Role.EMPLOYEE, password_hash=self._hasher.hash(temp),
                              person_id=person_id, now=now)
             uow.outbox.enqueue(d.work_email, "welcome", {"username": d.work_email, "password": temp}, now)
-        elif not user.is_active and user.role is Role.EMPLOYEE:
-            temp = generate_temporary_password()
+            return True
+        if not user.is_active and user.role is Role.EMPLOYEE:
             uow.users.set_active(user.id, True, now)
+            if self._sso_only:
+                return True
+            temp = generate_temporary_password()
             uow.users.set_password(user.id, self._hasher.hash(temp), now, must_change=True)
             uow.outbox.enqueue(user.email, "password_reset_temp", {"username": user.username, "password": temp}, now)
+            return True
+        return False

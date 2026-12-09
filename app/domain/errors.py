@@ -46,5 +46,14 @@ class RateLimited(AppError):
     code = "rate_limited"
 
 
+class BadGateway(AppError):
+    status_code = 502
+    code = "bad_gateway"
+
+
+class DirectoryUnavailable(Exception):
+    """The employee directory (SuccessFactors) could not be read. The message is safe to log and show."""
+
+
 class ConfigError(Exception):
     """Raised at start-up when configuration is missing or unsafe. The app refuses to start."""

@@ -112,3 +112,40 @@ def test_production_defaults_are_safe():
     base = {k: v for k, v in valid_env().items() if k != "BCRYPT_ROUNDS"}
     s = Settings.from_env({**base, "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"})
     assert s.bcrypt_rounds == 12 and s.enable_docs is False and s.max_body_bytes == 1_048_576
+
+
+# ------------------------------------------------------------------ SAP settings
+PEM = "-----BEGIN CERTIFICATE-----\\nAAAA\\n-----END CERTIFICATE-----"
+SAML = {"SAML_IDP_SSO_URL": "https://idp.example.com/sso", "SAML_IDP_ENTITY_ID": "https://idp.example.com", "SAML_IDP_CERT": PEM,
+        "SAML_SP_ENTITY_ID": "https://lounge.example.org/saml", "SAML_ACS_URL": "https://lounge.example.org/api/auth/sso/acs",
+        "SSO_FRONTEND_URL": "https://lounge.example.org"}
+SF = {"SF_API_BASE_URL": "https://api.sf.example.com", "SF_COMPANY_ID": "packages", "SF_CLIENT_ID": "abc", "SF_API_USER": "svc",
+      "SF_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----", "SF_SIGNING_CERT": PEM}
+
+
+def test_sap_is_off_by_default():
+    s = Settings.from_env(valid_env())
+    assert s.saml is None and s.successfactors is None
+
+
+def test_complete_saml_and_sf_settings_load_and_unescape_pem():
+    s = Settings.from_env(env(**SAML, **SF))
+    assert s.saml and s.saml.idp_cert_pem.startswith("-----BEGIN CERTIFICATE-----\nAAAA")
+    assert s.saml.clock_skew_seconds == 120 and s.successfactors and s.successfactors.company_id == "packages"
+
+
+@pytest.mark.parametrize("group", [SAML, SF])
+def test_a_partial_sap_configuration_is_refused(group):
+    first = next(iter(group))
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(**{first: group[first]}))
+
+
+def test_sap_urls_must_be_https_in_production():
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(**{**SAML, "SAML_IDP_SSO_URL": "http://idp.example.com/sso", "ENVIRONMENT": "production"}))
+
+
+def test_clock_skew_is_bounded():
+    with pytest.raises(ConfigError):
+        Settings.from_env(env(**{**SAML, "SAML_CLOCK_SKEW_SECONDS": "9999"}))

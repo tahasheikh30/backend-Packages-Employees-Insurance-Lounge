@@ -42,8 +42,14 @@ class EmploymentRepository(Repository):
                          "FROM employments e JOIN companies c ON c.id=e.company_id WHERE e.person_id=%s "
                          "ORDER BY e.status, c.name", (person_id,))
 
+    def find_by_sf_user_id(self, sf_user_id: str, *, for_update: bool = False) -> dict[str, Any] | None:
+        suffix = " FOR UPDATE" if for_update else ""
+        return self._one("SELECT id, company_id, person_id, employee_no, status, sf_user_id FROM employments "  # nosec B608 - fixed suffix
+                         f"WHERE sf_user_id=%s{suffix}", (sf_user_id,))
+
     def find_active_by_number(self, company_id: UUID, employee_no: str) -> dict[str, Any] | None:
-        return self._one("SELECT id, person_id, status FROM employments WHERE company_id=%s AND employee_no=%s FOR UPDATE",
+        return self._one("SELECT id, person_id, status, sf_user_id, work_email, department, grade, joining_date "
+                         "FROM employments WHERE company_id=%s AND employee_no=%s FOR UPDATE",
                          (company_id, employee_no))
 
     def find_active_for_person(self, company_id: UUID, person_id: UUID) -> dict[str, Any] | None:
@@ -54,14 +60,14 @@ class EmploymentRepository(Repository):
         return bool(self._scalar("SELECT 1 FROM employments WHERE person_id=%s AND status='active' AND id<>%s", (person_id, exclude_id)))
 
     def create(self, *, company_id: UUID, person_id: UUID, employee_no: str, work_email: str, department: str | None,
-               grade: str | None, joining_date: date | None, extra: dict[str, str]) -> UUID:
+               grade: str | None, joining_date: date | None, extra: dict[str, str], sf_user_id: str | None = None) -> UUID:
         return self._scalar(
-            "INSERT INTO employments (company_id, person_id, employee_no, work_email, department, grade, joining_date, extra) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-            (company_id, person_id, employee_no, work_email, department, grade, joining_date, json.dumps(extra)))
+            "INSERT INTO employments (company_id, person_id, employee_no, work_email, department, grade, joining_date, extra, sf_user_id) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (company_id, person_id, employee_no, work_email, department, grade, joining_date, json.dumps(extra), sf_user_id))
 
     def update(self, employment_id: UUID, company_id: UUID, fields: dict[str, Any]) -> None:
-        allowed = {"work_email", "department", "grade", "joining_date", "extra"}
+        allowed = {"work_email", "department", "grade", "joining_date", "extra", "sf_user_id"}
         cols = [k for k in fields if k in allowed]
         if not cols:
             return

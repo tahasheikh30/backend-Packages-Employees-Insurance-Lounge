@@ -263,3 +263,7 @@ class ReconcileRow(Body):
 class ReconcileIn(Body):
     period: Period
     results: Annotated[list[ReconcileRow], Field(min_length=1, max_length=5000)]
+
+
+class SsoExchangeIn(Body):
+    code: Secret

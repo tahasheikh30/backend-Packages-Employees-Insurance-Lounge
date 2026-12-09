@@ -49,6 +49,7 @@ class Permission(StrEnum):
     USER_MANAGE = "user.manage"
     COMPANY_MANAGE = "company.manage"
     AUDIT_READ = "audit.read"
+    INTEGRATION_MANAGE = "integration.manage"
 
 
 P = Permission
@@ -72,7 +73,7 @@ SELF_SERVICE = frozenset({
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.EMPLOYEE: _EMPLOYEE,
     Role.COMPANY_HR: _HR | {P.PROFILE_READ_OWN, P.CATALOGUE_READ},
-    Role.GROUP_ADMIN: _HR | {P.PROFILE_READ_OWN, P.CATALOGUE_READ, P.HR_USER_MANAGE, P.AUDIT_READ},
+    Role.GROUP_ADMIN: _HR | {P.PROFILE_READ_OWN, P.CATALOGUE_READ, P.HR_USER_MANAGE, P.AUDIT_READ, P.INTEGRATION_MANAGE},
     Role.UNDERWRITER: frozenset({
         P.PROFILE_READ_OWN, P.CATALOGUE_READ, P.APPLICATION_REVIEW, P.POLICY_ISSUE,
         P.PLAN_MANAGE, P.DISCOUNT_MANAGE, P.CLAIM_PROCESS,
