@@ -20,6 +20,7 @@
 | `enrollment.read` |  | yes | yes |  | yes |
 | `deduction.read` |  | yes | yes |  | yes |
 | `deduction.approve` |  | yes | yes |  | yes |
+| `deduction.reconcile` |  | yes | yes |  | yes |
 | `payroll.export` |  | yes | yes |  | yes |
 | `payroll.format_manage` |  | yes | yes |  | yes |
 | `application.review` |  |  |  | yes | yes |

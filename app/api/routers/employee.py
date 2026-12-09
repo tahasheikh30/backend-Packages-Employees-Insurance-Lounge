@@ -119,6 +119,16 @@ def withdraw_application(
     return c.applications.withdraw(user, application_id)
 
 
+@router.post("/applications/{application_id}/reply")
+def reply_to_info_request(
+    application_id: UUID,
+    body: s.ReplyIn,
+    user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    return c.applications.reply(user, application_id, body.message)
+
+
 # ---------------------------------------------------------------- consent and the policy wallet
 def _client_ip(request: Request) -> str | None:
     """The caller's address for the consent record, only if it is a real IP address."""

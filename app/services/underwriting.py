@@ -85,6 +85,7 @@ class UnderwritingService:
                     "frequency": a["frequency"],
                     "details": a["details"],
                     "review_note": a["review_note"],
+                    "reply_note": a["reply_note"],
                     "reviewed_at": a["reviewed_at"],
                     "submitted_at": a["submitted_at"],
                     "version": a["version"],

@@ -40,3 +40,8 @@ Issue, consent, deduction approval and export are idempotent (`Idempotency-Key`)
 ## Not in week 4
 
 Marking deductions deducted or failed (reconciliation), cancelling remaining deductions when a policy ends or an employee leaves, and the employee's answer to a request for more information. They are listed under Open in DECISIONS.md.
+
+## Reconciliation and the employee's reply (week 4 gaps)
+* `POST /api/companies/{id}/deductions/reconcile` (Idempotency-Key): body `{period, results:[{employee_no, policy_number, outcome: deducted|failed}]}` (1 to 5000 rows). Answer: counts, amounts, `skipped` rows with a reason (`not_found`, `not_approved`, `duplicate`) and `remaining_approved`.
+* `POST /api/applications/{id}/reply`: body `{message}`. Only for a request in `info_requested`; it becomes `submitted` again and the underwriter sees `reply_note`.
+

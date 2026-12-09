@@ -37,6 +37,7 @@ def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         "frequency": a["frequency"],
         "details": a["details"],
         "review_note": a["review_note"],
+        "reply_note": a["reply_note"],
         "consent_given": a["consent_given"],
         "consent_text_version": CONSENT_TEXT_VERSION,
         "submitted_at": a["submitted_at"],
@@ -153,6 +154,26 @@ class ApplicationService:
             uow.policies.discard_pending(application_id)      # an approved application has a policy still waiting for its number
             audit.record(
                 uow, actor, "application.withdrawn", company_id=a["company_id"], entity_type="application", entity_id=application_id
+            )
+            return self._read(uow, actor, application_id)
+
+    def reply(self, actor: CurrentUser, application_id: UUID, message: str) -> dict[str, Any]:
+        """The employee's answer to a request for more information: the request goes back to the underwriters' queue."""
+        person, scope = self._owner(actor)
+        text = message.strip()
+        if not 3 <= len(text) <= 1000:
+            raise ValidationFailed("The reply must be between 3 and 1000 characters")
+        with self._uow() as uow:
+            a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
+            if a is None:
+                raise NotFound("Application not found")
+            ensure_transition(a["status"], ApplicationStatus.SUBMITTED)
+            if a["status"] != ApplicationStatus.INFO_REQUESTED.value:
+                raise Conflict("Only a request waiting for more information can be answered")
+            if not uow.applications.reply(application_id, a["version"], text, self._clock.now()):
+                raise Conflict("The application was changed by someone else; reload and try again")
+            audit.record(
+                uow, actor, "application.info_provided", company_id=a["company_id"], entity_type="application", entity_id=application_id
             )
             return self._read(uow, actor, application_id)
 
