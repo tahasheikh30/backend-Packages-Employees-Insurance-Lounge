@@ -20,6 +20,12 @@ def one(conn, sql: str, params: tuple = ()):
         return row[0] if row else None
 
 
+def rows(conn, sql: str, params: tuple = ()) -> list[tuple]:
+    with conn.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchall()
+
+
 def run(conn, sql: str, params: tuple = ()) -> None:
     with conn.cursor() as cur:
         cur.execute(sql, params)

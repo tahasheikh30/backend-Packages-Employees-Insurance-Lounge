@@ -126,9 +126,9 @@ def test_every_app_route_is_in_the_contract():
     assert not missing, f"routes not in app/api/contract.py: {sorted(missing)}"
 
 
-def test_every_week_1_to_4_endpoint_is_implemented():
-    """Contract entries marked week 1 to 4 must exist in the app, so the contract never promises what is not built."""
+def test_every_week_1_to_5_endpoint_is_implemented():
+    """Contract entries marked week 1 to 5 must exist in the app, so the contract never promises what is not built."""
     app = create_app(Settings.from_env(valid_env()))
     found = {(m.upper(), path) for path, ops in app.openapi()["paths"].items() for m in ops}
-    absent = [(e.method, e.path) for e in ENDPOINTS if e.week <= 4 and (e.method, e.path) not in found]
+    absent = [(e.method, e.path) for e in ENDPOINTS if e.week <= 5 and (e.method, e.path) not in found]
     assert not absent, absent

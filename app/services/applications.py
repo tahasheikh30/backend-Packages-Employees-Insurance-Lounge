@@ -17,6 +17,7 @@ from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
+from app.services.employment_pick import pick_employment
 from app.services.idempotency import CreateResult
 
 __all__ = ["ApplicationService", "CreateResult"]
@@ -171,17 +172,7 @@ class ApplicationService:
 
     @staticmethod
     def _employment(uow: UnitOfWork, person_id: UUID, employment_id: UUID | None) -> dict[str, Any]:
-        active = uow.applications.active_employments(person_id)
-        if not active:
-            raise Forbidden("You have no active employment")
-        if employment_id is not None:
-            match = [e for e in active if e["id"] == employment_id]
-            if not match:
-                raise ValidationFailed("That employment is not one of yours")
-            return match[0]
-        if len(active) > 1:
-            raise ValidationFailed("You work for more than one company: choose which one this request is for (employment_id)")
-        return active[0]
+        return pick_employment(uow, person_id, employment_id)
 
     @staticmethod
     def _hash(plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None) -> str:

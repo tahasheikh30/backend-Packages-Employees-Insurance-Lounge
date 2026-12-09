@@ -14,7 +14,7 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "po.id, po.company_id, po.application_id, po.status, po.policy_number, po.start_date, po.end_date, po.premium_net, po.version, "
-    "po.provider_id, po.issued_at, a.frequency, a.premium_period, pl.name AS plan_name, pr.name AS product_name, pv.name AS provider_name"
+    "po.provider_id, po.employment_id, po.issued_at, pr.code AS product_code, a.frequency, a.premium_period, pl.name AS plan_name, pr.name AS product_name, pv.name AS provider_name"
 )
 _FROM = (
     "FROM policies po JOIN applications a ON a.id=po.application_id AND a.company_id=po.company_id "
