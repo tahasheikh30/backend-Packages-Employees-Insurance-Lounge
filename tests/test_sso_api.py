@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from app.core.saml import Saml
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 from tests.saml_helpers import NOW, Idp
@@ -66,7 +66,7 @@ def test_full_sign_in_gives_a_working_session_without_any_password_or_otp(sso):
     r = env.client.post("/api/auth/sso/exchange", json={"code": code})
     assert r.status_code == 200 and r.json()["must_change_password"] is False
     me = env.client.get("/api/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
-    assert me.status_code == 200 and me.json()["role"] == "employee"
+    assert me.status_code == 200 and me.json()["kind"] == "employee"
     assert env.notifier.sent == []                       # no OTP email
 
 
@@ -175,7 +175,7 @@ def test_an_sso_employee_cannot_change_a_password(sso):
 
 def test_staff_still_sign_in_with_password_and_otp(sso):
     env, *_ = sso
-    hr = env.staff("hr", Role.GROUP_ADMIN)
+    hr = env.staff("hr", Preset.GROUP_ADMIN)
     assert env.client.get("/api/me", headers=env.sign_in(hr)).status_code == 200
 
 

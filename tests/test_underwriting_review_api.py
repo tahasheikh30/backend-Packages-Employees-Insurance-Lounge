@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 from tests.w4 import TERM, Flow
@@ -66,8 +67,9 @@ def test_the_queue_is_paged_and_ordered_oldest_first(w):
 
 
 def test_a_provider_with_no_grants_sees_nothing_and_does_not_error(w):
-    from app.domain.roles import Role
-    w.accounts["uw_none"] = w.env.staff("uw-none", Role.UNDERWRITER)
+    from app.domain.privileges import Preset
+    empty = f.provider(w.conn, "igi-empty", "general")
+    w.accounts["uw_none"] = w.env.staff("uw-none", Preset.UNDERWRITER, providers=(empty,))
     w.submitted("amna")
     r = queue(w, "uw_none")
     assert r.status_code == 200 and r.json() == {"total": 0, "items": []}
@@ -224,7 +226,7 @@ def test_employees_and_hr_cannot_reach_the_review_routes(w):
 def test_two_reviewers_acting_at_once_cannot_both_win(w):
     """Both read the application as submitted; only one start-review may succeed."""
     app_id = w.submitted("amna")
-    other = w.env.staff("uw-general-2", __import__("app.domain.roles", fromlist=["Role"]).Role.UNDERWRITER, providers=(w.general,))
+    other = w.env.staff("uw-general-2", Preset.UNDERWRITER, providers=(w.general,))
     w.accounts["uw_g2"] = other
     first, second = w.step(app_id, "start-review", "uw_g"), w.step(app_id, "start-review", "uw_g2")
     assert (first.status_code, second.status_code) == (200, 409)

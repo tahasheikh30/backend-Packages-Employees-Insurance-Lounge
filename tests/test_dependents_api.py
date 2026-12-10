@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.crypto import FieldCipher
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 
@@ -122,7 +122,7 @@ def test_a_dependent_in_an_open_application_cannot_be_removed(s):
 
 
 def test_staff_have_no_dependents(s):
-    hr = s.env.sign_in(s.env.staff("hr", Role.COMPANY_HR, companies=(s.co,)))
+    hr = s.env.sign_in(s.env.staff("hr", Preset.COMPANY_HR, companies=(s.co,)))
     assert s.env.client.get("/api/dependents", headers=hr).status_code == 403
 
 

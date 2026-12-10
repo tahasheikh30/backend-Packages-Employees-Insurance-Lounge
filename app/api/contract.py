@@ -1,7 +1,7 @@
 """The API contract: the single source of truth for every endpoint.
 
 Each endpoint names ONE permission (or is public / any signed-in user). Allowed roles are derived
-from app.domain.roles, never repeated here. docs/API_CONTRACT.md is generated from this file, and
+from app.domain.privileges, never repeated here. docs/API_CONTRACT.md is generated from this file, and
 tests/test_contract.py fails if a route exists in the app that is not listed here.
 
 scope:  public | self (caller's own records) | company (path company_id must be in the caller's
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.domain.roles import Permission as P
+from app.domain.privileges import Permission as P
 
 
 @dataclass(frozen=True)
@@ -81,40 +81,41 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("GET", "/api/companies/{company_id}/deductions", "Scheduled deductions by period", P.DEDUCTION_READ, "company", week=4),
     E("POST", "/api/companies/{company_id}/deductions/approve", "Approve a period's deductions", P.DEDUCTION_APPROVE, "company", idempotent=True, week=4),
     E("POST", "/api/companies/{company_id}/deductions/reconcile", "Report which approved deductions payroll took or could not take", P.DEDUCTION_RECONCILE, "company", idempotent=True, week=4),
-    E("GET", "/api/companies/{company_id}/payroll-formats", "Company deduction file formats", P.PAYROLL_FORMAT_MANAGE, "company", week=4),
+    E("GET", "/api/companies/{company_id}/payroll-formats", "Company deduction file formats", P.PAYROLL_FORMAT_READ, "company", week=4),
     E("PUT", "/api/companies/{company_id}/payroll-formats/{format_id}", "Create or change a deduction file format", P.PAYROLL_FORMAT_MANAGE, "company", week=4),
     E("GET", "/api/companies/{company_id}/payroll-exports", "Generated deduction files", P.PAYROLL_EXPORT, "company", week=4),
     E("POST", "/api/companies/{company_id}/payroll-exports", "Generate the deduction file for a period", P.PAYROLL_EXPORT, "company", idempotent=True, week=4),
     E("GET", "/api/companies/{company_id}/payroll-exports/{export_id}/download", "Download a generated deduction file (CSV)", P.PAYROLL_EXPORT, "company", week=4),
     # ---- underwriting
-    E("GET", "/api/underwriting/applications", "Review queue", P.APPLICATION_REVIEW, "provider", week=4),
-    E("GET", "/api/underwriting/applications/{application_id}", "Application with the employee's details", P.APPLICATION_REVIEW, "provider", week=4),
+    E("GET", "/api/underwriting/applications", "Review queue", P.APPLICATION_READ, "provider", week=4),
+    E("GET", "/api/underwriting/applications/{application_id}", "Application with the employee's details", P.APPLICATION_READ, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/start-review", "Take an application into review", P.APPLICATION_REVIEW, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/request-info", "Ask the employee for more information", P.APPLICATION_REVIEW, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/approve", "Approve", P.APPLICATION_REVIEW, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/reject", "Reject with a reason", P.APPLICATION_REVIEW, "provider", week=4),
     E("POST", "/api/underwriting/applications/{application_id}/issue", "Enter the policy number and dates; the policy is issued", P.POLICY_ISSUE, "provider", idempotent=True, week=4),
     E("PATCH", "/api/underwriting/policies/{policy_id}", "Update the policy number or dates", P.POLICY_ISSUE, "provider", week=4),
-    E("GET", "/api/underwriting/products", "Products of the underwriter's providers, including those without plans", P.PLAN_MANAGE, "provider", week=3),
-    E("GET", "/api/underwriting/plans", "Plans of the underwriter's providers", P.PLAN_MANAGE, "provider", week=3),
+    E("GET", "/api/underwriting/products", "Products of the underwriter's providers, including those without plans", P.PLAN_READ, "provider", week=3),
+    E("GET", "/api/underwriting/plans", "Plans of the underwriter's providers", P.PLAN_READ, "provider", week=3),
     E("POST", "/api/underwriting/plans", "Add a plan", P.PLAN_MANAGE, "provider", week=3),
     E("PATCH", "/api/underwriting/plans/{plan_id}", "Modify a plan", P.PLAN_MANAGE, "provider", week=3),
     E("DELETE", "/api/underwriting/plans/{plan_id}", "Retire a plan (soft delete)", P.PLAN_MANAGE, "provider", week=3),
     E("PUT", "/api/underwriting/plans/{plan_id}/rates", "Replace a plan's rate table", P.PLAN_MANAGE, "provider", week=3),
     E("PUT", "/api/underwriting/products/{product_id}/discount", "Set the flat employee discount percentage", P.DISCOUNT_MANAGE, "provider", week=3),
-    E("GET", "/api/underwriting/claims", "Claims routed to the underwriter's providers", P.CLAIM_PROCESS, "provider", week=5),
+    E("GET", "/api/underwriting/claims", "Claims routed to the underwriter's providers", P.CLAIM_READ, "provider", week=5),
     E("POST", "/api/underwriting/claims/{claim_id}/status", "Move a claim to its next status", P.CLAIM_PROCESS, "provider", week=5),
     # ---- administration
-    E("GET", "/api/admin/users", "List accounts", P.HR_USER_MANAGE, "global", week=2),
-    E("POST", "/api/admin/users", "Create an account (HR accounts for group admins)", P.HR_USER_MANAGE, "global", week=2),
-    E("PATCH", "/api/admin/users/{user_id}", "Edit, activate or deactivate an account", P.HR_USER_MANAGE, "global", week=2),
-    E("POST", "/api/admin/users/{user_id}/reset-password", "Issue a new temporary password", P.HR_USER_MANAGE, "global", week=2),
-    E("GET", "/api/admin/users/{user_id}/grants", "Read an account's company or provider grants", P.HR_USER_MANAGE, "global", week=2),
-    E("PUT", "/api/admin/users/{user_id}/grants", "Set company or provider grants", P.HR_USER_MANAGE, "global", week=2),
-    E("GET", "/api/admin/companies", "List companies", P.COMPANY_MANAGE, "global", week=2),
+    E("GET", "/api/admin/permissions", "Everything that can be granted, with its scope kind, and the account presets", P.PRIVILEGE_READ, "global", week=7),
+    E("GET", "/api/admin/users", "List the accounts the caller may manage (staff, and employees with employee_account.manage)", P.USER_READ, "global", week=2),
+    E("POST", "/api/admin/users", "Create a staff account from a preset or an explicit privilege list", P.USER_MANAGE, "global", week=2),
+    E("PATCH", "/api/admin/users/{user_id}", "Edit, activate or deactivate an account", P.USER_MANAGE, "global", week=2),
+    E("POST", "/api/admin/users/{user_id}/reset-password", "Issue a new temporary password", P.USER_MANAGE, "global", week=2),
+    E("GET", "/api/admin/users/{user_id}/privileges", "Read an account's privileges, each with its own scope", P.PRIVILEGE_READ, "global", week=7),
+    E("PUT", "/api/admin/users/{user_id}/privileges", "Replace an account's privileges (never more than the caller holds)", P.PRIVILEGE_MANAGE, "global", week=7),
+    E("GET", "/api/admin/companies", "List companies", P.COMPANY_READ, "global", week=2),
     E("POST", "/api/admin/companies", "Create a company", P.COMPANY_MANAGE, "global", week=2),
     E("GET", "/api/admin/audit", "Audit log with chain verification", P.AUDIT_READ, "global", week=2),
     E("POST", "/api/integrations/directory/sync", "Pull the employee directory from SAP SuccessFactors now (runs in the background)", P.INTEGRATION_MANAGE, "global", week=6),
-    E("GET", "/api/integrations/directory/runs", "Directory sync history", P.INTEGRATION_MANAGE, "global", week=6),
-    E("GET", "/api/integrations/directory/runs/{run_id}", "One directory sync run, with what was rejected and why", P.INTEGRATION_MANAGE, "global", week=6),
+    E("GET", "/api/integrations/directory/runs", "Directory sync history", P.INTEGRATION_READ, "global", week=6),
+    E("GET", "/api/integrations/directory/runs/{run_id}", "One directory sync run, with what was rejected and why", P.INTEGRATION_READ, "global", week=6),
 )

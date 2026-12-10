@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import PASSWORD, Env
 
@@ -13,7 +13,7 @@ from tests.env import PASSWORD, Env
 @pytest.fixture
 def hr(env: Env):
     co = f.company(env.conn, "alpha")
-    return env.staff("hr-alpha", Role.COMPANY_HR, companies=(co,)), co
+    return env.staff("hr-alpha", Preset.COMPANY_HR, companies=(co,)), co
 
 
 def rows(env, sql, params=None):
@@ -33,7 +33,7 @@ def test_password_then_code_gives_a_session(env, hr):
     v = env.client.post("/api/auth/otp/verify", json={"challenge_id": r.json()["challenge_id"], "code": code})
     assert v.status_code == 200 and v.json()["token_type"] == "bearer" and v.json()["must_change_password"] is False
     me = env.client.get("/api/me", headers={"Authorization": f"Bearer {v.json()['access_token']}"})
-    assert me.status_code == 200 and me.json()["role"] == "company_hr" and "password_hash" not in me.text
+    assert me.status_code == 200 and me.json()["kind"] == "staff" and any(x["permission"] == "employment.read" for x in me.json()["privileges"]) and "password_hash" not in me.text
 
 
 def test_codes_are_removed_from_the_outbox_once_delivered(env, hr):
@@ -65,7 +65,7 @@ def test_a_code_expires(env, hr):
 
 def test_a_code_does_not_work_on_another_challenge(env, hr):
     acct, co = hr
-    other = env.staff("hr-other", Role.COMPANY_HR, companies=(co,))
+    other = env.staff("hr-other", Preset.COMPANY_HR, companies=(co,))
     cid1 = env.start_login(acct.username).json()["challenge_id"]; code1 = env.last_code()
     cid2 = env.start_login(other.username).json()["challenge_id"]
     assert env.client.post("/api/auth/otp/verify", json={"challenge_id": cid2, "code": code1}).status_code == 401
@@ -118,7 +118,7 @@ def test_lockout_after_five_failures_then_it_expires(env, hr):
 def test_lockout_is_per_account_never_per_address(env, hr):
     """ATT-11 designed out: one person's failures must not lock out colleagues behind the same address."""
     acct, co = hr
-    colleague = env.staff("hr-colleague", Role.COMPANY_HR, companies=(co,))
+    colleague = env.staff("hr-colleague", Preset.COMPANY_HR, companies=(co,))
     for _ in range(8):
         env.start_login(acct.username, "Wrong-pass-1")
     assert env.start_login(acct.username).status_code == 401
@@ -127,7 +127,7 @@ def test_lockout_is_per_account_never_per_address(env, hr):
 
 def test_wrong_password_changes_lock_only_that_account(env, hr):
     acct, co = hr
-    colleague = env.staff("hr-colleague", Role.COMPANY_HR, companies=(co,))
+    colleague = env.staff("hr-colleague", Preset.COMPANY_HR, companies=(co,))
     h = env.sign_in(acct)
     for _ in range(5):
         r = env.client.post("/api/auth/password/change", headers=h, json={"current_password": "Wrong-pass-1", "new_password": "Brand-new-pass1"})
@@ -243,7 +243,7 @@ def test_wrong_current_password_is_refused(env, hr):
 
 def test_temporary_password_users_may_only_change_it(env):
     co = f.company(env.conn, "alpha")
-    acct = env.staff("new-hr", Role.COMPANY_HR, companies=(co,), must_change=True)
+    acct = env.staff("new-hr", Preset.COMPANY_HR, companies=(co,), must_change=True)
     h = env.sign_in(acct)
     assert env.client.get("/api/me", headers=h).json()["must_change_password"] is True
     blocked = env.client.get("/api/hr/companies", headers=h)
@@ -273,15 +273,17 @@ def test_grants_are_read_on_every_request_not_from_the_token(env, hr):
     acct, co = hr
     h = env.sign_in(acct)
     assert env.client.get(f"/api/companies/{co}/employments", headers=h).status_code == 200
-    f.run(env.conn, "DELETE FROM user_company_access WHERE user_id=%s", (acct.id,))
+    f.run(env.conn, "DELETE FROM user_privileges WHERE user_id=%s", (acct.id,))
     assert env.client.get(f"/api/companies/{co}/employments", headers=h).status_code == 403
 
 
-def test_a_role_change_takes_effect_immediately(env, hr):
+def test_a_changed_scope_takes_effect_immediately(env, hr):
     acct, co = hr
     h = env.sign_in(acct)
-    f.run(env.conn, "UPDATE users SET role='underwriter' WHERE id=%s", (acct.id,))
+    other = f.company(env.conn, "elsewhere")
+    f.run(env.conn, "UPDATE user_privilege_targets SET company_id=%s WHERE user_id=%s AND company_id=%s", (other, acct.id, co))
     assert env.client.get(f"/api/companies/{co}/employments", headers=h).status_code == 403
+    assert env.client.get(f"/api/companies/{other}/employments", headers=h).status_code == 200
 
 
 def test_a_changed_password_hash_invalidates_tokens(env, hr):

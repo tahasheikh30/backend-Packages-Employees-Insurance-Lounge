@@ -16,7 +16,7 @@ from app.domain.employee_master import (
 from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.passwords import generate_temporary_password
 from app.domain.ports import BlindIndexer, Clock, FieldEncryptor, PasswordHasher, SpreadsheetReader
-from app.domain.roles import Permission, Role
+from app.domain.privileges import AccountKind, Permission
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -42,7 +42,7 @@ class EmployeeService:
              offset: int) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_READ)
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_READ)
             rows, total = uow.employments.list(scope, company_id=company_id, q=q, status=status, limit=limit, offset=offset)
             return {"total": total, "items": [self._view(r) for r in rows]}
 
@@ -58,7 +58,7 @@ class EmployeeService:
         data = self._validated(raw)
         with self._uow() as uow:
             now = self._clock.now()
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             try:
                 with uow.savepoint():
                     employment_id, _ = self._upsert(uow, company_id, data, now)
@@ -72,7 +72,7 @@ class EmployeeService:
     def update(self, actor: CurrentUser, company_id: UUID, employment_id: UUID, fields: Mapping[str, Any]) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             row = uow.employments.get(scope, employment_id, company_id=company_id, for_update=True)
             if row is None:
                 raise NotFound("Employee not found")          # also the answer for another company's employee
@@ -96,7 +96,7 @@ class EmployeeService:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         with self._uow() as uow:
             now = self._clock.now()
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             row = uow.employments.get(scope, employment_id, company_id=company_id, for_update=True)
             if row is None:
                 raise NotFound("Employee not found")
@@ -118,7 +118,7 @@ class EmployeeService:
         rejected: list[RowError] = []
         with self._uow() as uow:
             now = self._clock.now()
-            self._scope(actor, uow, company_id)
+            self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             today = now.date()
             for index, raw in enumerate(rows, start=2):               # row 1 is the heading
                 data, errors = validate_row(raw, index, today)
@@ -140,9 +140,9 @@ class EmployeeService:
                 "rejected_count": rejected_rows, "rejected": [asdict(r) for r in rejected[:MAX_REJECTED_SHOWN]]}
 
     # ------------------------------------------------------------------ internals
-    def _scope(self, actor: CurrentUser, uow: UnitOfWork, company_id: UUID) -> AccessScope:
-        scope = actor.company_scope().narrow(company_id)          # Forbidden if the company is not theirs
-        if actor.company_scope().is_unrestricted and uow.companies.get(company_id) is None:
+    def _scope(self, actor: CurrentUser, uow: UnitOfWork, company_id: UUID, permission: Permission) -> AccessScope:
+        scope = actor.company_scope(permission).narrow(company_id)          # Forbidden if the company is not theirs
+        if actor.company_scope(permission).is_unrestricted and uow.companies.get(company_id) is None:
             raise NotFound("Company not found")
         return scope
 
@@ -178,7 +178,7 @@ class EmployeeService:
         uow.employments.deactivate(employment_id, company_id, now.date())
         if not uow.employments.has_other_active(person_id, employment_id):
             user = uow.users.for_person(person_id)
-            if user and user.is_active and user.role is Role.EMPLOYEE:
+            if user and user.is_active and user.kind is AccountKind.EMPLOYEE:
                 uow.users.set_active(user.id, False, now)
 
     def _upsert(self, uow: UnitOfWork, company_id: UUID, d: EmployeeInput, now: Any, *, sf_user_id: str | None = None,
@@ -226,15 +226,15 @@ class EmployeeService:
             if uow.users.find_by_username_or_email(d.work_email, d.work_email):
                 raise RowRejected("work_email", "This email address is already used by another account")
             if self._sso_only:
-                uow.users.create(username=d.work_email, email=d.work_email, role=Role.EMPLOYEE, password_hash=NO_PASSWORD,
+                uow.users.create(username=d.work_email, email=d.work_email, kind=AccountKind.EMPLOYEE, password_hash=NO_PASSWORD,
                                  person_id=person_id, now=now, must_change=False)
                 return True
             temp = generate_temporary_password()
-            uow.users.create(username=d.work_email, email=d.work_email, role=Role.EMPLOYEE, password_hash=self._hasher.hash(temp),
+            uow.users.create(username=d.work_email, email=d.work_email, kind=AccountKind.EMPLOYEE, password_hash=self._hasher.hash(temp),
                              person_id=person_id, now=now)
             uow.outbox.enqueue(d.work_email, "welcome", {"username": d.work_email, "password": temp}, now)
             return True
-        if not user.is_active and user.role is Role.EMPLOYEE:
+        if not user.is_active and user.kind is AccountKind.EMPLOYEE:
             uow.users.set_active(user.id, True, now)
             if self._sso_only:
                 return True

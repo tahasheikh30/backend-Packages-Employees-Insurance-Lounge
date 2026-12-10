@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 
@@ -163,8 +163,8 @@ def test_members_must_be_the_employees_own_dependents(s):
 
 
 def test_only_employees_can_quote(s):
-    hr = s.env.sign_in(s.env.staff("hr", Role.COMPANY_HR, companies=(s.co,)))
-    root = s.env.sign_in(s.env.staff("root", Role.SUPER_ADMIN))
+    hr = s.env.sign_in(s.env.staff("hr", Preset.COMPANY_HR, companies=(s.co,)))
+    root = s.env.sign_in(s.env.staff("root", Preset.SUPER_ADMIN))
     for h in (hr, root):
         assert s.quote(s.env.plan_id("term-life", "cover-250k"), headers=h).status_code == 403
         assert s.env.client.get("/api/catalogue/products", headers=h).status_code == 200      # but everyone may browse

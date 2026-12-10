@@ -182,7 +182,7 @@ class ApplicationService:
     def _owner(actor: CurrentUser) -> tuple[UUID, AccessScope]:
         if actor.person_id is None:
             raise Forbidden("Only employees have applications")
-        return actor.person_id, actor.company_scope()
+        return actor.person_id, actor.own_scope()
 
     def _read(self, uow: UnitOfWork, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
         person, scope = self._owner(actor)

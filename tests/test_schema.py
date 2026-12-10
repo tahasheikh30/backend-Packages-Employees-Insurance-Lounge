@@ -9,12 +9,12 @@ from tests.helpers import db_error
 
 # Every table must be classified. A new table fails this test until someone decides which kind it is.
 TENANT = {  # carry company_id NOT NULL
-    "employments", "user_company_access", "employee_upload_batches", "applications", "application_members",
+    "employments", "employee_upload_batches", "applications", "application_members",
     "policies", "deduction_consents", "deduction_lines", "payroll_export_formats", "payroll_exports",
     "claims", "claim_documents", "securities_requests",
 }
 GLOBAL = {  # identity, catalogue and system data, not owned by one company
-    "companies", "persons", "dependents", "users", "otp_challenges", "providers", "user_provider_access",
+    "companies", "persons", "dependents", "users", "otp_challenges", "providers", "user_privileges", "user_privilege_targets",
     "products", "plans", "plan_rates", "product_discounts", "idempotency_keys", "notifications_outbox",
     "audit_log", "alembic_version", "sso_requests", "sso_codes", "directory_sync_runs",
 }
@@ -108,16 +108,22 @@ def test_employee_role_requires_a_person(conn):
         f.user(conn, "orphan", "employee", None)
 
 
-@pytest.mark.parametrize("role", ["admin", "hod", "manager", ""])
-def test_unknown_roles_are_refused(conn, role):
+@pytest.mark.parametrize("kind", ["admin", "hod", "super_admin", ""])
+def test_unknown_account_kinds_are_refused(conn, kind):
     with db_error(conn, psycopg2.errors.CheckViolation):
-        f.user(conn, "badrole", role)
+        f.run(conn, "INSERT INTO users (username, email, kind, password_hash) VALUES ('badkind','badkind@example.com',%s,'x')", (kind,))
+
+
+def test_a_privilege_names_exactly_one_company_or_provider(conn, world):
+    uid = f.user(conn, "one.target", "company_hr", companies=(world.a.company_id,))
+    with db_error(conn, psycopg2.errors.CheckViolation):
+        f.run(conn, "INSERT INTO user_privilege_targets (user_id, permission) VALUES (%s,'employment.read')", (uid,))
 
 
 def test_usernames_and_emails_are_case_insensitively_unique(conn):
-    f.user(conn, "Ayesha", "super_admin")
+    f.user(conn, "Ayesha", "group_admin")
     with db_error(conn, psycopg2.errors.UniqueViolation):
-        f.user(conn, "AYESHA", "super_admin")
+        f.user(conn, "AYESHA", "group_admin")
 
 
 @pytest.mark.parametrize("pct", ["-0.01", "100.01", "250"])

@@ -87,8 +87,9 @@ def test_only_claims_staff_can_read_the_queue(w):
 
 
 def test_an_underwriter_with_no_provider_grants_sees_nothing(w):
-    from app.domain.roles import Role
-    w.accounts["uw_none"] = w.env.staff("uw-none", Role.UNDERWRITER, providers=())
+    from app.domain.privileges import Preset
+    empty = f.provider(w.conn, "igi-empty", "general")
+    w.accounts["uw_none"] = w.env.staff("uw-none", Preset.UNDERWRITER, providers=(empty,))
     w.filed("amna")
     assert queue(w, "uw_none").json() == {"total": 0, "items": []}
 

@@ -5,11 +5,20 @@ written without saying whose data it may return. CurrentUser owns the rules for 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from app.domain.errors import Forbidden
-from app.domain.roles import Permission, Role, roles_with
+from app.domain.privileges import (
+    DIMENSION,
+    EMPLOYEE_PERMISSIONS,
+    STAFF_BASELINE,
+    AccountKind,
+    Dimension,
+    Grant,
+    Permission,
+)
 
 
 @dataclass(frozen=True)
@@ -75,52 +84,76 @@ class ProviderScope:
 
 @dataclass(frozen=True)
 class CurrentUser:
+    """Who is calling and what they hold. Nothing here looks at a role: every check is a permission and its own scope."""
+
     id: UUID
-    role: Role
+    kind: AccountKind
     person_id: UUID | None = None
-    # company_hr: companies granted by a group admin. Ignored for other roles.
-    company_grants: frozenset[UUID] = frozenset()
-    # underwriter: providers (IGI General, IGI Life, ...) whose applications they may review.
-    provider_grants: frozenset[UUID] = frozenset()
-    # employee: every company where this person has an active employment.
+    # Staff: every permission they hold (implied reads already added), each with its own scope.
+    grants: Mapping[Permission, Grant] = field(default_factory=dict)
+    # Employee: every company where this person has an active employment.
     employment_company_ids: frozenset[UUID] = frozenset()
     is_active: bool = True
     must_change_password: bool = False
 
+    @property
+    def is_staff(self) -> bool:
+        return self.kind is AccountKind.STAFF
+
+    def grant_for(self, permission: Permission) -> Grant | None:
+        return self.grants.get(permission) if self.is_active and self.is_staff else None
+
     def can(self, permission: Permission) -> bool:
-        return self.is_active and self.role in roles_with(permission)
+        if not self.is_active:
+            return False
+        if self.kind is AccountKind.EMPLOYEE:
+            return permission in EMPLOYEE_PERMISSIONS
+        return permission in STAFF_BASELINE or permission in self.grants
 
     def require(self, permission: Permission) -> None:
         if not self.can(permission):
             raise Forbidden("You do not have permission to do this")
 
-    def company_scope(self) -> AccessScope:
-        """Companies whose enrollment/deduction data this user may see."""
+    def company_scope(self, permission: Permission) -> AccessScope:
+        """Companies this one permission reaches. Own-data permissions of an employee reach their employers."""
         if not self.is_active:
             return AccessScope.nothing()
-        if self.role in (Role.GROUP_ADMIN, Role.SUPER_ADMIN):
-            return AccessScope.everything()
-        if self.role is Role.COMPANY_HR:
-            return AccessScope.only(self.company_grants)
-        if self.role is Role.EMPLOYEE:
-            return AccessScope.only(self.employment_company_ids)
-        if self.role is Role.UNDERWRITER:
-            # Underwriters review applications from every company, but only through the
-            # underwriting permissions and provider grants, never the HR views.
-            return AccessScope.everything()
-        return AccessScope.nothing()
+        if self.kind is AccountKind.EMPLOYEE:
+            return AccessScope.only(self.employment_company_ids) if permission in EMPLOYEE_PERMISSIONS else AccessScope.nothing()
+        grant = self.grant_for(permission)
+        if grant is None:
+            return AccessScope.nothing()
+        return AccessScope.everything() if grant.everything else AccessScope.only(grant.targets)
 
-    def provider_scope(self) -> ProviderScope:
-        if not self.is_active:
+    def provider_scope(self, permission: Permission) -> ProviderScope:
+        grant = self.grant_for(permission)
+        if grant is None:
             return ProviderScope.only(frozenset())
-        if self.role is Role.SUPER_ADMIN:
-            return ProviderScope.everything()
-        if self.role is Role.UNDERWRITER:
-            return ProviderScope.only(self.provider_grants)
-        return ProviderScope.only(frozenset())
+        return ProviderScope.everything() if grant.everything else ProviderScope.only(grant.targets)
 
-    def assert_provider_access(self, provider_id: UUID) -> None:
-        if not self.provider_scope().includes(provider_id):
+    def own_scope(self) -> AccessScope:
+        """The companies where an employee is employed, for their own applications, policies and claims."""
+        if not self.is_active or self.kind is not AccountKind.EMPLOYEE:
+            return AccessScope.nothing()
+        return AccessScope.only(self.employment_company_ids)
+
+    def visible_company_scope(self) -> AccessScope:
+        """Every company this user can see through at least one company-scoped permission (for pickers and lists)."""
+        if not self.is_active:
+            return AccessScope.nothing()
+        if self.kind is AccountKind.EMPLOYEE:
+            return AccessScope.only(self.employment_company_ids)
+        ids: set[UUID] = set()
+        for permission, grant in self.grants.items():
+            if DIMENSION[permission] is not Dimension.COMPANY:
+                continue
+            if grant.everything:
+                return AccessScope.everything()
+            ids |= grant.targets
+        return AccessScope.only(ids)
+
+    def assert_provider_access(self, permission: Permission, provider_id: UUID) -> None:
+        if not self.provider_scope(permission).includes(provider_id):
             raise Forbidden("You are not assigned to this provider")
 
     def owns_person(self, person_id: UUID) -> bool:

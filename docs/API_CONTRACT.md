@@ -4,18 +4,16 @@
 
 `scope`: public, self (own records), company (path company must be in the caller's scope), provider (underwriter's provider grants), global.  `idem`: needs an `Idempotency-Key` header.
 
-| Week | Method | Path | Summary | Permission | Roles | Scope | Idem |
+| Week | Method | Path | Summary | Permission | Held by (fresh presets) | Scope | Idem |
 |---|---|---|---|---|---|---|---|
 | 1 | GET | `/api/health` | Liveness check | public | anyone | public |  |
 | 2 | GET | `/api/admin/audit` | Audit log with chain verification | `audit.read` | group_admin, super_admin | global |  |
-| 2 | GET | `/api/admin/companies` | List companies | `company.manage` | super_admin | global |  |
+| 2 | GET | `/api/admin/companies` | List companies | `company.read` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/companies` | Create a company | `company.manage` | super_admin | global |  |
-| 2 | GET | `/api/admin/users` | List accounts | `hr_user.manage` | group_admin, super_admin | global |  |
-| 2 | POST | `/api/admin/users` | Create an account (HR accounts for group admins) | `hr_user.manage` | group_admin, super_admin | global |  |
-| 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `hr_user.manage` | group_admin, super_admin | global |  |
-| 2 | GET | `/api/admin/users/{user_id}/grants` | Read an account's company or provider grants | `hr_user.manage` | group_admin, super_admin | global |  |
-| 2 | PUT | `/api/admin/users/{user_id}/grants` | Set company or provider grants | `hr_user.manage` | group_admin, super_admin | global |  |
-| 2 | POST | `/api/admin/users/{user_id}/reset-password` | Issue a new temporary password | `hr_user.manage` | group_admin, super_admin | global |  |
+| 2 | GET | `/api/admin/users` | List the accounts the caller may manage (staff, and employees with employee_account.manage) | `user.read` | group_admin, super_admin | global |  |
+| 2 | POST | `/api/admin/users` | Create a staff account from a preset or an explicit privilege list | `user.manage` | group_admin, super_admin | global |  |
+| 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `user.manage` | group_admin, super_admin | global |  |
+| 2 | POST | `/api/admin/users/{user_id}/reset-password` | Issue a new temporary password | `user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/auth/login` | Step 1: username and password; sends the email OTP | public | anyone | public |  |
 | 2 | POST | `/api/auth/logout` | End the session | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
 | 2 | POST | `/api/auth/otp/resend` | Resend the OTP (rate limited) | public | anyone | public |  |
@@ -42,12 +40,12 @@
 | 3 | DELETE | `/api/dependents/{dependent_id}` | Remove a dependent | `dependent.manage_own` | employee | self |  |
 | 3 | PATCH | `/api/dependents/{dependent_id}` | Edit a dependent | `dependent.manage_own` | employee | self |  |
 | 3 | POST | `/api/quotes` | Price a plan for the employee and members (no data saved) | `quote.create_own` | employee | self |  |
-| 3 | GET | `/api/underwriting/plans` | Plans of the underwriter's providers | `plan.manage` | super_admin, underwriter | provider |  |
+| 3 | GET | `/api/underwriting/plans` | Plans of the underwriter's providers | `plan.read` | super_admin, underwriter | provider |  |
 | 3 | POST | `/api/underwriting/plans` | Add a plan | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | DELETE | `/api/underwriting/plans/{plan_id}` | Retire a plan (soft delete) | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PATCH | `/api/underwriting/plans/{plan_id}` | Modify a plan | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/plans/{plan_id}/rates` | Replace a plan's rate table | `plan.manage` | super_admin, underwriter | provider |  |
-| 3 | GET | `/api/underwriting/products` | Products of the underwriter's providers, including those without plans | `plan.manage` | super_admin, underwriter | provider |  |
+| 3 | GET | `/api/underwriting/products` | Products of the underwriter's providers, including those without plans | `plan.read` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/products/{product_id}/discount` | Set the flat employee discount percentage | `discount.manage` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/applications/{application_id}/consent` | Give electronic consent to the payroll deduction | `consent.give_own` | employee | self | yes |
 | 4 | POST | `/api/applications/{application_id}/reply` | Answer an underwriter's request for more information | `application.create_own` | employee | self |  |
@@ -58,12 +56,12 @@
 | 4 | GET | `/api/companies/{company_id}/payroll-exports` | Generated deduction files | `payroll.export` | company_hr, group_admin, super_admin | company |  |
 | 4 | POST | `/api/companies/{company_id}/payroll-exports` | Generate the deduction file for a period | `payroll.export` | company_hr, group_admin, super_admin | company | yes |
 | 4 | GET | `/api/companies/{company_id}/payroll-exports/{export_id}/download` | Download a generated deduction file (CSV) | `payroll.export` | company_hr, group_admin, super_admin | company |  |
-| 4 | GET | `/api/companies/{company_id}/payroll-formats` | Company deduction file formats | `payroll.format_manage` | company_hr, group_admin, super_admin | company |  |
+| 4 | GET | `/api/companies/{company_id}/payroll-formats` | Company deduction file formats | `payroll.format_read` | company_hr, group_admin, super_admin | company |  |
 | 4 | PUT | `/api/companies/{company_id}/payroll-formats/{format_id}` | Create or change a deduction file format | `payroll.format_manage` | company_hr, group_admin, super_admin | company |  |
 | 4 | GET | `/api/policies` | Own policies (the wallet) | `policy.read_own` | employee | self |  |
 | 4 | GET | `/api/policies/{policy_id}` | One own policy | `policy.read_own` | employee | self |  |
-| 4 | GET | `/api/underwriting/applications` | Review queue | `application.review` | super_admin, underwriter | provider |  |
-| 4 | GET | `/api/underwriting/applications/{application_id}` | Application with the employee's details | `application.review` | super_admin, underwriter | provider |  |
+| 4 | GET | `/api/underwriting/applications` | Review queue | `application.read` | super_admin, underwriter | provider |  |
+| 4 | GET | `/api/underwriting/applications/{application_id}` | Application with the employee's details | `application.read` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/underwriting/applications/{application_id}/approve` | Approve | `application.review` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/underwriting/applications/{application_id}/issue` | Enter the policy number and dates; the policy is issued | `policy.issue` | super_admin, underwriter | provider | yes |
 | 4 | POST | `/api/underwriting/applications/{application_id}/reject` | Reject with a reason | `application.review` | super_admin, underwriter | provider |  |
@@ -75,13 +73,16 @@
 | 5 | GET | `/api/claims/{claim_id}` | One own claim | `claim.read_own` | employee | self |  |
 | 5 | POST | `/api/claims/{claim_id}/documents` | Upload a claim document (PDF/JPEG/PNG, 10 MB) | `claim.create_own` | employee | self |  |
 | 5 | POST | `/api/securities-requests` | Request an IGI Securities account | `securities.request_own` | employee | self | yes |
-| 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.process` | super_admin, underwriter | provider |  |
+| 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.read` | super_admin, underwriter | provider |  |
 | 5 | POST | `/api/underwriting/claims/{claim_id}/status` | Move a claim to its next status | `claim.process` | super_admin, underwriter | provider |  |
 | 6 | GET | `/api/auth/methods` | Which sign-in methods are on (SAP single sign-on or password) | public | anyone | public |  |
 | 6 | POST | `/api/auth/sso/acs` | SAML assertion consumer: SAP posts the signed answer here, the browser is sent on to the frontend | public | anyone | public |  |
 | 6 | POST | `/api/auth/sso/exchange` | Swap the one-time code from the frontend redirect for the session token | public | anyone | public |  |
 | 6 | GET | `/api/auth/sso/login` | Start SAP single sign-on: redirects to the SAP identity provider | public | anyone | public |  |
 | 6 | GET | `/api/auth/sso/metadata` | Service-provider SAML metadata for the SAP administrator | public | anyone | public |  |
-| 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.manage` | group_admin, super_admin | global |  |
-| 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.manage` | group_admin, super_admin | global |  |
+| 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.read` | group_admin, super_admin | global |  |
+| 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.read` | group_admin, super_admin | global |  |
 | 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |
+| 7 | GET | `/api/admin/permissions` | Everything that can be granted, with its scope kind, and the account presets | `privilege.read` | group_admin, super_admin | global |  |
+| 7 | GET | `/api/admin/users/{user_id}/privileges` | Read an account's privileges, each with its own scope | `privilege.read` | group_admin, super_admin | global |  |
+| 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |

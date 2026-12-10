@@ -4,20 +4,23 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from app.domain.privileges import DIMENSION, AccountKind, Dimension, Grant, Permission, expand
 from app.domain.records import UserRecord
-from app.domain.roles import Role
 from app.repositories.base import Repository
 
-_COLS = ("u.id, u.username, u.email, u.role, u.person_id, u.password_hash, u.must_change_password, "
+_COLS = ("u.id, u.username, u.email, u.kind, u.person_id, u.password_hash, u.must_change_password, "
          "u.is_active, u.failed_attempts, u.locked_until, u.sessions_valid_after")
 
 
 def _rec(r: dict[str, Any] | None) -> UserRecord | None:
     if r is None:
         return None
-    return UserRecord(r["id"], r["username"], r["email"], Role(r["role"]), r["person_id"], r["password_hash"],
+    return UserRecord(r["id"], r["username"], r["email"], AccountKind(r["kind"]), r["person_id"], r["password_hash"],
                       r["must_change_password"], r["is_active"], r["failed_attempts"], r["locked_until"],
                       r["sessions_valid_after"])
+
+_GRANT_SQL = ("SELECT g.user_id, g.permission, g.all_targets, t.company_id, t.provider_id FROM user_privileges g "
+              "LEFT JOIN user_privilege_targets t ON t.user_id = g.user_id AND t.permission = g.permission")
 
 
 class UserRepository(Repository):
@@ -35,7 +38,7 @@ class UserRepository(Repository):
             return None
         rows = self._all(
             f"SELECT DISTINCT {_COLS} FROM employments e JOIN users u ON u.person_id=e.person_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
-            "WHERE lower(e.employee_no)=%s AND e.status='active' AND u.role='employee'", (ident,))
+            "WHERE lower(e.employee_no)=%s AND e.status='active' AND u.kind='employee'", (ident,))
         return _rec(rows[0]) if len(rows) == 1 else None
 
     def find_by_username_or_email(self, username: str, email: str) -> UserRecord | None:
@@ -48,20 +51,20 @@ class UserRepository(Repository):
     def for_person(self, person_id: UUID) -> UserRecord | None:
         return _rec(self._one(f"SELECT {_COLS} FROM users u WHERE u.person_id=%s", (person_id,)))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
-    def create(self, *, username: str, email: str, role: Role, password_hash: str, person_id: UUID | None,
+    def create(self, *, username: str, email: str, kind: AccountKind, password_hash: str, person_id: UUID | None,
                now: datetime, must_change: bool = True) -> UUID:
         return self._scalar(
-            "INSERT INTO users (username, email, role, password_hash, person_id, must_change_password, "
+            "INSERT INTO users (username, email, kind, password_hash, person_id, must_change_password, "
             "pwd_changed_at, sessions_valid_after) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-            (username, email, role.value, password_hash, person_id, must_change, now, now - timedelta(seconds=1)))
+            (username, email, kind.value, password_hash, person_id, must_change, now, now - timedelta(seconds=1)))
 
-    def list(self, *, roles: list[Role] | None, limit: int, offset: int) -> list[dict[str, Any]]:
+    def list(self, *, kind: AccountKind | None = None) -> list[dict[str, Any]]:
         where, params = ("", [])
-        if roles is not None:
-            where, params = "WHERE role = ANY(%s)", [[r.value for r in roles]]
+        if kind is not None:
+            where, params = "WHERE kind = %s", [kind.value]
         return self._all(
-            "SELECT id, username, email, role, is_active, must_change_password, last_login_at, created_at "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
-            f"FROM users {where} ORDER BY created_at DESC, id LIMIT %s OFFSET %s", params + [limit, offset])
+            "SELECT id, username, email, kind, is_active, must_change_password, last_login_at, created_at "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"FROM users {where} ORDER BY created_at DESC, id", params)
 
     # ---- sign-in state
     def register_failure(self, user_id: UUID, now: datetime, threshold: int, lock_minutes: int) -> None:
@@ -91,33 +94,61 @@ class UserRepository(Repository):
     def set_email(self, user_id: UUID, email: str) -> None:
         self._exec("UPDATE users SET email=%s WHERE id=%s", (email, user_id))
 
-    def count_active_super_admins(self) -> int:
-        return self._scalar("SELECT count(*) FROM users WHERE role='super_admin' AND is_active")
+    def count_active_privilege_managers(self) -> int:
+        """Active staff who hold privilege.manage for everything: the people who can still repair anyone's access."""
+        return self._scalar(
+            "SELECT count(*) FROM user_privileges p JOIN users u ON u.id = p.user_id "
+            "WHERE p.permission = 'privilege.manage' AND p.all_targets AND u.is_active")
 
-    def lock_super_admins(self) -> None:
-        """Serialises changes to super admin accounts so two admins cannot remove each other at once."""
-        self._all("SELECT id FROM users WHERE role='super_admin' ORDER BY id FOR UPDATE")
+    def lock_privilege_managers(self) -> None:
+        """Serialises changes to the holders of privilege.manage so two admins cannot remove each other at once."""
+        self._all("SELECT user_id FROM user_privileges WHERE permission = 'privilege.manage' ORDER BY user_id FOR UPDATE")
 
-    # ---- grants
-    def company_grants(self, user_id: UUID) -> frozenset[UUID]:
-        return frozenset(r["company_id"] for r in self._all("SELECT company_id FROM user_company_access WHERE user_id=%s", (user_id,)))
+    # ---- privileges
+    def grants(self, user_id: UUID) -> list[Grant]:
+        """The grants as they were stored (implied reads are added by expand when a request loads them)."""
+        return self._build_grants(self._all(_GRANT_SQL + " WHERE g.user_id = %s ORDER BY g.permission", (user_id,)))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
-    def provider_grants(self, user_id: UUID) -> frozenset[UUID]:
-        return frozenset(r["provider_id"] for r in self._all("SELECT provider_id FROM user_provider_access WHERE user_id=%s", (user_id,)))
+    def all_staff_grants(self) -> dict[UUID, list[Grant]]:
+        rows = self._all(_GRANT_SQL + " JOIN users u ON u.id = g.user_id WHERE u.kind = 'staff' ORDER BY g.user_id, g.permission")  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+        by_user: dict[UUID, list[dict[str, Any]]] = {}
+        for r in rows:
+            by_user.setdefault(r["user_id"], []).append(r)
+        return {uid: self._build_grants(rs) for uid, rs in by_user.items()}
+
+    @staticmethod
+    def _build_grants(rows: list[dict[str, Any]]) -> list[Grant]:
+        out: dict[str, Grant] = {}
+        for r in rows:
+            perm = Permission(r["permission"])
+            prior = out.get(r["permission"])
+            targets = set(prior.targets) if prior else set()
+            tid = r["company_id"] or r["provider_id"]
+            if tid is not None:
+                targets.add(tid)
+            out[r["permission"]] = Grant(perm, bool(r["all_targets"]), frozenset(targets))
+        return list(out.values())
+
+    def effective_grants(self, user_id: UUID) -> dict[Permission, Grant]:
+        return expand(self.grants(user_id))
+
+    def replace_grants(self, user_id: UUID, grants: list[Grant], granted_by: UUID) -> None:
+        self._exec("DELETE FROM user_privileges WHERE user_id=%s", (user_id,))
+        for g in sorted(grants, key=lambda x: x.permission.value):
+            self._exec("INSERT INTO user_privileges (user_id, permission, all_targets, granted_by) VALUES (%s,%s,%s,%s)",
+                       (user_id, g.permission.value, g.everything, granted_by))
+            for tid in sorted(g.targets):
+                column = "company_id" if self._is_company(g.permission) else "provider_id"
+                self._exec(f"INSERT INTO user_privilege_targets (user_id, permission, {column}) VALUES (%s,%s,%s)",  # nosec B608 - column is one of two fixed names
+                           (user_id, g.permission.value, tid))
+
+    @staticmethod
+    def _is_company(permission: Permission) -> bool:
+        return DIMENSION[permission] is Dimension.COMPANY
 
     def employment_company_ids(self, person_id: UUID) -> frozenset[UUID]:
         return frozenset(r["company_id"] for r in self._all(
             "SELECT DISTINCT company_id FROM employments WHERE person_id=%s AND status='active'", (person_id,)))
-
-    def replace_company_grants(self, user_id: UUID, company_ids: set[UUID], granted_by: UUID) -> None:
-        self._exec("DELETE FROM user_company_access WHERE user_id=%s", (user_id,))
-        for cid in sorted(company_ids):
-            self._exec("INSERT INTO user_company_access (user_id, company_id, granted_by) VALUES (%s,%s,%s)", (user_id, cid, granted_by))
-
-    def replace_provider_grants(self, user_id: UUID, provider_ids: set[UUID]) -> None:
-        self._exec("DELETE FROM user_provider_access WHERE user_id=%s", (user_id,))
-        for pid in sorted(provider_ids):
-            self._exec("INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (user_id, pid))
 
     def existing_provider_ids(self, ids: set[UUID]) -> set[UUID]:
         if not ids:

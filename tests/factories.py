@@ -4,9 +4,19 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass, field
 from datetime import date
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.core.crypto import BlindIndex, FieldCipher
+from app.domain.privileges import (
+    DIMENSION,
+    EMPLOYEE_PERMISSIONS,
+    STAFF_BASELINE,
+    Dimension,
+    Permission,
+    Preset,
+    expand,
+    preset_grants,
+)
 
 _cipher = FieldCipher(b"k" * 32)
 _bidx = BlindIndex(b"b" * 32)
@@ -56,12 +66,32 @@ def employment(conn, company_id: UUID, person_id: UUID, employee_no: str, status
     )
 
 
-def user(conn, username: str, role: str, person_id: UUID | None = None) -> UUID:
-    return one(
+def user(conn, username: str, preset: str, person_id: UUID | None = None, *, companies=(), providers=()) -> UUID:
+    """An account. `preset` is 'employee' or a preset name whose grants are written (companies/providers set their scope)."""
+    kind = "employee" if preset == "employee" else "staff"
+    uid = one(
         conn,
-        "INSERT INTO users (username, email, role, password_hash, person_id) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-        (username, f"{username}@example.com", role, "$2b$04$placeholderplaceholderplaceholderplaceholderplace", person_id),
+        "INSERT INTO users (username, email, kind, password_hash, person_id) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+        (username, f"{username}@example.com", kind, "$2b$04$placeholderplaceholderplaceholderplaceholderplace", person_id),
     )
+    if kind == "staff":
+        give_preset(conn, uid, Preset(preset), companies, providers)
+    return uid
+
+
+def give(conn, user_id: UUID, grants, granted_by: UUID | None = None) -> None:
+    """Write grants straight into the tables (tests setting up an account; the API is tested through the admin endpoints)."""
+    for g in grants:
+        run(conn, "INSERT INTO user_privileges (user_id, permission, all_targets, granted_by) VALUES (%s,%s,%s,%s)",
+            (user_id, g.permission.value, g.everything, granted_by))
+        column = "company_id" if DIMENSION[g.permission] is Dimension.COMPANY else "provider_id"
+        for t in g.targets:
+            run(conn, f"INSERT INTO user_privilege_targets (user_id, permission, {column}) VALUES (%s,%s,%s)",
+                (user_id, g.permission.value, t))
+
+
+def give_preset(conn, user_id: UUID, preset: Preset, companies=(), providers=()) -> None:
+    give(conn, user_id, preset_grants(preset, frozenset(companies), frozenset(providers)))
 
 
 def provider(conn, code: str, kind: str = "general") -> UUID:
@@ -134,8 +164,7 @@ def build_world(conn) -> World:
         pe = person(conn, f"{label} Employee")
         em = employment(conn, co, pe, f"{label}-001")
         eu = user(conn, f"emp-{code}", "employee", pe)
-        hr = user(conn, f"hr-{code}", "company_hr")
-        run(conn, "INSERT INTO user_company_access (user_id, company_id) VALUES (%s,%s)", (hr, co))
+        hr = user(conn, f"hr-{code}", "company_hr", companies=(co,))
         ap = application(conn, co, em, pl)
         po = policy(conn, co, em, ap, pl, prov, number=f"POL-{label}-1")
         return Side(co, pe, em, eu, hr, ap, po)
@@ -143,6 +172,18 @@ def build_world(conn) -> World:
     a, b = side("company-a", "Alpha"), side("company-b", "Beta")
     ga = user(conn, "group-admin", "group_admin")
     sa = user(conn, "super-admin", "super_admin")
-    uw = user(conn, "underwriter", "underwriter")
-    run(conn, "INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (uw, prov))
+    uw = user(conn, "underwriter", "underwriter", providers=(prov,))
     return World(a, b, ga, sa, uw, prov, pl, prod)
+
+
+def holders(permission: Permission) -> set[str]:
+    """Which kinds of account a freshly made preset account would hold this permission as: 'employee' and the preset names."""
+    out: set[str] = set()
+    if permission in EMPLOYEE_PERMISSIONS:
+        out.add("employee")
+    for preset in Preset:
+        grants = expand(preset_grants(preset, {uuid4()} if preset is Preset.COMPANY_HR else set(),
+                                      {uuid4()} if preset is Preset.UNDERWRITER else set()))
+        if permission in STAFF_BASELINE or permission in grants:
+            out.add(preset.value)
+    return out

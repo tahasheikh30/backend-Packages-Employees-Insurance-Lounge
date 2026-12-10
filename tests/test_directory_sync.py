@@ -9,7 +9,7 @@ import pytest
 from app.core.saml import Saml
 from app.domain.directory import DirectoryEmployee, SkippedRecord
 from app.domain.errors import DirectoryUnavailable
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 from tests.saml_helpers import NOW, Idp
@@ -50,7 +50,7 @@ def test_a_new_employee_is_created_with_an_sso_only_account_and_no_email(world):
     r = run(env)
     assert (r["status"], r["fetched"], r["created"], r["updated"], r["rejected"]) == ("succeeded", 1, 1, 0, 0)
     assert f.one(env.conn, "SELECT sf_user_id FROM employments WHERE employee_no='SF1'") == "SF1"
-    row = f.rows(env.conn, "SELECT password_hash, must_change_password, role, username FROM users")[0]
+    row = f.rows(env.conn, "SELECT password_hash, must_change_password, kind, username FROM users")[0]
     assert row[0] == "!sso" and row[1] is False and row[2] == "employee" and row[3] == "a1@alpha.example"
     assert env.notifier.sent == []
     assert f.one(env.conn, "SELECT count(*) FROM notifications_outbox") == 0
@@ -180,7 +180,7 @@ def test_only_one_run_at_a_time_and_a_dead_one_is_cleared(world):
 def test_group_admin_starts_and_reads_a_sync(world):
     env, d = world
     d.records = [emp()]
-    h = env.sign_in(env.staff("grp", Role.GROUP_ADMIN))
+    h = env.sign_in(env.staff("grp", Preset.GROUP_ADMIN))
     r = env.client.post("/api/integrations/directory/sync", headers=h)
     assert r.status_code == 202
     run_id = r.json()["run_id"]
@@ -192,7 +192,7 @@ def test_group_admin_starts_and_reads_a_sync(world):
 
 def test_a_second_start_while_running_is_a_409(world):
     env, d = world
-    h = env.sign_in(env.staff("grp", Role.GROUP_ADMIN))
+    h = env.sign_in(env.staff("grp", Preset.GROUP_ADMIN))
     env.container.directory_sync.begin("schedule", None)
     assert env.client.post("/api/integrations/directory/sync", headers=h).status_code == 409
 
@@ -200,17 +200,17 @@ def test_a_second_start_while_running_is_a_409(world):
 def test_company_hr_and_employees_cannot_run_or_read_syncs(world):
     env, d = world
     c = f.one(env.conn, "SELECT id FROM companies WHERE code='alpha'")
-    hr = env.sign_in(env.staff("hr", Role.COMPANY_HR, companies=(c,)))
+    hr = env.sign_in(env.staff("hr", Preset.COMPANY_HR, companies=(c,)))
     assert env.client.post("/api/integrations/directory/sync", headers=hr).status_code == 403
     assert env.client.get("/api/integrations/directory/runs", headers=hr).status_code == 403
 
 
 def test_unknown_run_is_404_and_no_directory_is_404(conn, world):
     env, d = world
-    h = env.sign_in(env.staff("grp", Role.GROUP_ADMIN))
+    h = env.sign_in(env.staff("grp", Preset.GROUP_ADMIN))
     assert env.client.get("/api/integrations/directory/runs/00000000-0000-0000-0000-000000000000", headers=h).status_code == 404
     bare = Env(conn)
-    h2 = bare.sign_in(bare.staff("grp2", Role.GROUP_ADMIN))
+    h2 = bare.sign_in(bare.staff("grp2", Preset.GROUP_ADMIN))
     assert bare.client.post("/api/integrations/directory/sync", headers=h2).status_code == 404
 
 

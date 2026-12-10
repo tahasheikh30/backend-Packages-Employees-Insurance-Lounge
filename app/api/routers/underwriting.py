@@ -11,19 +11,19 @@ from app.api import schemas as s
 from app.api.deps import IdempotencyKey, container, require
 from app.container import Container
 from app.domain.access import CurrentUser
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 
 router = APIRouter(prefix="/api/underwriting", tags=["underwriting"])
 
 
 @router.get("/products")
-def list_products(user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)) -> list[dict[str, Any]]:
+def list_products(user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)) -> list[dict[str, Any]]:
     return c.plans.products(user)
 
 
 @router.get("/plans")
 def list_plans(
-    product_id: UUID | None = None, user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)
+    product_id: UUID | None = None, user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)
 ) -> list[dict[str, Any]]:
     return c.plans.list(user, product_id=product_id)
 
@@ -82,13 +82,13 @@ def set_discount(
 def review_queue(
     status: str | None = Query(default=None, max_length=20), limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=1_000_000),
-    user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)), c: Container = Depends(container),
+    user: CurrentUser = Depends(require(Permission.APPLICATION_READ)), c: Container = Depends(container),
 ) -> dict[str, Any]:
     return c.underwriting.queue(user, status=status, limit=limit, offset=offset)
 
 
 @router.get("/applications/{application_id}")
-def review_detail(application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+def review_detail(application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_READ)),
                   c: Container = Depends(container)) -> dict[str, Any]:
     return c.underwriting.get(user, application_id)
 
@@ -173,7 +173,7 @@ def claims_queue(
     status: str | None = Query(default=None, max_length=30),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=1_000_000),
-    user: CurrentUser = Depends(require(Permission.CLAIM_PROCESS)),
+    user: CurrentUser = Depends(require(Permission.CLAIM_READ)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
     return c.claims.queue(user, status=status, limit=limit, offset=offset)

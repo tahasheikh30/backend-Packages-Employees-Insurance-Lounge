@@ -11,7 +11,7 @@ from uuid import UUID
 from app.domain.access import CurrentUser
 from app.domain.errors import Forbidden, NotFound
 from app.domain.ports import Clock
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 
@@ -22,13 +22,13 @@ class PolicyService:
 
     def list(self, actor: CurrentUser) -> list[dict[str, Any]]:
         person = self._person(actor)
-        scope = actor.company_scope()
+        scope = actor.own_scope()
         with self._uow() as uow:
             return [self._card(uow, scope, p) for p in uow.policies.list_for_person(scope, person)]
 
     def get(self, actor: CurrentUser, policy_id: UUID) -> dict[str, Any]:
         person = self._person(actor)
-        scope = actor.company_scope()
+        scope = actor.own_scope()
         with self._uow() as uow:
             p = uow.policies.get_for_person(scope, person, policy_id)
             if p is None:

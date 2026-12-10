@@ -21,7 +21,7 @@ from app.domain.deduction import (
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.ports import Clock
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.applications import ENROLLED_STATUSES
 from app.repositories.unit_of_work import UnitOfWork
@@ -55,7 +55,7 @@ class DeductionService:
         self, uow: UnitOfWork, actor: CurrentUser, application_id: UUID, text_version: str, client_ip: str | None
     ) -> dict[str, Any]:
         assert actor.person_id is not None
-        a = uow.applications.get_for_person(actor.company_scope(), actor.person_id, application_id, for_update=True)
+        a = uow.applications.get_for_person(actor.own_scope(), actor.person_id, application_id, for_update=True)
         if a is None:
             raise NotFound("Application not found")
         if ApplicationStatus(a["status"]) not in CONSENT_OPEN:
@@ -93,7 +93,7 @@ class DeductionService:
         if status is not None and status not in STATUSES:
             raise ValidationFailed("Unknown status")
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.ENROLLMENT_READ)
             rows, total = uow.applications.enrollments(
                 scope, company_id, statuses=(status,) if status else ENROLLED_STATUSES, q=q, limit=limit, offset=offset
             )
@@ -126,7 +126,7 @@ class DeductionService:
         actor.require(Permission.DEDUCTION_READ)
         period = parse_period(period_text)
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id)
+            scope = self._scope(actor, uow, company_id, Permission.DEDUCTION_READ)
             by_status, amount = uow.deductions.period_summary(scope, company_id, period)
             rows = uow.deductions.for_period(scope, company_id, period, limit=limit, offset=offset)
             return json_safe(
@@ -156,7 +156,7 @@ class DeductionService:
         with self._uow() as uow:
 
             def work() -> dict[str, Any]:
-                scope = self._scope(actor, uow, company_id)
+                scope = self._scope(actor, uow, company_id, Permission.DEDUCTION_APPROVE)
                 count, total = uow.deductions.approve_period(scope, company_id, period, user_id=actor.id, now=self._clock.now())
                 audit.record(
                     uow,
@@ -187,7 +187,7 @@ class DeductionService:
     def _reconcile(
         self, uow: UnitOfWork, actor: CurrentUser, company_id: UUID, period: Any, period_text: str, rows: list[dict[str, str]]
     ) -> dict[str, Any]:
-        scope = self._scope(actor, uow, company_id)
+        scope = self._scope(actor, uow, company_id, Permission.DEDUCTION_RECONCILE)
         waiting = uow.deductions.approved_lines(scope, company_id, period)
         seen: set[tuple[str, str]] = set()
         decided: dict[str, list[Any]] = {"deducted": [], "failed": []}
@@ -222,8 +222,8 @@ class DeductionService:
         }
 
     @staticmethod
-    def _scope(actor: CurrentUser, uow: UnitOfWork, company_id: UUID) -> Any:
-        scope = actor.company_scope().narrow(company_id)
-        if actor.company_scope().is_unrestricted and uow.companies.get(company_id) is None:
+    def _scope(actor: CurrentUser, uow: UnitOfWork, company_id: UUID, permission: Permission) -> Any:
+        scope = actor.company_scope(permission).narrow(company_id)
+        if actor.company_scope(permission).is_unrestricted and uow.companies.get(company_id) is None:
             raise NotFound("Company not found")
         return scope

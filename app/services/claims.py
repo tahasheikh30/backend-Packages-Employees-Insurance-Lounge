@@ -24,7 +24,7 @@ from app.domain.claim import (
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.policy import PolicyStatus
 from app.domain.ports import Clock
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.claims import ReferenceTaken
 from app.repositories.unit_of_work import UnitOfWork
@@ -66,7 +66,7 @@ class ClaimService:
         self, uow: UnitOfWork, actor: CurrentUser, person: UUID, policy_id: UUID, claim_type: str, incident: date, text: str | None
     ) -> dict[str, Any]:
         now = self._clock.now()
-        policy = uow.policies.get_for_person(actor.company_scope(), person, policy_id)
+        policy = uow.policies.get_for_person(actor.own_scope(), person, policy_id)
         if policy is None:
             raise NotFound("Policy not found")  # also the answer for someone else's policy
         if policy["status"] != PolicyStatus.ACTIVE.value:
@@ -96,7 +96,7 @@ class ClaimService:
         audit.record(
             uow, actor, "claim.intimated", company_id=policy["company_id"], entity_type="claim", entity_id=claim_id, claim_type=claim_type
         )
-        claim = uow.claims.get_for_person(actor.company_scope(), person, claim_id)
+        claim = uow.claims.get_for_person(actor.own_scope(), person, claim_id)
         assert claim is not None
         uow.outbox.enqueue(claim["work_email"], "claim_intimated", {"reference": reference, "product": claim["product_name"]}, now)
         return self._view(uow, claim)
@@ -140,12 +140,13 @@ class ClaimService:
 
     # ------------------------------------------------------------------ the provider's claims team
     def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
-        actor.require(Permission.CLAIM_PROCESS)
+        actor.require(Permission.CLAIM_READ)
         if status is not None and status not in STATUSES:
             raise ValidationFailed("Unknown status")
         statuses = (status,) if status else tuple(s.value for s in OPEN)
         with self._uow() as uow:
-            rows, total = uow.claims.queue(actor.company_scope(), actor.provider_scope().provider_ids, statuses, limit=limit, offset=offset)
+            providers = actor.provider_scope(Permission.CLAIM_READ).provider_ids
+            rows, total = uow.claims.queue(AccessScope.everything(), providers, statuses, limit=limit, offset=offset)
             return {"total": total, "items": [self._item(r) for r in rows]}
 
     def move(self, actor: CurrentUser, claim_id: UUID, status: str, note: str | None) -> dict[str, Any]:
@@ -157,7 +158,8 @@ class ClaimService:
         text = require_note(target, note)
         now = self._clock.now()
         with self._uow() as uow:
-            claim = uow.claims.get_for_review(actor.company_scope(), actor.provider_scope().provider_ids, claim_id, for_update=True)
+            providers = actor.provider_scope(Permission.CLAIM_PROCESS).provider_ids
+            claim = uow.claims.get_for_review(AccessScope.everything(), providers, claim_id, for_update=True)
             if claim is None:
                 raise NotFound("Claim not found")  # another provider's claim gets the same answer
             ensure_claim_transition(claim["status"], target)
@@ -175,7 +177,7 @@ class ClaimService:
     def _owner(actor: CurrentUser) -> tuple[UUID, AccessScope]:
         if actor.person_id is None:
             raise Forbidden("Only employees have claims")
-        return actor.person_id, actor.company_scope()
+        return actor.person_id, actor.own_scope()
 
     @staticmethod
     def _view(uow: UnitOfWork, c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:

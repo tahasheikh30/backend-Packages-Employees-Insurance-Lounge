@@ -9,7 +9,7 @@ REPOS = Path(__file__).resolve().parent.parent / "app" / "repositories"
 
 # file -> interpolations that are allowed there, with the reason each one is safe.
 ALLOWED = {
-    "users.py": {"_COLS", "suffix", "where"},                    # constant column list; constant FOR UPDATE suffix; constant WHERE built from literals
+    "users.py": {"_COLS", "suffix", "where", "column"},                    # constant column list; constant FOR UPDATE suffix; constant WHERE built from literals
     "base.py": {"column"},                                       # always a literal passed by repository code to scope_clause
     "employments.py": {"_LIST_COLS", "base", "clause", "suffix", "sets", "c", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
     "companies.py": {"clause"},

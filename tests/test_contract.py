@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from app.api.contract import ENDPOINTS
 from app.config import Settings
-from app.domain.roles import Permission, Role, roles_with
+from app.domain.privileges import DIMENSION, Dimension, Permission
 from app.factory import create_app
 from tests.conftest import valid_env
+from tests.factories import holders
 
 IDEMPOTENT_REQUIRED = {
     ("POST", "/api/applications"), ("POST", "/api/claims"), ("POST", "/api/securities-requests"),
@@ -29,7 +30,7 @@ def test_paths_live_under_api_and_methods_are_known():
     for e in ENDPOINTS:
         assert e.path.startswith("/api/")
         assert e.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
-        assert 1 <= e.week <= 6
+        assert 1 <= e.week <= 7
 
 
 def test_public_endpoints_have_no_permission_and_protected_ones_do():
@@ -49,7 +50,7 @@ def test_only_auth_and_health_endpoints_are_public():
 def test_every_protected_endpoint_is_reachable_by_some_role():
     for e in ENDPOINTS:
         if e.permission:
-            assert roles_with(e.permission), e
+            assert holders(e.permission), e
 
 
 def test_scope_kind_matches_the_path():
@@ -67,37 +68,36 @@ def test_scope_kind_matches_the_path():
 def test_company_endpoints_are_for_hr_roles_and_super_admin_only():
     for e in ENDPOINTS:
         if e.scope == "company" and e.permission:
-            assert roles_with(e.permission) == {Role.COMPANY_HR, Role.GROUP_ADMIN, Role.SUPER_ADMIN}, e.path
+            assert holders(e.permission) == {"company_hr", "group_admin", "super_admin"}, e.path
 
 
 def test_underwriting_endpoints_are_for_underwriters_and_super_admin_only():
     for e in ENDPOINTS:
         if e.path.startswith("/api/underwriting/"):
-            assert roles_with(e.permission) == {Role.UNDERWRITER, Role.SUPER_ADMIN}, e.path
+            assert holders(e.permission) == {"underwriter", "super_admin"}, e.path
 
 
 def test_employees_cannot_reach_staff_endpoints():
     for e in ENDPOINTS:
         if e.permission and (e.path.startswith(("/api/admin/", "/api/underwriting/")) or e.scope == "company"):
-            assert Role.EMPLOYEE not in roles_with(e.permission), e.path
+            assert "employee" not in holders(e.permission), e.path
 
 
 def test_hr_roles_cannot_reach_claims_applications_or_policies():
     for e in ENDPOINTS:
         if e.path.startswith(("/api/claims", "/api/applications", "/api/policies", "/api/underwriting")):
-            allowed = roles_with(e.permission)
-            assert not ({Role.COMPANY_HR, Role.GROUP_ADMIN} & allowed), e.path
+            assert not ({"company_hr", "group_admin"} & holders(e.permission)), e.path
 
 
 def test_super_admin_reaches_every_staff_endpoint():
     """Decision: super admin has access to everything. Only the employee self-service endpoints
     (own purchases, claims, dependents) are not for it."""
-    from app.domain.roles import SELF_SERVICE
+    self_service = {p for p in Permission if DIMENSION[p] is Dimension.SELF} - {Permission.PROFILE_READ_OWN}
     for e in ENDPOINTS:
-        if e.permission and e.permission not in SELF_SERVICE:
-            assert Role.SUPER_ADMIN in roles_with(e.permission), f"{e.method} {e.path}"
-        if e.permission in SELF_SERVICE:
-            assert Role.SUPER_ADMIN not in roles_with(e.permission), f"{e.method} {e.path}"
+        if e.permission and e.permission not in self_service:
+            assert "super_admin" in holders(e.permission), f"{e.method} {e.path}"
+        if e.permission in self_service:
+            assert "super_admin" not in holders(e.permission), f"{e.method} {e.path}"
 
 
 def test_money_and_state_creating_writes_are_idempotent():
@@ -111,8 +111,8 @@ def test_money_and_state_creating_writes_are_idempotent():
 def test_every_permission_is_used_by_an_endpoint():
     used = {e.permission for e in ENDPOINTS if e.permission}
     unused = set(Permission) - used
-    # USER_MANAGE is reserved for super-admin-only account administration added with the admin module.
-    assert unused <= {Permission.USER_MANAGE}, unused
+    # employee_account.manage is checked inside the admin service, on the kind of account being touched.
+    assert unused <= {Permission.EMPLOYEE_ACCOUNT_MANAGE}, unused
 
 
 def test_every_app_route_is_in_the_contract():
@@ -130,5 +130,5 @@ def test_every_week_1_to_5_endpoint_is_implemented():
     """Contract entries marked week 1 to 6 must exist in the app, so the contract never promises what is not built."""
     app = create_app(Settings.from_env(valid_env()))
     found = {(m.upper(), path) for path, ops in app.openapi()["paths"].items() for m in ops}
-    absent = [(e.method, e.path) for e in ENDPOINTS if e.week <= 6 and (e.method, e.path) not in found]
+    absent = [(e.method, e.path) for e in ENDPOINTS if e.week <= 7 and (e.method, e.path) not in found]
     assert not absent, absent

@@ -6,7 +6,7 @@ from app.api import schemas as s
 from app.api.deps import container, current_user, require
 from app.container import Container
 from app.domain.access import CurrentUser
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 
 router = APIRouter(prefix="/api", tags=["auth"])
 SENT = "If the details are correct, a code has been sent to your registered email"
