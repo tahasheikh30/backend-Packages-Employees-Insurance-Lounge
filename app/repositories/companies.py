@@ -25,3 +25,6 @@ class CompanyRepository(Repository):
 
     def code_taken(self, code: str) -> bool:
         return bool(self._scalar("SELECT 1 FROM companies WHERE code=%s", (code,)))
+
+    def by_code(self, code: str) -> dict[str, Any] | None:
+        return self._one("SELECT id, code, name, is_active FROM companies WHERE code=%s", (code,))

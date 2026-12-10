@@ -56,7 +56,7 @@ def test_sql_lives_only_in_repositories_core_and_migrations():
 
 def test_nobody_but_config_reads_the_environment():
     for f in APP.rglob("*.py"):
-        if f.name in {"config.py", "main.py", "seed.py"}:   # the entry points that may read the environment
+        if f.name in {"config.py", "main.py", "seed.py", "sync_directory.py"}:   # the entry points that may read the environment
             continue
         text = f.read_text()
         assert "os.environ" not in text and "os.getenv" not in text, f"{f} reads the environment"

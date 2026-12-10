@@ -31,16 +31,17 @@ class Account:
 
 
 class Env:
-    def __init__(self, conn: Any, **overrides: str) -> None:
+    def __init__(self, conn: Any, *, saml: Any = None, directory: Any = None, now: Any = None,
+                 frontend_url: str = "https://localhost", **overrides: str) -> None:
         env = valid_env()
         env.update(overrides)
         self.settings = Settings.from_env(env)
         self.conn = conn
-        self.clock = FixedClock()
+        self.clock = FixedClock(now)
         self.notifier = FakeNotifier()
         self.container: Container = build_container(
             self.settings, db=SavepointDatabase(conn), clock=self.clock, notifier=self.notifier,
-            hasher=BcryptHasher(4))
+            hasher=BcryptHasher(4), saml=saml, directory=directory, frontend_url=frontend_url)
         self.app = create_app(self.settings, self.container)
         self.client = TestClient(self.app, raise_server_exceptions=False)
 

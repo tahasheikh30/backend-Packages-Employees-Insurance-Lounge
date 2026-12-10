@@ -22,6 +22,7 @@ ALLOWED = {
     "claims.py": {"_COLS", "_FROM", "clause", "suffix", "' AND '.join(where)"},
     "deductions.py": {"clause"},
     "payroll.py": {"_META", "_FROM"},
+    "directory_runs.py": {"_COLS"},                              # constant column list
     "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
 }
 
@@ -45,7 +46,7 @@ def test_repositories_interpolate_only_approved_constant_fragments():
 
 def test_the_one_dynamic_column_list_is_checked_against_an_allow_list():
     src = (REPOS / "employments.py").read_text()
-    assert 'allowed = {"work_email", "department", "grade", "joining_date", "extra"}' in src
+    assert 'allowed = {"work_email", "department", "grade", "joining_date", "extra", "sf_user_id"}' in src
     assert "cols = [k for k in fields if k in allowed]" in src
 
 

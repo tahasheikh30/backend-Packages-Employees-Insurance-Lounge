@@ -77,3 +77,11 @@
 | 5 | POST | `/api/securities-requests` | Request an IGI Securities account | `securities.request_own` | employee | self | yes |
 | 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.process` | super_admin, underwriter | provider |  |
 | 5 | POST | `/api/underwriting/claims/{claim_id}/status` | Move a claim to its next status | `claim.process` | super_admin, underwriter | provider |  |
+| 6 | GET | `/api/auth/methods` | Which sign-in methods are on (SAP single sign-on or password) | public | anyone | public |  |
+| 6 | POST | `/api/auth/sso/acs` | SAML assertion consumer: SAP posts the signed answer here, the browser is sent on to the frontend | public | anyone | public |  |
+| 6 | POST | `/api/auth/sso/exchange` | Swap the one-time code from the frontend redirect for the session token | public | anyone | public |  |
+| 6 | GET | `/api/auth/sso/login` | Start SAP single sign-on: redirects to the SAP identity provider | public | anyone | public |  |
+| 6 | GET | `/api/auth/sso/metadata` | Service-provider SAML metadata for the SAP administrator | public | anyone | public |  |
+| 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.manage` | group_admin, super_admin | global |  |
+| 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.manage` | group_admin, super_admin | global |  |
+| 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |

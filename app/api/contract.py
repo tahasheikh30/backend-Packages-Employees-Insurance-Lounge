@@ -42,6 +42,11 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/auth/password/reset", "Reset the password with the OTP", None, "public", public=True, week=2),
     E("POST", "/api/auth/password/change", "Change own password (forced on first sign-in)", P.PROFILE_READ_OWN, "self", week=2),
     E("POST", "/api/auth/logout", "End the session", P.PROFILE_READ_OWN, "self", week=2),
+    E("GET", "/api/auth/methods", "Which sign-in methods are on (SAP single sign-on or password)", None, "public", public=True, week=6),
+    E("GET", "/api/auth/sso/login", "Start SAP single sign-on: redirects to the SAP identity provider", None, "public", public=True, week=6),
+    E("POST", "/api/auth/sso/acs", "SAML assertion consumer: SAP posts the signed answer here, the browser is sent on to the frontend", None, "public", public=True, week=6),
+    E("POST", "/api/auth/sso/exchange", "Swap the one-time code from the frontend redirect for the session token", None, "public", public=True, week=6),
+    E("GET", "/api/auth/sso/metadata", "Service-provider SAML metadata for the SAP administrator", None, "public", public=True, week=6),
     E("GET", "/api/me", "Signed-in user, role and grants", P.PROFILE_READ_OWN, "self", week=2),
     E("GET", "/api/me/employments", "Own employments (one per company)", P.PROFILE_READ_OWN, "self", week=2),
     # ---- employee
@@ -109,4 +114,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("GET", "/api/admin/companies", "List companies", P.COMPANY_MANAGE, "global", week=2),
     E("POST", "/api/admin/companies", "Create a company", P.COMPANY_MANAGE, "global", week=2),
     E("GET", "/api/admin/audit", "Audit log with chain verification", P.AUDIT_READ, "global", week=2),
+    E("POST", "/api/integrations/directory/sync", "Pull the employee directory from SAP SuccessFactors now (runs in the background)", P.INTEGRATION_MANAGE, "global", week=6),
+    E("GET", "/api/integrations/directory/runs", "Directory sync history", P.INTEGRATION_MANAGE, "global", week=6),
+    E("GET", "/api/integrations/directory/runs/{run_id}", "One directory sync run, with what was rejected and why", P.INTEGRATION_MANAGE, "global", week=6),
 )

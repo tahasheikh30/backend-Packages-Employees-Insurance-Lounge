@@ -14,11 +14,12 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 from app.domain.access import CurrentUser
-from app.domain.errors import RateLimited, Unauthorized
+from app.domain.errors import Forbidden, RateLimited, Unauthorized
 from app.domain.otp import OtpPolicy, code_matches, generate_code, hash_code
 from app.domain.passwords import validate_new_password
 from app.domain.ports import Clock, PasswordHasher, TokenCodec
 from app.domain.records import UserRecord
+from app.domain.roles import Role
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -36,8 +37,9 @@ class SessionResult:
 
 class AuthService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher, tokens: TokenCodec,
-                 policy: OtpPolicy, otp_key: bytes) -> None:
+                 policy: OtpPolicy, otp_key: bytes, *, sso_enforced: bool = False) -> None:
         self._uow, self._clock, self._hasher, self._tokens = uow, clock, hasher, tokens
+        self._sso_enforced = sso_enforced      # employees sign in with SAP only; staff keep password + OTP
         self._policy, self._otp_key = policy, otp_key
 
     # ------------------------------------------------------------------ step 1: password
@@ -46,7 +48,7 @@ class AuthService:
         with self._uow() as uow:
             now = self._clock.now()
             user = uow.users.find_for_login(identifier)
-            if user is None or not user.is_active or user.is_locked(now):
+            if user is None or not user.is_active or user.is_locked(now) or self._sso_only(user):
                 self._hasher.verify_decoy(password)
             elif not self._hasher.verify(password, user.password_hash):
                 uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
@@ -77,7 +79,7 @@ class AuthService:
         with self._uow() as uow:
             old = uow.otp.get(challenge_id)
             user = uow.users.get(old.user_id) if old else None
-            if old is None or user is None or not user.is_active:
+            if old is None or user is None or not user.is_active or self._sso_only(user):
                 return uuid4()
             return self._issue_otp(uow, user, old.purpose, enforce_resend=True)
 
@@ -86,7 +88,7 @@ class AuthService:
         """Always answers the same way, whether or not the account exists."""
         with self._uow() as uow:
             user = uow.users.find_for_login(identifier)
-            if user is None or not user.is_active:
+            if user is None or not user.is_active or self._sso_only(user):
                 return uuid4()
             try:
                 challenge = self._issue_otp(uow, user, "password_reset", enforce_resend=True)
@@ -115,6 +117,8 @@ class AuthService:
             user = uow.users.get(user_id, for_update=True)
             if user is None or not user.is_active or user.is_locked(now):
                 raise Unauthorized("Not allowed")
+            if self._sso_only(user):
+                raise Forbidden("Employees sign in with their SAP account; change the password there")
             if self._hasher.verify(current, user.password_hash):
                 validate_new_password(new, username=user.username, old=current)
                 uow.users.set_password(user.id, self._hasher.hash(new), now, must_change=False)
@@ -161,6 +165,9 @@ class AuthService:
                 is_active=True, must_change_password=user.must_change_password)
 
     # ------------------------------------------------------------------ internals
+    def _sso_only(self, user: UserRecord) -> bool:
+        return self._sso_enforced and user.role is Role.EMPLOYEE
+
     def _issue_otp(self, uow: UnitOfWork, user: UserRecord, purpose: str, *, enforce_resend: bool) -> UUID:
         now, p = self._clock.now(), self._policy
         if uow.otp.count_since(user.id, purpose, now - timedelta(hours=1)) >= p.max_per_hour:
@@ -186,7 +193,7 @@ class AuthService:
                 or ch.attempts >= ch.max_attempts):
             return None
         user = uow.users.get(ch.user_id, for_update=True)
-        if user is None or not user.is_active or user.is_locked(now):
+        if user is None or not user.is_active or user.is_locked(now) or self._sso_only(user):
             return None
         if code_matches(code, challenge_id, self._otp_key, ch.code_hash):
             if consume_on_success:

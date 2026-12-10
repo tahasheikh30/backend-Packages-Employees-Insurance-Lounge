@@ -36,6 +36,32 @@ def _key(raw: str | None, name: str) -> bytes:
 
 
 @dataclass(frozen=True)
+class SamlSettings:
+    """Single sign-on with the SAP identity provider (SAML 2.0, HTTP-Redirect out, HTTP-POST back)."""
+
+    idp_sso_url: str
+    idp_entity_id: str
+    idp_cert_pem: str
+    sp_entity_id: str
+    acs_url: str
+    frontend_url: str
+    id_attribute: str
+    clock_skew_seconds: int
+
+
+@dataclass(frozen=True)
+class SuccessFactorsSettings:
+    """Read access to Employee Central through the OData API, using OAuth 2.0 with a SAML bearer assertion."""
+
+    api_base_url: str
+    company_id: str
+    client_id: str
+    api_user: str
+    signing_key_pem: str
+    signing_cert_pem: str
+
+
+@dataclass(frozen=True)
 class Settings:
     environment: str
     database_url: str
@@ -59,6 +85,8 @@ class Settings:
     rate_limit_per_ip: int
     auth_rate_limit_per_ip: int
     max_body_bytes: int
+    saml: SamlSettings | None = None
+    successfactors: SuccessFactorsSettings | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Settings:
@@ -104,6 +132,8 @@ class Settings:
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
+            saml=_saml(env, environment),
+            successfactors=_successfactors(env, environment),
         )
 
 
@@ -118,3 +148,60 @@ def _int(env: Mapping[str, str], name: str, default: int, lo: int, hi: int) -> i
     if not lo <= value <= hi:
         raise ConfigError(f"{name} must be between {lo} and {hi}")
     return value
+
+
+_LOCAL = {"test", "development"}
+_SAML_REQUIRED = ("SAML_IDP_SSO_URL", "SAML_IDP_ENTITY_ID", "SAML_IDP_CERT", "SAML_SP_ENTITY_ID", "SAML_ACS_URL", "SSO_FRONTEND_URL")
+_SF_REQUIRED = ("SF_API_BASE_URL", "SF_COMPANY_ID", "SF_CLIENT_ID", "SF_API_USER", "SF_SIGNING_KEY", "SF_SIGNING_CERT")
+
+
+def _pem(raw: str) -> str:
+    """A PEM in an environment variable often carries literal \\n instead of line breaks."""
+    return raw.replace("\\n", "\n").strip()
+
+
+def _all_or_none(env: Mapping[str, str], names: tuple[str, ...], what: str) -> bool:
+    present = [n for n in names if env.get(n, "").strip()]
+    if not present:
+        return False
+    missing = [n for n in names if n not in present]
+    if missing:
+        raise ConfigError(f"{what} is partly configured; also set {', '.join(missing)}")
+    return True
+
+
+def _https(value: str, name: str, environment: str) -> str:
+    if not value.startswith("https://") and not (environment in _LOCAL and value.startswith("http://")):
+        raise ConfigError(f"{name} must be an https:// URL")
+    return value.rstrip("/") if name.endswith("_BASE_URL") else value
+
+
+def _saml(env: Mapping[str, str], environment: str) -> SamlSettings | None:
+    if not _all_or_none(env, _SAML_REQUIRED, "Single sign-on"):
+        return None
+    cert = _pem(env["SAML_IDP_CERT"])
+    if "BEGIN CERTIFICATE" not in cert:
+        raise ConfigError("SAML_IDP_CERT must be the identity provider's certificate in PEM form")
+    return SamlSettings(
+        idp_sso_url=_https(env["SAML_IDP_SSO_URL"].strip(), "SAML_IDP_SSO_URL", environment),
+        idp_entity_id=env["SAML_IDP_ENTITY_ID"].strip(),
+        idp_cert_pem=cert,
+        sp_entity_id=env["SAML_SP_ENTITY_ID"].strip(),
+        acs_url=_https(env["SAML_ACS_URL"].strip(), "SAML_ACS_URL", environment),
+        frontend_url=_https(env["SSO_FRONTEND_URL"].strip(), "SSO_FRONTEND_URL", environment),
+        id_attribute=env.get("SAML_ID_ATTRIBUTE", "").strip(),
+        clock_skew_seconds=_int(env, "SAML_CLOCK_SKEW_SECONDS", 120, 0, 600),
+    )
+
+
+def _successfactors(env: Mapping[str, str], environment: str) -> SuccessFactorsSettings | None:
+    if not _all_or_none(env, _SF_REQUIRED, "SuccessFactors"):
+        return None
+    key, cert = _pem(env["SF_SIGNING_KEY"]), _pem(env["SF_SIGNING_CERT"])
+    if "PRIVATE KEY" not in key or "BEGIN CERTIFICATE" not in cert:
+        raise ConfigError("SF_SIGNING_KEY and SF_SIGNING_CERT must be PEM text")
+    return SuccessFactorsSettings(
+        api_base_url=_https(env["SF_API_BASE_URL"].strip(), "SF_API_BASE_URL", environment),
+        company_id=env["SF_COMPANY_ID"].strip(), client_id=env["SF_CLIENT_ID"].strip(), api_user=env["SF_API_USER"].strip(),
+        signing_key_pem=key, signing_cert_pem=cert,
+    )
