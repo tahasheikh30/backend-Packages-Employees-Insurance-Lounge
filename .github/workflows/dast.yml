@@ -35,11 +35,12 @@ jobs:
       - run: |
           uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-server-header &
           for i in $(seq 1 20); do curl -fs localhost:8000/api/health && break; sleep 1; done
-          curl -s localhost:8000/api/openapi.json -o openapi.json || true
+          mkdir -m 777 out
+          curl -fs localhost:8000/api/openapi.json -o out/openapi.json
       - name: ZAP baseline (API scan from the OpenAPI document)
-        run: docker run --network host -v "$PWD:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O http://127.0.0.1:8000 -r zap.html -J zap.json -I
+        run: docker run --network host -v "$PWD/out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O http://127.0.0.1:8000 -r zap.html -J zap.json -I
       - name: nuclei
-        run: docker run --network host -v "$PWD:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -silent
+        run: docker run --network host -v "$PWD/out:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -silent
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: dast, path: "zap.html\nzap.json\nnuclei.txt" }
+        with: { name: dast, path: out/ }
