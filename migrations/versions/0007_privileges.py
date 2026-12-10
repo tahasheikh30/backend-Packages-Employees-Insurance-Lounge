@@ -34,9 +34,13 @@ def downgrade() -> None:
     ALTER TABLE users ADD COLUMN role text;
     UPDATE users u SET role = CASE
         WHEN u.kind = 'employee' THEN 'employee'
-        WHEN EXISTS (SELECT 1 FROM user_privileges p WHERE p.user_id = u.id AND p.permission = 'company.manage' AND p.all_targets) THEN 'super_admin'
-        WHEN EXISTS (SELECT 1 FROM user_privileges p WHERE p.user_id = u.id AND p.permission = 'privilege.manage') THEN 'group_admin'
-        WHEN EXISTS (SELECT 1 FROM user_privileges p WHERE p.user_id = u.id AND (p.permission LIKE 'claim.%' OR p.permission = 'application.review')) THEN 'underwriter'
+        WHEN EXISTS (SELECT 1 FROM user_privileges p
+                     WHERE p.user_id = u.id AND p.permission = 'company.manage' AND p.all_targets) THEN 'super_admin'
+        WHEN EXISTS (SELECT 1 FROM user_privileges p
+                     WHERE p.user_id = u.id AND p.permission = 'privilege.manage') THEN 'group_admin'
+        WHEN EXISTS (SELECT 1 FROM user_privileges p
+                     WHERE p.user_id = u.id AND (p.permission LIKE 'claim.%' OR p.permission = 'application.review'))
+             THEN 'underwriter'
         ELSE 'company_hr' END;
     INSERT INTO user_company_access (user_id, company_id)
         SELECT DISTINCT user_id, company_id FROM user_privilege_targets WHERE company_id IS NOT NULL;
