@@ -68,7 +68,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
                     hasher: PasswordHasher | None = None, saml: SamlAuthority | None = None,
                     directory: EmployeeDirectory | None = None, frontend_url: str = "https://localhost") -> Container:
     clock = clock or SystemClock()
-    db = db or PooledDatabase(settings.database_url)
+    db = db or PooledDatabase(settings.database_url, 1, settings.db_pool_max)
     hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
     tokens = JwtCodec(settings.jwt_secret, settings.session_hours, clock)
     notifier = notifier or _notifier(settings)

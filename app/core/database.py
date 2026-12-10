@@ -1,10 +1,13 @@
 """Database access: a pooled implementation for the app and a savepoint implementation for tests."""
 from __future__ import annotations
 
+import threading
 from typing import Any, Protocol
 
 import psycopg2
 from psycopg2.pool import ThreadedConnectionPool
+
+from app.domain.errors import ServiceBusy
 
 
 class Database(Protocol):
@@ -15,13 +18,24 @@ class Database(Protocol):
 
 
 class PooledDatabase:
-    def __init__(self, dsn: str, minconn: int = 1, maxconn: int = 10) -> None:
+    """Hands out at most `maxconn` connections. Callers beyond that wait their turn for up to `acquire_timeout`
+    seconds (the pool itself would raise at once), then get ServiceBusy, which the API answers as 503."""
+
+    def __init__(self, dsn: str, minconn: int = 1, maxconn: int = 10, acquire_timeout: float = 10.0) -> None:
         self._pool = ThreadedConnectionPool(minconn, maxconn, dsn, connect_timeout=5)
+        self._slots = threading.BoundedSemaphore(maxconn)
+        self._timeout = acquire_timeout
 
     def acquire(self) -> Any:
-        conn = self._pool.getconn()
-        conn.autocommit = False
-        return conn
+        if not self._slots.acquire(timeout=self._timeout):
+            raise ServiceBusy("The service is busy, please try again in a moment")
+        try:
+            conn = self._pool.getconn()
+            conn.autocommit = False
+            return conn
+        except BaseException:
+            self._slots.release()
+            raise
 
     def commit(self, conn: Any) -> None:
         conn.commit()
@@ -30,7 +44,10 @@ class PooledDatabase:
         conn.rollback()
 
     def release(self, conn: Any) -> None:
-        self._pool.putconn(conn)
+        try:
+            self._pool.putconn(conn)
+        finally:
+            self._slots.release()
 
     def close(self) -> None:
         self._pool.closeall()

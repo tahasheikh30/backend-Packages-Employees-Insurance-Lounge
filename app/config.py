@@ -85,6 +85,7 @@ class Settings:
     rate_limit_per_ip: int
     auth_rate_limit_per_ip: int
     max_body_bytes: int
+    db_pool_max: int
     saml: SamlSettings | None = None
     successfactors: SuccessFactorsSettings | None = None
 
@@ -132,6 +133,7 @@ class Settings:
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
+            db_pool_max=_int(env, "DB_POOL_MAX", 20, 2, 100),
             saml=_saml(env, environment),
             successfactors=_successfactors(env, environment),
         )

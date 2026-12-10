@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import json
+import logging
 from urllib.parse import unquote
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+log = logging.getLogger("lounge.error")
 
 SECURITY_HEADERS = {
     b"x-content-type-options": b"nosniff",
@@ -62,7 +65,13 @@ class CatchAllMiddleware:
 
         try:
             await self.app(scope, receive, tracking)
-        except Exception:  # noqa: BLE001 - last line of defence
+        except Exception as exc:  # noqa: BLE001 - last line of defence
+            # What failed and where, never the request or the exception text (either may hold personal data).
+            tb = exc.__traceback__
+            while tb is not None and tb.tb_next is not None:
+                tb = tb.tb_next
+            where = f"{tb.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{tb.tb_lineno}" if tb else "unknown"
+            log.error("unhandled %s at %s on %s %s", type(exc).__name__, where, scope.get("method"), scope.get("path"))
             if started:
                 raise
             body = json.dumps({"detail": "Internal server error", "code": "internal_error"}).encode()
