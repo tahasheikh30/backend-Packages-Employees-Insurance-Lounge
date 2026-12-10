@@ -2,7 +2,6 @@ name: DAST
 # OWASP ZAP baseline and nuclei against a running copy of the API. Manual, and weekly.
 on:
   workflow_dispatch:
-  push: { branches: [dast-findings] }   # temporary: first run before this is on main
   schedule: [{ cron: "0 3 * * 1" }]
 jobs:
   dast:

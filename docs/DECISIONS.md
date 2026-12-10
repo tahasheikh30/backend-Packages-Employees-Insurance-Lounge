@@ -59,6 +59,8 @@
 50. Requests queue for a database connection for up to 10 seconds and then get a 503, instead of failing with a 500 when the pool is full. Pool size is `DB_POOL_MAX`. Unexpected errors are logged by type and place only.
 51. The week 6 security pass and load check are scripts that run against a live server and a scratch database, and a CI job runs the security pass on every push. ZAP and nuclei run from a separate weekly workflow.
 
+52. A feature that is switched off (SAP sign-in, SAP directory) answers 404, not 503: scanners flag 5xx, and 503 wrongly suggests a fault. Every answer carries `Cross-Origin-Resource-Policy: same-origin` (CORS requests from the frontend are unaffected by it).
+
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
 * Hosting target and staging environment; InfoSec rules on where employee data may be hosted.

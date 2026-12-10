@@ -10,7 +10,7 @@ How to repeat everything here is at the end. Results of the last run are in `SEC
 | Static (`bandit -ll`, ruff, mypy strict on domain/core/config/middleware, import-linter) | Clean. |
 | Scripted access-control pass against a live server (`scripts/security_pass.py`) | All checks pass. See below. |
 | Load check (`scripts/load_check.py`) | **Found a real defect**, fixed. See below. |
-| OWASP ZAP and nuclei | **Not run here.** The sandbox cannot install them. A ready workflow is in `.github/workflows/dast.yml` (manual and weekly); it has not been executed yet. |
+| OWASP ZAP (API scan) and nuclei | Run in GitHub Actions (`.github/workflows/dast.yml`, manual and weekly) against a throwaway copy of the API. First run: ZAP flagged a 5xx on the switched-off SAP endpoints and a missing Cross-Origin-Resource-Policy header; both fixed. Latest run: **120 ZAP rules pass, 0 warnings, 0 failures; nuclei 0 findings.** Only informational notes remain (expected 4xx answers to ZAP's probes, `no-store` caching, a session-style response). |
 | End-to-end browser tests | **Not run.** They need the frontend, which does not exist yet. |
 
 ### The live access-control pass (65 checks)
@@ -39,7 +39,7 @@ After the fix: zero errors at 10 users and at 40 users. At 10 users every scenar
 * **Run 2 to 4 workers**, not one. The Dockerfile ships one. One worker on a 2-core machine tops out near 50 to 60 authenticated requests per second. Note that the rate limiter is in memory **per worker**, so the effective limit is the setting times the number of workers; set limits with that in mind or move limiting to nginx.
 * **The rate limiter trusts the proxy's `X-Forwarded-For`** (`TRUSTED_PROXIES`). Keep the app bound to 127.0.0.1 behind nginx, which must add the real client address, or a client could dodge the limit by inventing the header.
 * **Login is slow by design** (bcrypt cost 12, roughly a quarter second of CPU each). Many people signing in at the same instant will queue. Employees sign in through SAP, so this mostly affects staff.
-* **Not covered**: a real penetration test, ZAP and nuclei results, browser-level tests, and a live SAP tenant. The DAST workflow and the CI job `live-security-pass` are ready, but I have not seen them run on GitHub.
+* **Not covered**: a real penetration test, browser-level tests, and a live SAP tenant. The ZAP scan is **unauthenticated**: most of the API answers 401 to it, so it exercises the public surface, headers and error handling but not the signed-in endpoints (those are covered by the scripted access-control pass). An authenticated ZAP scan against staging is the next step.
 
 ## Repeat it
 1. Scratch database whose name contains `test` or `scratch`; set the app's usual settings and `DATABASE_URL` to it; `alembic upgrade head`.
