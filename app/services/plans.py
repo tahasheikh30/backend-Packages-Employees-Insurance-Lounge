@@ -13,6 +13,7 @@ from app.domain.access import CurrentUser
 from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.ports import Clock
 from app.domain.pricing import Rate, check_rate_table, strategy_for, validate_terms
+from app.domain.privileges import Permission
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -44,7 +45,7 @@ class PlanService:
 
     # ------------------------------------------------------------------ reads
     def list(self, actor: CurrentUser, *, product_id: UUID | None) -> list[dict[str, Any]]:
-        scope = actor.provider_scope()
+        scope = actor.provider_scope(Permission.PLAN_READ)
         if scope.provider_ids is not None and not scope.provider_ids:
             return []
         with self._uow() as uow:
@@ -54,7 +55,7 @@ class PlanService:
             return [{**_view(p), "rates": self._rates(uow, p["id"])} for p in plans]
 
     def products(self, actor: CurrentUser) -> list[dict[str, Any]]:
-        scope = actor.provider_scope()
+        scope = actor.provider_scope(Permission.PLAN_READ)
         if scope.provider_ids is not None and not scope.provider_ids:
             return []
         with self._uow() as uow:
@@ -100,7 +101,7 @@ class PlanService:
             product = uow.catalogue.product(product_id)
             if product is None:
                 raise NotFound("Product not found")
-            actor.assert_provider_access(product["provider_id"])
+            actor.assert_provider_access(Permission.PLAN_MANAGE, product["provider_id"])
             clean = validate_terms(strategy_for(product["pricing_strategy"]), terms)
             if uow.catalogue.plan_code_taken(product_id, code):
                 raise Conflict("That plan code already exists for this product")
@@ -169,7 +170,7 @@ class PlanService:
             product = uow.catalogue.product(product_id)
             if product is None:
                 raise NotFound("Product not found")
-            actor.assert_provider_access(product["provider_id"])
+            actor.assert_provider_access(Permission.DISCOUNT_MANAGE, product["provider_id"])
             uow.catalogue.set_discount(product_id, percent, when, actor.id)
             audit.record(
                 uow, actor, "discount.set", entity_type="product", entity_id=product_id, percent=str(percent), effective_from=str(when)
@@ -181,7 +182,7 @@ class PlanService:
         plan = uow.catalogue.plan(plan_id, for_update=True)
         if plan is None:
             raise NotFound("Plan not found")
-        actor.assert_provider_access(plan["provider_id"])
+        actor.assert_provider_access(Permission.PLAN_MANAGE, plan["provider_id"])
         return plan
 
     def _read(self, uow: UnitOfWork, plan_id: UUID) -> dict[str, Any]:

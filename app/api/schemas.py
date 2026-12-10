@@ -75,10 +75,20 @@ class EmployeePatch(Body):
     joining_date: date | None = None
 
 
+class PrivilegeIn(Body):
+    """One permission and its own scope: everything, or a list of companies (or providers, depending on the permission)."""
+
+    permission: ShortText
+    everything: StrictBool = False
+    ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+
 class UserCreateIn(Body):
     username: ShortText
     email: Text
-    role: Literal["company_hr", "group_admin", "underwriter", "super_admin"]
+    # Either a preset (a starting template) or an explicit list of privileges, never both.
+    preset: Literal["company_hr", "group_admin", "underwriter", "super_admin"] | None = None
+    privileges: list[PrivilegeIn] | None = Field(default=None, max_length=60)
     company_ids: list[UUID] = Field(default_factory=list, max_length=50)
     provider_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
@@ -88,9 +98,8 @@ class UserUpdateIn(Body):
     is_active: StrictBool | None = None
 
 
-class GrantsIn(Body):
-    company_ids: list[UUID] = Field(default_factory=list, max_length=50)
-    provider_ids: list[UUID] = Field(default_factory=list, max_length=20)
+class PrivilegesIn(Body):
+    privileges: list[PrivilegeIn] = Field(max_length=60)
 
 
 class CompanyIn(Body):

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 from tests.helpers import workbook_bytes
@@ -21,12 +21,12 @@ class Setup:
     def __init__(self, env: Env):
         self.env = env
         self.a, self.b = f.company(env.conn, "alpha"), f.company(env.conn, "beta")
-        self.hr_a = env.sign_in(env.staff("hr-a", Role.COMPANY_HR, companies=(self.a,)))
-        self.hr_b = env.sign_in(env.staff("hr-b", Role.COMPANY_HR, companies=(self.b,)))
-        self.hr_ab = env.sign_in(env.staff("hr-ab", Role.COMPANY_HR, companies=(self.a, self.b)))
-        self.group = env.sign_in(env.staff("group", Role.GROUP_ADMIN))
-        self.root = env.sign_in(env.staff("root", Role.SUPER_ADMIN))
-        self.uw = env.sign_in(env.staff("uw", Role.UNDERWRITER))
+        self.hr_a = env.sign_in(env.staff("hr-a", Preset.COMPANY_HR, companies=(self.a,)))
+        self.hr_b = env.sign_in(env.staff("hr-b", Preset.COMPANY_HR, companies=(self.b,)))
+        self.hr_ab = env.sign_in(env.staff("hr-ab", Preset.COMPANY_HR, companies=(self.a, self.b)))
+        self.group = env.sign_in(env.staff("group", Preset.GROUP_ADMIN))
+        self.root = env.sign_in(env.staff("root", Preset.SUPER_ADMIN))
+        self.uw = env.sign_in(env.staff("uw", Preset.UNDERWRITER, grants=[]))
         self.emp = env.sign_in(env.employee("worker", self.a, "9001"))
 
     def add(self, company, headers, **kw):
@@ -101,7 +101,7 @@ def test_add_employee_creates_person_employment_and_account(s):
     out = r.json()
     assert out["cnic_masked"] == "*********5671" and out["employee_no"] == "1001" and out["status"] == "active"
     assert DIGITS not in r.text and CNIC not in r.text
-    u = f.one(s.env.conn, "SELECT role||':'||must_change_password FROM users WHERE username='ayesha.raza@a.example.com'")
+    u = f.one(s.env.conn, "SELECT kind||':'||must_change_password FROM users WHERE username='ayesha.raza@a.example.com'")
     assert u == "employee:true"
     mail = s.env.notifier.last("welcome")
     assert mail[0] == "ayesha.raza@a.example.com" and len(mail[2]["password"]) >= 10
@@ -146,7 +146,7 @@ def test_the_same_person_in_two_companies_shares_one_account(s):
     assert s.add(s.a, s.hr_a).status_code == 201
     assert s.add(s.b, s.hr_b, no="B-77", email="ayesha.raza@b.example.com").status_code == 201
     assert count(s.env, "SELECT count(*) FROM persons WHERE cnic_last4='5671'") == 1
-    assert count(s.env, "SELECT count(*) FROM users WHERE role='employee' AND person_id=(SELECT id FROM persons WHERE cnic_last4='5671')") == 1
+    assert count(s.env, "SELECT count(*) FROM users WHERE kind='employee' AND person_id=(SELECT id FROM persons WHERE cnic_last4='5671')") == 1
 
 
 def test_a_work_email_used_by_someone_else_is_refused(s):

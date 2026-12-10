@@ -13,7 +13,7 @@ from app.api.deps import IdempotencyKey, container, require
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import ValidationFailed
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 
 router = APIRouter(prefix="/api", tags=["employee"])
 

@@ -12,7 +12,7 @@ from app.container import Container
 from app.core.spreadsheet import MAX_BYTES
 from app.domain.access import CurrentUser
 from app.domain.errors import ValidationFailed
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 
 router = APIRouter(prefix="/api", tags=["hr"])
 
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api", tags=["hr"])
 @router.get("/hr/companies")
 def my_companies(user: CurrentUser = Depends(require(Permission.EMPLOYMENT_READ)),
                  c: Container = Depends(container)) -> list[dict[str, Any]]:
-    return c.admin.list_companies_for(user)
+    return c.admin.my_companies(user)
 
 
 @router.get("/companies/{company_id}/employments")
@@ -127,7 +127,7 @@ def reconcile_deductions(
 
 @router.get("/companies/{company_id}/payroll-formats")
 def list_payroll_formats(
-    company_id: UUID, user: CurrentUser = Depends(require_company(Permission.PAYROLL_FORMAT_MANAGE)), c: Container = Depends(container)
+    company_id: UUID, user: CurrentUser = Depends(require_company(Permission.PAYROLL_FORMAT_READ)), c: Container = Depends(container)
 ) -> list[dict[str, Any]]:
     return c.payroll.formats(user, company_id)
 

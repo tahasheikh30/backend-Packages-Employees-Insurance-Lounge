@@ -15,7 +15,7 @@ from app.core.clock import FixedClock
 from app.core.database import SavepointDatabase
 from app.core.hasher import BcryptHasher
 from app.core.notifier import FakeNotifier
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from app.factory import create_app
 from tests import factories as f
 from tests.conftest import valid_env
@@ -46,17 +46,18 @@ class Env:
         self.client = TestClient(self.app, raise_server_exceptions=False)
 
     # ---------------------------------------------------------------- accounts
-    def staff(self, username: str, role: Role, *, companies: tuple[UUID, ...] = (), providers: tuple[UUID, ...] = (),
-              must_change: bool = False, password: str = PASSWORD) -> Account:
+    def staff(self, username: str, preset: Preset, *, companies: tuple[UUID, ...] = (), providers: tuple[UUID, ...] = (),
+              must_change: bool = False, password: str = PASSWORD, grants=None) -> Account:
+        """A staff account holding a preset's grants, or exactly `grants` when those are given."""
         uid = f.one(self.conn,
-                    "INSERT INTO users (username, email, role, password_hash, must_change_password, sessions_valid_after) "
-                    "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
-                    (username, f"{username}@example.com", role.value, self.container.hasher.hash(password),
+                    "INSERT INTO users (username, email, kind, password_hash, must_change_password, sessions_valid_after) "
+                    "VALUES (%s,%s,'staff',%s,%s,%s) RETURNING id",
+                    (username, f"{username}@example.com", self.container.hasher.hash(password),
                      must_change, self.clock.now() - timedelta(seconds=1)))
-        for c in companies:
-            f.run(self.conn, "INSERT INTO user_company_access (user_id, company_id) VALUES (%s,%s)", (uid, c))
-        for p in providers:
-            f.run(self.conn, "INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (uid, p))
+        if grants is None:
+            f.give_preset(self.conn, uid, preset, companies, providers)
+        else:
+            f.give(self.conn, uid, grants)
         return Account(uid, username, password)
 
     def employee(self, username: str, company_id: UUID, employee_no: str, *, password: str = PASSWORD,
@@ -66,7 +67,7 @@ class Env:
             f.run(self.conn, "UPDATE persons SET date_of_birth=%s WHERE id=%s", (self.dob_for_age(age), pe))
         f.employment(self.conn, company_id, pe, employee_no)
         uid = f.one(self.conn,
-                    "INSERT INTO users (username, email, role, password_hash, person_id, must_change_password, sessions_valid_after) "
+                    "INSERT INTO users (username, email, kind, password_hash, person_id, must_change_password, sessions_valid_after) "
                     "VALUES (%s,%s,'employee',%s,%s,%s,%s) RETURNING id",
                     (username, f"{username}@example.com", self.container.hasher.hash(password), pe, must_change, self.clock.now() - timedelta(seconds=1)))
         return Account(uid, username, password)

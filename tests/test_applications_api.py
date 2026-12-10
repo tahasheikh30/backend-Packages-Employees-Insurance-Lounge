@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.roles import Role
+from app.domain.privileges import AccountKind, Preset
 from tests import factories as f
 from tests.env import Env
 
@@ -168,7 +168,7 @@ def test_concurrent_duplicates_create_exactly_one_application(db_url):
         conn.commit(); conn.close()
         with UnitOfWork(db) as uow:
             plan_id = [p for p in uow.catalogue.plans(only_current=True, today=date.today()) if p["code"] == "cover-500k"][0]["id"]
-        actor = CurrentUser(id=user_id, role=__import__("app.domain.roles", fromlist=["Role"]).Role.EMPLOYEE, person_id=person,
+        actor = CurrentUser(id=user_id, kind=AccountKind.EMPLOYEE, person_id=person,
                             employment_company_ids=frozenset({company}))
         results, errors = [], []
 
@@ -250,7 +250,7 @@ def test_a_former_employee_cannot_apply(s):
 
 
 def test_staff_cannot_apply(s):
-    hr = s.env.sign_in(s.env.staff("hr", Role.COMPANY_HR, companies=(s.co,)))
+    hr = s.env.sign_in(s.env.staff("hr", Preset.COMPANY_HR, companies=(s.co,)))
     assert s.apply(headers=hr).status_code == 403
 
 
@@ -282,7 +282,7 @@ def test_unknown_and_malformed_ids(s):
 
 def test_hr_cannot_see_applications_at_all(s):
     s.apply()
-    hr = s.env.sign_in(s.env.staff("hr", Role.COMPANY_HR, companies=(s.co,)))
+    hr = s.env.sign_in(s.env.staff("hr", Preset.COMPANY_HR, companies=(s.co,)))
     assert s.env.client.get("/api/applications", headers=hr).status_code == 403
 
 

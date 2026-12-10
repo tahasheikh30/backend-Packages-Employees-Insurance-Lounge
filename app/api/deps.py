@@ -9,7 +9,7 @@ from fastapi import Depends, Header, Request
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import AppError, Forbidden, Unauthorized
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 
 # A user who must change a temporary password may only do these until they have.
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/auth/password/change", "/api/auth/logout", "/api/me"}
@@ -56,6 +56,6 @@ def require_company(permission: Permission) -> Callable[..., CurrentUser]:
     """Permission AND the company in the path must be within the caller's scope, checked before the
     request body is even parsed, so a caller never learns anything about a company that is not theirs."""
     def dependency(company_id: UUID, user: CurrentUser = Depends(require(permission))) -> CurrentUser:
-        user.company_scope().require(company_id)
+        user.company_scope(permission).require(company_id)
         return user
     return dependency

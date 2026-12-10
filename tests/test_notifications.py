@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.domain.privileges import Preset
 from app.repositories.unit_of_work import UnitOfWork
 from tests import factories as f
 from tests.env import Env
@@ -59,16 +60,16 @@ def test_the_batch_size_limit_is_respected(env):
 
 def test_emails_for_sign_in_codes_go_out_after_the_request(env):
     co = f.company(env.conn, "alpha")
-    env.staff("hr", __import__("app.domain.roles", fromlist=["Role"]).Role.COMPANY_HR, companies=(co,))
+    env.staff("hr", Preset.COMPANY_HR, companies=(co,))
     before = len(env.notifier.sent)
     r = env.start_login("hr")
     assert r.status_code == 200 and len(env.notifier.sent) == before + 1
 
 
 def test_a_down_mail_server_does_not_break_login_but_the_code_is_retried(env):
-    from app.domain.roles import Role
+    from app.domain.privileges import Preset
     co = f.company(env.conn, "alpha")
-    env.staff("hr", Role.COMPANY_HR, companies=(co,))
+    env.staff("hr", Preset.COMPANY_HR, companies=(co,))
     env.notifier.fail_next = 1
     r = env.start_login("hr")
     assert r.status_code == 200 and not env.notifier.sent

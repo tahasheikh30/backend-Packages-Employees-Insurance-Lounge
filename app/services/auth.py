@@ -1,7 +1,7 @@
 """Sign-in: password, then an emailed one-time code. Also password change and reset.
 
 Design rules carried over from the Attendance app, plus its two findings designed out:
-* Role and grants are read from the database on every request; the token only identifies.
+* Privileges (each permission with its own scope) are read from the database on every request; the token only identifies.
 * Wrong credentials, unknown accounts and locked accounts all answer identically.
 * Lockout is per ACCOUNT, never per IP, so offices sharing one address cannot lock each other out
   (ATT-11). Wrong password changes and wrong codes count toward the same account lockout.
@@ -18,8 +18,8 @@ from app.domain.errors import Forbidden, RateLimited, Unauthorized
 from app.domain.otp import OtpPolicy, code_matches, generate_code, hash_code
 from app.domain.passwords import validate_new_password
 from app.domain.ports import Clock, PasswordHasher, TokenCodec
+from app.domain.privileges import AccountKind
 from app.domain.records import UserRecord
-from app.domain.roles import Role
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -144,10 +144,11 @@ class AuthService:
             user = uow.users.get(user_id)
             if user is None:
                 raise Unauthorized("Invalid or expired session")
-            return {"id": user.id, "username": user.username, "email": user.email, "role": user.role.value,
+            grants = uow.users.effective_grants(user.id)
+            return {"id": user.id, "username": user.username, "email": user.email, "kind": user.kind.value,
                     "must_change_password": user.must_change_password,
-                    "company_ids": sorted(uow.users.company_grants(user.id)) if user.role.value == "company_hr" else [],
-                    "provider_ids": sorted(uow.users.provider_grants(user.id)) if user.role.value == "underwriter" else []}
+                    "privileges": [{"permission": p.value, "all": g.everything, "targets": sorted(g.targets)}
+                                   for p, g in sorted(grants.items(), key=lambda kv: kv[0].value)]}
 
     # ------------------------------------------------------------------ every request
     def authenticate(self, token: str) -> CurrentUser:
@@ -158,15 +159,14 @@ class AuthService:
                     or claims.issued_at <= user.sessions_valid_after.timestamp()):
                 raise Unauthorized("Invalid or expired session")
             return CurrentUser(
-                id=user.id, role=user.role, person_id=user.person_id,
-                company_grants=uow.users.company_grants(user.id),
-                provider_grants=uow.users.provider_grants(user.id),
+                id=user.id, kind=user.kind, person_id=user.person_id,
+                grants=uow.users.effective_grants(user.id) if user.kind is AccountKind.STAFF else {},
                 employment_company_ids=uow.users.employment_company_ids(user.person_id) if user.person_id else frozenset(),
                 is_active=True, must_change_password=user.must_change_password)
 
     # ------------------------------------------------------------------ internals
     def _sso_only(self, user: UserRecord) -> bool:
-        return self._sso_enforced and user.role is Role.EMPLOYEE
+        return self._sso_enforced and user.kind is AccountKind.EMPLOYEE
 
     def _issue_otp(self, uow: UnitOfWork, user: UserRecord, purpose: str, *, enforce_resend: bool) -> UUID:
         now, p = self._clock.now(), self._policy

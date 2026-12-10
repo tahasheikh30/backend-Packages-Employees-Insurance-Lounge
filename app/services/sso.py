@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from app.domain.errors import Unauthorized
 from app.domain.ports import Clock, SamlAuthority, TokenCodec
-from app.domain.roles import Role
+from app.domain.privileges import AccountKind
 from app.domain.sso import CODE_TTL_SECONDS, REQUEST_TTL_SECONDS, SamlRejected, hash_code, new_code, new_request_id
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -54,7 +54,7 @@ class SsoService:
                 return self._error("failed")
             employment = uow.employments.find_by_sf_user_id(identity.subject)
             user = uow.users.for_person(employment["person_id"]) if employment and employment["status"] == "active" else None
-            if user is None or not user.is_active or user.role is not Role.EMPLOYEE:
+            if user is None or not user.is_active or user.kind is not AccountKind.EMPLOYEE:
                 audit.record(uow, None, "auth.sso_refused", reason="not_an_active_employee")
                 return self._error("no_access")
             code = new_code()
@@ -69,7 +69,7 @@ class SsoService:
             now = self._clock.now()
             user_id = uow.sso.consume_code(hash_code(code), now)
             user = uow.users.get(user_id, for_update=True) if user_id else None
-            if user is not None and user.is_active and user.role is Role.EMPLOYEE and not user.is_locked(now):
+            if user is not None and user.is_active and user.kind is AccountKind.EMPLOYEE and not user.is_locked(now):
                 if user.must_change_password:
                     uow.users.clear_must_change(user.id)         # a leftover temporary password no longer matters
                 uow.users.register_success(user.id, now)

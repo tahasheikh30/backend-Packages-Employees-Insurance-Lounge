@@ -12,7 +12,7 @@ from app.api.deps import container, require
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import NotFound
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 from app.services.directory_sync import DirectorySyncService
 from app.services.sso import SsoService
 
@@ -68,11 +68,11 @@ def start_sync(bg: BackgroundTasks, user: CurrentUser = Depends(require(Permissi
 
 @router.get("/integrations/directory/runs")
 def list_runs(limit: int = Query(default=20, ge=1, le=100), offset: int = Query(default=0, ge=0, le=1_000_000),
-              user: CurrentUser = Depends(require(Permission.INTEGRATION_MANAGE)), c: Container = Depends(container)) -> dict[str, Any]:
+              user: CurrentUser = Depends(require(Permission.INTEGRATION_READ)), c: Container = Depends(container)) -> dict[str, Any]:
     return _sync(c).list(limit, offset)
 
 
 @router.get("/integrations/directory/runs/{run_id}")
-def get_run(run_id: UUID, user: CurrentUser = Depends(require(Permission.INTEGRATION_MANAGE)),
+def get_run(run_id: UUID, user: CurrentUser = Depends(require(Permission.INTEGRATION_READ)),
             c: Container = Depends(container)) -> dict[str, Any]:
     return _sync(c).get(run_id)

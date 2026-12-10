@@ -28,9 +28,10 @@ import jwt  # noqa: E402
 from app.api.contract import ENDPOINTS  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.container import build_container  # noqa: E402
-from app.domain.roles import Role, roles_with  # noqa: E402
+from app.domain.privileges import Preset  # noqa: E402
 from app.repositories.unit_of_work import UnitOfWork  # noqa: E402
 from tests import factories as f  # noqa: E402
+from tests.factories import holders  # noqa: E402
 
 SECURITY_HEADERS = ("x-content-type-options", "x-frame-options", "referrer-policy", "strict-transport-security",
                     "content-security-policy", "cache-control", "permissions-policy", "cross-origin-opener-policy", "cross-origin-resource-policy")
@@ -54,19 +55,16 @@ def seed(conn, c, prefix: str = "sp"):
     a, b = f.company(conn, f"{prefix}-alpha"), f.company(conn, f"{prefix}-beta")
     prov = f.provider(conn, f"{prefix}-provider")
 
-    def staff(name: str, role: str, companies=(), providers=()):
-        uid = f.one(conn, "INSERT INTO users (username,email,role,password_hash,must_change_password,sessions_valid_after) VALUES (%s,%s,%s,%s,false,now() - interval '1 second') RETURNING id",
-                    (name, f"{name}@example.com", role, c.hasher.hash("Sup3r-Secret-pw")))
-        for x in companies:
-            f.run(conn, "INSERT INTO user_company_access (user_id, company_id) VALUES (%s,%s)", (uid, x))
-        for x in providers:
-            f.run(conn, "INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (uid, x))
+    def staff(name: str, preset: str, companies=(), providers=()):
+        uid = f.one(conn, "INSERT INTO users (username,email,kind,password_hash,must_change_password,sessions_valid_after) VALUES (%s,%s,'staff',%s,false,now() - interval '1 second') RETURNING id",
+                    (name, f"{name}@example.com", c.hasher.hash("Sup3r-Secret-pw")))
+        f.give_preset(conn, uid, Preset(preset), companies, providers)
         return uid
 
     def employee(name: str, company):
         pe = f.person(conn, name.title())
         emp = f.employment(conn, company, pe, name[-6:])
-        uid = f.one(conn, "INSERT INTO users (username,email,role,password_hash,person_id,must_change_password,sessions_valid_after) VALUES (%s,%s,'employee',%s,%s,false,now() - interval '1 second') RETURNING id",
+        uid = f.one(conn, "INSERT INTO users (username,email,kind,password_hash,person_id,must_change_password,sessions_valid_after) VALUES (%s,%s,'employee',%s,%s,false,now() - interval '1 second') RETURNING id",
                     (name, f"{name}@example.com", c.hasher.hash("Sup3r-Secret-pw"), pe))
         return uid, emp
 
@@ -114,8 +112,6 @@ def main() -> int:  # noqa: C901 - a linear script
 
     # ---------------------------------------------------------------- A. every endpoint x every role
     roles = {"anonymous": None, "employee": "emp_a", "company_hr": "hr_a", "group_admin": "group", "underwriter": "uw", "super_admin": "root"}
-    role_of = {"employee": Role.EMPLOYEE, "company_hr": Role.COMPANY_HR, "group_admin": Role.GROUP_ADMIN,
-               "underwriter": Role.UNDERWRITER, "super_admin": Role.SUPER_ADMIN}
     bad: list[str] = []
     n = 0
     for e in ENDPOINTS:
@@ -132,7 +128,7 @@ def main() -> int:  # noqa: C901 - a linear script
                 resp = http.request(e.method, path, **kw)
                 n += 1
                 st = resp.status_code
-                allowed = key is not None and role_of[rname] in roles_with(e.permission)
+                allowed = key is not None and rname in holders(e.permission)
                 company_blocked = allowed and rname == "company_hr" and company is b
                 if st >= 500:
                     bad.append(f"{rname} {e.method} {e.path}: server error {st}")

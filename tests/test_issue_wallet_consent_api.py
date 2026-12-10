@@ -249,7 +249,7 @@ def test_two_underwriters_issuing_at_once_make_one_policy(db_url):
     from app.core.notifier import FakeNotifier
     from app.domain.access import CurrentUser
     from app.domain.errors import Conflict
-    from app.domain.roles import Role
+    from app.domain.privileges import AccountKind, Preset, expand, preset_grants
     from app.repositories.unit_of_work import UnitOfWork
     from app.seed import seed_catalogue
     from tests.conftest import get_test_database_url, valid_env
@@ -274,13 +274,12 @@ def test_two_underwriters_issuing_at_once_make_one_policy(db_url):
         person = f.person(conn, "Race Person")
         f.employment(conn, company, person, "1")
         emp_user = f.user(conn, "racer", "employee", person)
-        uw_user = f.user(conn, "race-uw", "underwriter")
         general = f.one(conn, "SELECT id FROM providers WHERE code='igi-general'")
-        f.run(conn, "INSERT INTO user_provider_access (user_id, provider_id) VALUES (%s,%s)", (uw_user, general))
+        uw_user = f.user(conn, "race-uw", "underwriter", providers=(general,))
         conn.commit()
         conn.close()
-        employee = CurrentUser(id=emp_user, role=Role.EMPLOYEE, person_id=person, employment_company_ids=frozenset({company}))
-        uw = CurrentUser(id=uw_user, role=Role.UNDERWRITER, provider_grants=frozenset({general}))
+        employee = CurrentUser(id=emp_user, kind=AccountKind.EMPLOYEE, person_id=person, employment_company_ids=frozenset({company}))
+        uw = CurrentUser(id=uw_user, kind=AccountKind.STAFF, grants=expand(preset_grants(Preset.UNDERWRITER, set(), {general})))
         with UnitOfWork(db) as uow:
             plan_id = [p for p in uow.catalogue.plans(only_current=True, today=date.today()) if p["code"] == "comprehensive"][0]["id"]
         created = container.applications.create(employee, key="race-apply-01", plan_id=plan_id, inputs={"vehicle_value": "1000000", "tracker": True},

@@ -9,14 +9,14 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from app.domain.access import CurrentUser
+from app.domain.access import AccessScope, CurrentUser
 from app.domain.application import ApplicationStatus, ensure_transition
 from app.domain.deduction import first_deduction_period, schedule
 from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.policy import PolicyStatus, ensure_policy_transition, validate_policy_number, validate_term
 from app.domain.ports import Clock
-from app.domain.roles import Permission
+from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.applications import OPEN_STATUSES
 from app.repositories.unit_of_work import UnitOfWork
@@ -55,20 +55,21 @@ class UnderwritingService:
 
     # ------------------------------------------------------------------ reads
     def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
-        actor.require(Permission.APPLICATION_REVIEW)
+        actor.require(Permission.APPLICATION_READ)
         if status is not None and status not in STATUSES:
             raise ValidationFailed("Unknown status")
         statuses = (status,) if status else OPEN_STATUSES
         with self._uow() as uow:
             rows, total = uow.applications.queue(
-                actor.company_scope(), actor.provider_scope().provider_ids, statuses, limit=limit, offset=offset
+                AccessScope.everything(), actor.provider_scope(Permission.APPLICATION_READ).provider_ids, statuses,
+                limit=limit, offset=offset
             )
             return {"total": total, "items": [self._item(r) for r in rows]}
 
     def get(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
-        actor.require(Permission.APPLICATION_REVIEW)
+        actor.require(Permission.APPLICATION_READ)
         with self._uow() as uow:
-            a = self._find(uow, actor, application_id)
+            a = self._find(uow, actor, application_id, Permission.APPLICATION_READ)
             audit.record(uow, actor, "application.viewed", company_id=a["company_id"], entity_type="application", entity_id=application_id)
             policy = uow.policies.for_application(application_id)
             return json_safe(
@@ -140,7 +141,8 @@ class UnderwritingService:
         actor.require(Permission.APPLICATION_REVIEW)
         now = self._clock.now()
         with self._uow() as uow:
-            a = self._find(uow, actor, application_id, for_update=True)  # the row lock makes two reviewers take turns
+            # the row lock makes two reviewers take turns
+            a = self._find(uow, actor, application_id, Permission.APPLICATION_REVIEW, for_update=True)
             ensure_transition(a["status"], target)
             if not uow.applications.review(application_id, target.value, a["version"], reviewer_id=actor.id, note=note, now=now):
                 raise Conflict("The application was changed by someone else; reload and try again")
@@ -171,7 +173,7 @@ class UnderwritingService:
 
     def _issue(self, uow: UnitOfWork, actor: CurrentUser, application_id: UUID, number: str, start: date, end: date) -> dict[str, Any]:
         now = self._clock.now()
-        a = self._find(uow, actor, application_id, for_update=True)
+        a = self._find(uow, actor, application_id, Permission.POLICY_ISSUE, for_update=True)
         ensure_transition(a["status"], ApplicationStatus.ISSUED)
         if not a["consent_given"]:
             raise Conflict("The employee must consent to the payroll deduction before the policy is issued")
@@ -212,7 +214,7 @@ class UnderwritingService:
         if policy_number is None and start_date is None and end_date is None:
             raise ValidationFailed("Give a policy number or a date to change")
         with self._uow() as uow:
-            p = uow.policies.get_for_provider(actor.provider_scope().provider_ids, policy_id, for_update=True)
+            p = uow.policies.get_for_provider(actor.provider_scope(Permission.POLICY_ISSUE).provider_ids, policy_id, for_update=True)
             if p is None:
                 raise NotFound("Policy not found")
             if p["status"] != PolicyStatus.ACTIVE.value:
@@ -229,15 +231,17 @@ class UnderwritingService:
             audit.record(
                 uow, actor, "policy.updated", company_id=p["company_id"], entity_type="policy", entity_id=policy_id, fields=changed
             )
-            updated = uow.policies.get_for_provider(actor.provider_scope().provider_ids, policy_id)
+            updated = uow.policies.get_for_provider(actor.provider_scope(Permission.POLICY_ISSUE).provider_ids, policy_id)
             assert updated is not None
             return policy_view(updated)
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
-    def _find(uow: UnitOfWork, actor: CurrentUser, application_id: UUID, *, for_update: bool = False) -> dict[str, Any]:
+    def _find(
+        uow: UnitOfWork, actor: CurrentUser, application_id: UUID, permission: Permission, *, for_update: bool = False
+    ) -> dict[str, Any]:
         a = uow.applications.get_for_review(
-            actor.company_scope(), actor.provider_scope().provider_ids, application_id, for_update=for_update
+            AccessScope.everything(), actor.provider_scope(permission).provider_ids, application_id, for_update=for_update
         )
         if a is None:
             raise NotFound("Application not found")  # also the answer for another provider's application

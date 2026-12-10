@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 
@@ -16,9 +16,9 @@ class Setup:
         env.seed()
         self.general = f.one(env.conn, "SELECT id FROM providers WHERE code='igi-general'")
         self.life = f.one(env.conn, "SELECT id FROM providers WHERE code='igi-life'")
-        self.uw = env.sign_in(env.staff("uw-general", Role.UNDERWRITER, providers=(self.general,)))
-        self.uw_life = env.sign_in(env.staff("uw-life", Role.UNDERWRITER, providers=(self.life,)))
-        self.root = env.sign_in(env.staff("root", Role.SUPER_ADMIN))
+        self.uw = env.sign_in(env.staff("uw-general", Preset.UNDERWRITER, providers=(self.general,)))
+        self.uw_life = env.sign_in(env.staff("uw-life", Preset.UNDERWRITER, providers=(self.life,)))
+        self.root = env.sign_in(env.staff("root", Preset.SUPER_ADMIN))
         self.hr_co = f.company(env.conn, "alpha")
         self.emp_acct = env.employee("worker", self.hr_co, "1", age=30)
         self.emp = env.sign_in(self.emp_acct)
@@ -64,9 +64,13 @@ def test_plan_listing_is_scoped_and_shows_rates(s):
 
 
 def test_an_underwriter_without_provider_grants_sees_nothing(s):
-    nobody = s.env.sign_in(s.env.staff("uw-none", Role.UNDERWRITER))
+    empty = f.provider(s.env.conn, "igi-empty", "general")
+    nobody = s.env.sign_in(s.env.staff("uw-none", Preset.UNDERWRITER, providers=(empty,)))
     assert s.env.client.get("/api/underwriting/plans", headers=nobody).json() == []
     assert s.env.client.get("/api/underwriting/products", headers=nobody).json() == []
+    # with no plan privileges at all the answer is a refusal, not an empty list
+    bare = s.env.sign_in(s.env.staff("uw-bare", Preset.UNDERWRITER, grants=[]))
+    assert s.env.client.get("/api/underwriting/plans", headers=bare).status_code == 403
 
 
 # ================================================================ adding a plan end to end
@@ -280,8 +284,8 @@ def test_discount_changes_are_audited(s):
 
 # ================================================================ who may do any of this
 def test_only_underwriters_and_super_admin_reach_underwriting(s):
-    hr = s.env.sign_in(s.env.staff("hr", Role.COMPANY_HR, companies=(s.hr_co,)))
-    group = s.env.sign_in(s.env.staff("group", Role.GROUP_ADMIN))
+    hr = s.env.sign_in(s.env.staff("hr", Preset.COMPANY_HR, companies=(s.hr_co,)))
+    group = s.env.sign_in(s.env.staff("group", Preset.GROUP_ADMIN))
     for h in (s.emp, hr, group):
         assert s.env.client.get("/api/underwriting/plans", headers=h).status_code == 403
         assert s.new_plan(headers=h).status_code == 403

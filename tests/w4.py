@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.deduction import CONSENT_TEXT_VERSION
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Account, Env
 
@@ -25,15 +25,15 @@ class Flow:
             "amna": env.employee("amna", self.a, "A1", age=35),
             "carla": env.employee("carla", self.a, "A2", age=40),
             "bilal": env.employee("bilal", self.b, "B1", age=35),
-            "hr_a": env.staff("hr-a", Role.COMPANY_HR, companies=(self.a,)),
-            "hr_b": env.staff("hr-b", Role.COMPANY_HR, companies=(self.b,)),
-            "group": env.staff("group", Role.GROUP_ADMIN),
-            "root": env.staff("root", Role.SUPER_ADMIN),
+            "hr_a": env.staff("hr-a", Preset.COMPANY_HR, companies=(self.a,)),
+            "hr_b": env.staff("hr-b", Preset.COMPANY_HR, companies=(self.b,)),
+            "group": env.staff("group", Preset.GROUP_ADMIN),
+            "root": env.staff("root", Preset.SUPER_ADMIN),
         }
         self.general = f.one(env.conn, "SELECT id FROM providers WHERE code='igi-general'")
         self.life = f.one(env.conn, "SELECT id FROM providers WHERE code='igi-life'")
-        self.accounts["uw_g"] = env.staff("uw-general", Role.UNDERWRITER, providers=(self.general,))
-        self.accounts["uw_l"] = env.staff("uw-life", Role.UNDERWRITER, providers=(self.life,))
+        self.accounts["uw_g"] = env.staff("uw-general", Preset.UNDERWRITER, providers=(self.general,))
+        self.accounts["uw_l"] = env.staff("uw-life", Preset.UNDERWRITER, providers=(self.life,))
         self._tokens: dict[str, dict[str, str]] = {}
         self._n = 0
 

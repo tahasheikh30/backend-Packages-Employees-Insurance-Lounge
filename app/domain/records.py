@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from app.domain.roles import Role
+from app.domain.privileges import AccountKind
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,7 @@ class UserRecord:
     id: UUID
     username: str
     email: str
-    role: Role
+    kind: AccountKind
     person_id: UUID | None
     password_hash: str
     must_change_password: bool

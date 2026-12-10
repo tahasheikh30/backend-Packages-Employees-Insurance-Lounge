@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.domain.roles import Role
+from app.domain.privileges import Preset
 from app.middleware.security import SECURITY_HEADERS
 from tests import factories as f
 from tests.env import Env
@@ -62,7 +62,7 @@ def test_a_bad_content_length_is_a_clean_400(conn):
 def test_the_upload_endpoint_allows_larger_bodies_than_json_endpoints(conn):
     env = Env(conn, MAX_BODY_BYTES="2048")
     co = f.company(conn, "alpha")
-    h = env.sign_in(env.staff("hr", Role.COMPANY_HR, companies=(co,)))
+    h = env.sign_in(env.staff("hr", Preset.COMPANY_HR, companies=(co,)))
     r = env.client.post(f"/api/companies/{co}/employments/upload", headers=h,
                         files={"file": ("x.xlsx", b"PK" + b"0" * 5000, "application/octet-stream")})
     assert r.status_code == 422                                           # reached the handler: refused as a bad file, not as too large
