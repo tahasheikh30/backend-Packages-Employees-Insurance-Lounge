@@ -2,7 +2,7 @@ name: DAST
 # OWASP ZAP baseline and nuclei against a running copy of the API. Manual, and weekly.
 on:
   workflow_dispatch:
-  push: { branches: [week-6-hardening] }   # temporary: first run before this is on main
+  push: { branches: [dast-findings] }   # temporary: first run before this is on main
   schedule: [{ cron: "0 3 * * 1" }]
 jobs:
   dast:
@@ -40,7 +40,7 @@ jobs:
       - name: ZAP baseline (API scan from the OpenAPI document)
         run: docker run --network host -v "$PWD/out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O http://127.0.0.1:8000 -r zap.html -J zap.json -I
       - name: nuclei
-        run: docker run --network host -v "$PWD/out:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -silent
+        run: docker run --network host -v "$PWD/out:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -stats -no-color
       - name: Findings (also in the job log)
         if: always()
         run: |

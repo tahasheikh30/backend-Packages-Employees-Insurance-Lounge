@@ -15,6 +15,8 @@ Employees sign in with their SAP credentials. Their records come from SuccessFac
 
 Mapping (app/domain/directory.py): `userId` is the employee number and SAP id; the company comes from `jobInfoNav.company` and must equal a company code created here; name from `personalInfoNav`; CNIC from the PAK/CNIC entry in `nationalIdNav`; email from the primary `emailNav`; mobile from the primary `phoneNav`; department and grade from the latest `jobInfoNav`; an `endDate` in the past means the employee has left.
 
+When SAP sign-in or the directory is not configured, its endpoints answer 404 (they are simply not there), not 503.
+
 ## Settings (environment)
 Single sign-on, all required together: `SAML_IDP_SSO_URL`, `SAML_IDP_ENTITY_ID`, `SAML_IDP_CERT` (PEM, `\n` allowed), `SAML_SP_ENTITY_ID`, `SAML_ACS_URL` (the public address of `/api/auth/sso/acs`), `SSO_FRONTEND_URL`. Optional: `SAML_ID_ATTRIBUTE` (read the user ID from this attribute instead of the NameID), `SAML_CLOCK_SKEW_SECONDS` (default 120).
 

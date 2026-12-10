@@ -8,9 +8,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query
 from fastapi.responses import RedirectResponse, Response
 
 from app.api import schemas as s
-from app.api.deps import ServiceUnavailable, container, require
+from app.api.deps import container, require
 from app.container import Container
 from app.domain.access import CurrentUser
+from app.domain.errors import NotFound
 from app.domain.roles import Permission
 from app.services.directory_sync import DirectorySyncService
 from app.services.sso import SsoService
@@ -20,13 +21,13 @@ router = APIRouter(prefix="/api", tags=["sso"])
 
 def _sso(c: Container) -> SsoService:
     if c.sso is None:
-        raise ServiceUnavailable("Single sign-on is not set up")
+        raise NotFound("Single sign-on is not set up")
     return c.sso
 
 
 def _sync(c: Container) -> DirectorySyncService:
     if c.directory_sync is None:
-        raise ServiceUnavailable("The SAP directory is not connected")
+        raise NotFound("The SAP directory is not connected")
     return c.directory_sync
 
 

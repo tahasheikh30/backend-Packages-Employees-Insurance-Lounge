@@ -205,13 +205,13 @@ def test_company_hr_and_employees_cannot_run_or_read_syncs(world):
     assert env.client.get("/api/integrations/directory/runs", headers=hr).status_code == 403
 
 
-def test_unknown_run_is_404_and_no_directory_is_503(conn, world):
+def test_unknown_run_is_404_and_no_directory_is_404(conn, world):
     env, d = world
     h = env.sign_in(env.staff("grp", Role.GROUP_ADMIN))
     assert env.client.get("/api/integrations/directory/runs/00000000-0000-0000-0000-000000000000", headers=h).status_code == 404
     bare = Env(conn)
     h2 = bare.sign_in(bare.staff("grp2", Role.GROUP_ADMIN))
-    assert bare.client.post("/api/integrations/directory/sync", headers=h2).status_code == 503
+    assert bare.client.post("/api/integrations/directory/sync", headers=h2).status_code == 404
 
 
 def test_the_synced_employee_can_sign_in_with_sap(world):
