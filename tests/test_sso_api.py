@@ -195,11 +195,11 @@ def test_methods_and_metadata(sso):
     assert m.status_code == 200 and re.search(r"EntityDescriptor", m.text)
 
 
-def test_without_sso_configured_the_endpoints_say_so(conn):
+def test_without_sso_configured_the_endpoints_are_simply_not_there(conn):
     env = Env(conn)
     assert env.client.get("/api/auth/methods").json()["sso"] is False
-    assert env.client.get("/api/auth/sso/login", follow_redirects=False).status_code == 503
-    assert env.client.post("/api/auth/sso/exchange", json={"code": "x" * 20}).status_code == 503
+    assert env.client.get("/api/auth/sso/login", follow_redirects=False).status_code == 404
+    assert env.client.post("/api/auth/sso/exchange", json={"code": "x" * 20}).status_code == 404
 
 
 def test_without_sso_employees_still_use_passwords(conn):

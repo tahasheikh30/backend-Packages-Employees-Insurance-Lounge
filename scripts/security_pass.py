@@ -33,8 +33,7 @@ from app.repositories.unit_of_work import UnitOfWork  # noqa: E402
 from tests import factories as f  # noqa: E402
 
 SECURITY_HEADERS = ("x-content-type-options", "x-frame-options", "referrer-policy", "strict-transport-security",
-                    "content-security-policy", "cache-control", "permissions-policy", "cross-origin-opener-policy")
-SAP_ENDPOINTS = ("/api/auth/sso/", "/api/integrations/")        # 503 is the honest answer when SAP is not configured
+                    "content-security-policy", "cache-control", "permissions-policy", "cross-origin-opener-policy", "cross-origin-resource-policy")
 LEAK_MARKERS = ("Traceback", "psycopg2", 'File "', "SELECT ", "INSERT INTO", "/srv/", "site-packages")
 
 
@@ -135,7 +134,7 @@ def main() -> int:  # noqa: C901 - a linear script
                 st = resp.status_code
                 allowed = key is not None and role_of[rname] in roles_with(e.permission)
                 company_blocked = allowed and rname == "company_hr" and company is b
-                if st >= 500 and not (st == 503 and e.path.startswith(SAP_ENDPOINTS)):
+                if st >= 500:
                     bad.append(f"{rname} {e.method} {e.path}: server error {st}")
                 elif key is None and st != 401:
                     bad.append(f"anonymous {e.method} {e.path}: {st}, wanted 401")
@@ -248,7 +247,7 @@ def main() -> int:  # noqa: C901 - a linear script
         g5 = http.post("/api/auth/login", json={"identifier": "spempa1", "password": "Sup3r-Secret-pw"})
         r.check("G. SSO: an employee cannot use a password", g5.status_code == 401)
     else:
-        r.check("G. SSO not configured here: its endpoints say so (503), never 500", http.get("/api/auth/sso/login").status_code == 503)
+        r.check("G. SSO not configured here: its endpoints are not there (404), never 500", http.get("/api/auth/sso/login").status_code == 404)
 
     # ---------------------------------------------------------------- H. audit chain
     audit = http.get("/api/admin/audit", headers=H["root"])

@@ -2,7 +2,6 @@ name: DAST
 # OWASP ZAP baseline and nuclei against a running copy of the API. Manual, and weekly.
 on:
   workflow_dispatch:
-  push: { branches: [week-6-hardening] }   # temporary: first run before this is on main
   schedule: [{ cron: "0 3 * * 1" }]
 jobs:
   dast:
@@ -40,7 +39,25 @@ jobs:
       - name: ZAP baseline (API scan from the OpenAPI document)
         run: docker run --network host -v "$PWD/out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O http://127.0.0.1:8000 -r zap.html -J zap.json -I
       - name: nuclei
-        run: docker run --network host -v "$PWD/out:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -silent
+        run: docker run --network host -v "$PWD/out:/out" projectdiscovery/nuclei:latest -u http://127.0.0.1:8000 -severity low,medium,high,critical -o /out/nuclei.txt -stats -no-color
+      - name: Findings (also in the job log)
+        if: always()
+        run: |
+          echo "=== ZAP ==="
+          python3 - <<'PY'
+          import json, os
+          try:
+              z = json.load(open("out/zap.json"))
+          except Exception as e:
+              print("no zap report:", e); raise SystemExit
+          for site in z["site"]:
+              for a in site["alerts"]:
+                  print(f"[{a['riskdesc']}] {a['name']} x{a['count']}")
+                  for i in a["instances"][:3]:
+                      print("    ", i["method"], i["uri"])
+          PY
+          echo "=== nuclei ($(wc -l < out/nuclei.txt 2>/dev/null || echo 0) findings) ==="
+          cat out/nuclei.txt 2>/dev/null | head -50
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: dast, path: out/ }
