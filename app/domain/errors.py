@@ -11,6 +11,12 @@ class AppError(Exception):
         self.message = message or self.code
 
 
+class ServiceBusy(AppError):
+    """Every database connection stayed busy for the whole wait. Asking again in a moment will work."""
+    status_code = 503
+    code = "busy"
+
+
 class ValidationFailed(AppError):
     status_code = 422
     code = "validation_failed"

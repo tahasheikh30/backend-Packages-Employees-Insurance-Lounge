@@ -56,6 +56,9 @@
 48. A rejected record is listed by SAP user ID and field with a plain reason, never with the value (no CNIC or email is stored in the run log). The company comes from the SAP company code and must match a company `code` here, or the record is rejected.
 49. The SAP connection details (certificates, keys, client id) live only in environment settings. A half-filled configuration stops the app from starting. Errors from SAP never include response bodies, tokens or keys.
 
+50. Requests queue for a database connection for up to 10 seconds and then get a 503, instead of failing with a 500 when the pool is full. Pool size is `DB_POOL_MAX`. Unexpected errors are logged by type and place only.
+51. The week 6 security pass and load check are scripts that run against a live server and a scratch database, and a CI job runs the security pass on every push. ZAP and nuclei run from a separate weekly workflow.
+
 ## Open
 * SMTP relay or provider for OTP and notification email (needed before the pilot).
 * Hosting target and staging environment; InfoSec rules on where employee data may be hosted.
