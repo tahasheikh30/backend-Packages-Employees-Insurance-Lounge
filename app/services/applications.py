@@ -19,6 +19,7 @@ from app.services import audit
 from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
 from app.services.employment_pick import pick_employment
 from app.services.idempotency import CreateResult
+from app.services.staff_alerts import StaffAlerts
 
 __all__ = ["ApplicationService", "CreateResult"]
 
@@ -52,8 +53,10 @@ def money_text_dec(value: Any) -> str:
 
 
 class ApplicationService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, catalogue: CatalogueService) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, catalogue: CatalogueService,
+                 alerts: StaffAlerts | None = None) -> None:
         self._uow, self._clock, self._catalogue = uow, clock, catalogue
+        self._alerts = alerts or StaffAlerts("", "")
 
     # ------------------------------------------------------------------ create (idempotent)
     def create(
@@ -127,6 +130,9 @@ class ApplicationService:
             plan=priced.plan["code"],
             net=money_text(priced.net),
         )
+        review_row = uow.applications.get_for_review(AccessScope.everything(), None, app_id)
+        assert review_row is not None
+        self._alerts.new_request(uow, review_row, now)
         return self._read(uow, actor, app_id)
 
     # ------------------------------------------------------------------ reads and withdraw

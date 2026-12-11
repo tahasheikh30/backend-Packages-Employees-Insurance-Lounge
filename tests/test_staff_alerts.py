@@ -1,0 +1,134 @@
+"""Emails to the underwriting and claims mailboxes: a new request, a renewal request and a submitted claim."""
+from __future__ import annotations
+
+import pytest
+
+from app.config import Settings
+from app.domain.email_templates import render
+from app.domain.errors import ConfigError
+from tests.conftest import valid_env
+from tests.env import Env
+from tests.w5 import Claims
+
+UW, CL = "underwriting@igi.example", "claims@igi.example"
+
+
+@pytest.fixture
+def w(conn) -> Claims:
+    return Claims(Env(conn, UNDERWRITING_EMAIL=UW, CLAIMS_EMAIL=CL))
+
+
+def to(w: Claims, recipient: str, template: str) -> list:
+    return [m for m in w.env.notifier.sent if m[0] == recipient and m[1] == template]
+
+
+# ================================================================ new request
+def test_a_new_request_emails_underwriting(w):
+    app_id = w.submitted("amna")
+    mails = to(w, UW, "staff_new_request")
+    assert len(mails) == 1
+    p = mails[0][2]
+    assert p["employee"] == "Amna" and p["company"] == "Alpha Mills" and p["product"] and p["reference"] == app_id
+    assert not to(w, CL, "staff_new_request")
+
+
+def test_the_request_email_carries_no_identity_numbers(w):
+    w.submitted("amna")
+    blob = str(to(w, UW, "staff_new_request")[0][2])
+    assert "cnic" not in blob.lower() and "date_of_birth" not in blob
+
+
+def test_a_replayed_request_does_not_email_twice(w):
+    key = w.key()
+    body = {"plan_id": str(w.env.plan_id("motor", "comprehensive")), "inputs": {"vehicle_value": "3200000", "tracker": True},
+            "member_ids": [], "frequency": "monthly"}
+    for _ in range(2):
+        assert w.client.post("/api/applications", headers=w.idem("amna", key), json=body).status_code == 201
+    assert len(to(w, UW, "staff_new_request")) == 1
+
+
+def test_nothing_is_sent_when_no_address_is_configured(conn):
+    w = Claims(Env(conn))
+    w.submitted("amna")
+    assert not [m for m in w.env.notifier.sent if m[1].startswith("staff_")]
+
+
+# ================================================================ renewal
+def test_a_renewal_request_emails_underwriting(w):
+    pid = w.policy("amna")
+    r = w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("amna"))
+    assert r.status_code == 201 and r.json() == {"policy_id": pid, "requested": True}
+    mails = to(w, UW, "staff_renewal_request")
+    assert len(mails) == 1 and mails[0][2]["policy_number"].startswith("POL-W5") and mails[0][2]["employee"] == "Amna"
+    assert w.count("SELECT count(*) FROM audit_log WHERE action='policy.renewal_requested'") == 1
+
+
+def test_a_replayed_renewal_request_emails_once(w):
+    pid, key = w.policy("amna"), "renew-key-000001"
+    for _ in range(2):
+        assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("amna", key)).status_code == 201
+    assert len(to(w, UW, "staff_renewal_request")) == 1
+
+
+def test_renewal_is_refused_for_someone_elses_or_an_inactive_policy(w):
+    pid = w.policy("amna")
+    assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("carla")).status_code == 404
+    w.conn.cursor().execute("UPDATE policies SET status='cancelled' WHERE id=%s", (pid,))
+    assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("amna")).status_code == 409
+    assert not to(w, UW, "staff_renewal_request")
+
+
+def test_staff_cannot_request_a_renewal(w):
+    pid = w.policy("amna")
+    for who in ("hr_a", "group", "uw_g", "root"):
+        assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem(who)).status_code == 403
+
+
+# ================================================================ claims
+def test_a_submitted_claim_emails_the_claims_address(w):
+    pid = w.policy("amna")
+    cid = w.filed("amna", pid)
+    mails = to(w, CL, "staff_claim_submitted")
+    assert len(mails) == 1
+    p = mails[0][2]
+    ref = w.one("SELECT reference FROM claims WHERE id=%s", (cid,))
+    assert p["reference"] == ref and p["employee"] == "Amna" and p["company"] == "Alpha Mills" and p["claim_type"] == "Accident damage"
+    assert not to(w, UW, "staff_claim_submitted")
+
+
+def test_the_claim_email_never_contains_what_the_employee_wrote(w):
+    w.filed("amna")
+    subject, body = render("staff_claim_submitted", to(w, CL, "staff_claim_submitted")[0][2])
+    assert "Rear-ended" not in subject + body and "Rear-ended" not in str(to(w, CL, "staff_claim_submitted")[0][2])
+
+
+def test_a_replayed_claim_emails_once(w):
+    pid, key = w.policy("amna"), "claim-key-000001"
+    assert w.claim("amna", pid, key).status_code == 201 and w.claim("amna", pid, key).status_code == 201
+    assert len(to(w, CL, "staff_claim_submitted")) == 1
+
+
+def test_a_failing_mailbox_does_not_fail_the_request(w):
+    w.tok("amna")  # sign in first: the one-time code email must get through
+    w.env.notifier.fail_next = 5
+    assert w.apply("amna").status_code == 201
+
+
+# ================================================================ templates and settings
+@pytest.mark.parametrize("template,payload", [
+    ("staff_new_request", {"reference": "r1", "employee": "Amna", "company": "Alpha", "product": "Motor", "plan": "Comprehensive"}),
+    ("staff_renewal_request", {"policy_number": "P1", "employee": "Amna", "company": "Alpha", "product": "Motor", "plan": "C",
+                               "end_date": "2027-01-01"}),
+    ("staff_claim_submitted", {"reference": "CLM-1", "employee": "Amna", "company": "Alpha", "product": "Motor", "claim_type": "Theft"}),
+])
+def test_staff_templates_render(template, payload):
+    subject, body = render(template, payload)
+    assert subject and "Amna" in body and "Alpha" in body
+
+
+@pytest.mark.parametrize("name", ["UNDERWRITING_EMAIL", "CLAIMS_EMAIL"])
+def test_the_addresses_are_validated_and_optional(name):
+    assert getattr(Settings.from_env(valid_env()), name.lower()) == ""
+    assert getattr(Settings.from_env({**valid_env(), name: "Box@Igi.Example"}), name.lower()) == "box@igi.example"
+    with pytest.raises(ConfigError):
+        Settings.from_env({**valid_env(), name: "not-an-email"})

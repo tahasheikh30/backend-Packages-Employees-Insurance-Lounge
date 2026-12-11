@@ -2,23 +2,50 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from app.domain.access import CurrentUser
-from app.domain.errors import Forbidden, NotFound
+from app.domain.access import AccessScope, CurrentUser
+from app.domain.errors import Conflict, Forbidden, NotFound
+from app.domain.policy import PolicyStatus
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
+from app.services import audit
+from app.services.idempotency import CreateResult, run_once
+from app.services.staff_alerts import StaffAlerts
 
 
 class PolicyService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, alerts: StaffAlerts | None = None) -> None:
         self._uow, self._clock = uow, clock
+        self._alerts = alerts or StaffAlerts("", "")
+
+    def request_renewal(self, actor: CurrentUser, policy_id: UUID, *, key: str) -> CreateResult:
+        """The employee asks for their policy to be renewed. Nothing changes on the policy: underwriting is told and takes it
+        from there."""
+        person = self._person(actor, Permission.POLICY_RENEW_OWN)
+        request_hash = hashlib.sha256(f"renewal:{policy_id}".encode()).hexdigest()
+        with self._uow() as uow:
+            return run_once(uow, actor, key, request_hash, lambda: self._renew(uow, actor, person, policy_id))
+
+    def _renew(self, uow: UnitOfWork, actor: CurrentUser, person: UUID, policy_id: UUID) -> dict[str, Any]:
+        policy = uow.policies.get_for_person(actor.own_scope(), person, policy_id)
+        if policy is None:
+            raise NotFound("Policy not found")  # also the answer for someone else's policy
+        if policy["status"] != PolicyStatus.ACTIVE.value:
+            raise Conflict("Only an active policy can be renewed")
+        now = self._clock.now()
+        who = uow.applications.get_for_review(AccessScope.everything(), None, policy["application_id"])
+        assert who is not None
+        self._alerts.renewal_request(uow, policy, who, now)
+        audit.record(uow, actor, "policy.renewal_requested", company_id=policy["company_id"], entity_type="policy", entity_id=policy_id)
+        return {"policy_id": policy_id, "requested": True}
 
     def list(self, actor: CurrentUser) -> list[dict[str, Any]]:
         person = self._person(actor)
@@ -43,8 +70,8 @@ class PolicyService:
             return card
 
     @staticmethod
-    def _person(actor: CurrentUser) -> UUID:
-        actor.require(Permission.POLICY_READ_OWN)
+    def _person(actor: CurrentUser, permission: Permission = Permission.POLICY_READ_OWN) -> UUID:
+        actor.require(permission)
         if actor.person_id is None:
             raise Forbidden("Only employees have a policy wallet")
         return actor.person_id
