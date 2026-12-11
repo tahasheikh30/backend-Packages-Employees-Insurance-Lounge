@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
@@ -177,6 +178,19 @@ def claims_queue(
     c: Container = Depends(container),
 ) -> dict[str, Any]:
     return c.claims.queue(user, status=status, limit=limit, offset=offset)
+
+
+@router.get("/claims/{claim_id}/documents/{document_id}")
+def claim_document(
+    claim_id: UUID, document_id: UUID, user: CurrentUser = Depends(require(Permission.CLAIM_READ)), c: Container = Depends(container)
+) -> Response:
+    meta, content = c.claims.read_document(user, claim_id, document_id)
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(meta["filename"]))[:100] or "document"
+    return Response(
+        content,
+        media_type=str(meta["mime_type"]),
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/claims/{claim_id}/status")
