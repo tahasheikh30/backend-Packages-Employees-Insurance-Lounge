@@ -52,6 +52,28 @@ def render(template: str, payload: Mapping[str, Any]) -> tuple[str, str]:
     raise ValidationFailed(f"Unknown email template {template!r}")
 
 
+_STAFF_FOOTER = "\n\nSign in to the Insurance Lounge to review it. This is an automatic message."
+
+
+def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
+    """Alerts to the underwriting and claims mailboxes. They name the case and who it is for, never what the employee wrote
+    (claim description, medical details), identity numbers or bank details."""
+    if template not in {"staff_new_request", "staff_renewal_request", "staff_claim_submitted"}:
+        return None
+    who = f"Employee: {p['employee']}\nCompany: {p['company']}\n"
+    if template == "staff_new_request":
+        return (f"New insurance request: {p['product']}",
+                f"A new {p['product']} request ({p['plan']}) is waiting for review.\n{who}Reference: {p['reference']}" + _STAFF_FOOTER)
+    if template == "staff_renewal_request":
+        return (f"Renewal requested: policy {p['policy_number']}",
+                f"A renewal was requested for {p['product']} policy {p['policy_number']} ({p['plan']}), "
+                f"which ends on {p['end_date']}.\n{who}" + _STAFF_FOOTER)
+    if template == "staff_claim_submitted":
+        return (f"New claim {p['reference']}: {p['product']}",
+                f"A {p['product']} claim has been submitted.\n{who}Reference: {p['reference']}\nType: {p['claim_type']}" + _STAFF_FOOTER)
+    return None
+
+
 def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
     """Claims and securities emails. Nothing the employee wrote (description, IBAN) is ever put in an email."""
     if template == "claim_intimated":
@@ -67,4 +89,4 @@ def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         return ("We have received your IGI Securities request",
                 "Your request to open an IGI Securities account has been received. "
                 "IGI Securities will contact you to complete the account opening." + _FOOTER)
-    return None
+    return _render_staff(template, p)

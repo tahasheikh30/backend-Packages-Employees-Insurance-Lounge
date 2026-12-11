@@ -30,6 +30,7 @@ from app.repositories.claims import ReferenceTaken
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.idempotency import CreateResult, fingerprint, run_once
+from app.services.staff_alerts import StaffAlerts
 
 STATUSES = {s.value for s in ClaimStatus}
 _REFERENCE_TRIES = 5
@@ -45,8 +46,9 @@ def _document(d: dict[str, Any]) -> dict[str, Any]:
 
 
 class ClaimService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, alerts: StaffAlerts | None = None) -> None:
         self._uow, self._clock = uow, clock
+        self._alerts = alerts or StaffAlerts("", "")
 
     # ------------------------------------------------------------------ the employee reports a claim
     def intimate(
@@ -99,6 +101,7 @@ class ClaimService:
         claim = uow.claims.get_for_person(actor.own_scope(), person, claim_id)
         assert claim is not None
         uow.outbox.enqueue(claim["work_email"], "claim_intimated", {"reference": reference, "product": claim["product_name"]}, now)
+        self._alerts.claim_submitted(uow, claim, now)
         return self._view(uow, claim)
 
     # ------------------------------------------------------------------ the employee's own claims

@@ -15,6 +15,7 @@ A write permission includes the matching read with the same scope. A person can 
 | `application.read_own` | application: read own | self (self) |  | yes |  |  |  |  |
 | `consent.give_own` | consent: give own | self (self) |  | yes |  |  |  |  |
 | `policy.read_own` | policy: read own | self (self) |  | yes |  |  |  |  |
+| `policy.renew_own` | policy: renew own | self (self) |  | yes |  |  |  |  |
 | `claim.create_own` | claim: create own | self (self) |  | yes |  |  |  |  |
 | `claim.read_own` | claim: read own | self (self) |  | yes |  |  |  |  |
 | `securities.request_own` | securities: request own | self (self) |  | yes |  |  |  |  |

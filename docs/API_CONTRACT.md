@@ -86,3 +86,4 @@
 | 7 | GET | `/api/admin/permissions` | Everything that can be granted, with its scope kind, and the account presets | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/users/{user_id}/privileges` | Read an account's privileges, each with its own scope | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
+| 7 | POST | `/api/policies/{policy_id}/renewal-request` | Ask for the policy to be renewed (emails underwriting) | `policy.renew_own` | employee | self | yes |

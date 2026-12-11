@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -82,6 +83,8 @@ class Settings:
     smtp_user: str
     smtp_password: str
     smtp_from: str
+    underwriting_email: str   # where new-request and renewal alerts go; empty switches them off
+    claims_email: str         # where submitted-claim alerts go; empty switches them off
     rate_limit_per_ip: int
     auth_rate_limit_per_ip: int
     max_body_bytes: int
@@ -130,6 +133,8 @@ class Settings:
             smtp_user=env.get("SMTP_USER", ""),
             smtp_password=env.get("SMTP_PASSWORD", ""),
             smtp_from=env.get("SMTP_FROM", ""),
+            underwriting_email=_mailbox(env, "UNDERWRITING_EMAIL"),
+            claims_email=_mailbox(env, "CLAIMS_EMAIL"),
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
@@ -137,6 +142,16 @@ class Settings:
             saml=_saml(env, environment),
             successfactors=_successfactors(env, environment),
         )
+
+
+_MAILBOX = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$")
+
+
+def _mailbox(env: Mapping[str, str], name: str) -> str:
+    value = env.get(name, "").strip().lower()
+    if value and (len(value) > 254 or not _MAILBOX.match(value)):
+        raise ConfigError(f"{name} must be an email address")
+    return value
 
 
 def _int(env: Mapping[str, str], name: str, default: int, lo: int, hi: int) -> int:

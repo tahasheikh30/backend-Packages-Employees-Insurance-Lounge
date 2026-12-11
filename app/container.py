@@ -34,6 +34,7 @@ from app.services.plans import PlanService
 from app.services.policies import PolicyService
 from app.services.securities import SecuritiesService
 from app.services.sso import SsoService
+from app.services.staff_alerts import StaffAlerts
 from app.services.underwriting import UnderwritingService
 
 
@@ -84,6 +85,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
     employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
     catalogue = CatalogueService(uow, clock)
+    alerts = StaffAlerts(settings.underwriting_email, settings.claims_email)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
@@ -92,13 +94,13 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         notifications=NotificationService(uow, clock, notifier),
         catalogue=catalogue,
         dependents=DependentService(uow, clock, cipher, blind),
-        applications=ApplicationService(uow, clock, catalogue),
+        applications=ApplicationService(uow, clock, catalogue, alerts),
         plans=PlanService(uow, clock),
         underwriting=UnderwritingService(uow, clock),
-        policies=PolicyService(uow, clock),
+        policies=PolicyService(uow, clock, alerts),
         deductions=DeductionService(uow, clock),
         payroll=PayrollService(uow, clock),
-        claims=ClaimService(uow, clock),
+        claims=ClaimService(uow, clock, alerts),
         securities=SecuritiesService(uow, clock, cipher),
         sso=SsoService(uow, clock, tokens, saml, settings.saml.frontend_url if settings.saml else frontend_url) if saml else None,
         directory_sync=DirectorySyncService(uow, clock, directory, employees) if directory else None,

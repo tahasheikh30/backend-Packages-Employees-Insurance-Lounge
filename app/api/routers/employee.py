@@ -76,6 +76,7 @@ def quote(
 def create_application(
     body: s.ApplicationIn,
     response: Response,
+    bg: BackgroundTasks,
     idempotency_key: str = IdempotencyKey,
     user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)),
     c: Container = Depends(container),
@@ -89,6 +90,7 @@ def create_application(
         frequency=body.frequency,
         employment_id=body.employment_id,
     )
+    bg.add_task(c.notifications.deliver_due)
     response.status_code = result.status_code
     if result.replayed:
         response.headers["Idempotent-Replayed"] = "true"
@@ -163,6 +165,20 @@ def list_policies(
     user: CurrentUser = Depends(require(Permission.POLICY_READ_OWN)), c: Container = Depends(container)
 ) -> list[dict[str, Any]]:
     return c.policies.list(user)
+
+
+@router.post("/policies/{policy_id}/renewal-request", status_code=201)
+def request_renewal(
+    policy_id: UUID,
+    response: Response,
+    bg: BackgroundTasks,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.POLICY_RENEW_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.policies.request_renewal(user, policy_id, key=idempotency_key)
+    bg.add_task(c.notifications.deliver_due)
+    return _replay(response, result)
 
 
 @router.get("/policies/{policy_id}")

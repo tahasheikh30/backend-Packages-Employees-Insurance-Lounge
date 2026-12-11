@@ -65,6 +65,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/applications/{application_id}/reply", "Answer an underwriter's request for more information", P.APPLICATION_CREATE_OWN, "self", week=4),
     E("GET", "/api/policies", "Own policies (the wallet)", P.POLICY_READ_OWN, "self", week=4),
     E("GET", "/api/policies/{policy_id}", "One own policy", P.POLICY_READ_OWN, "self", week=4),
+    E("POST", "/api/policies/{policy_id}/renewal-request", "Ask for the policy to be renewed (emails underwriting)", P.POLICY_RENEW_OWN, "self", idempotent=True, week=7),
     E("POST", "/api/claims", "Intimate a claim; routed to the provider's underwriters", P.CLAIM_CREATE_OWN, "self", idempotent=True, week=5),
     E("GET", "/api/claims", "Own claims and status", P.CLAIM_READ_OWN, "self", week=5),
     E("GET", "/api/claims/{claim_id}", "One own claim", P.CLAIM_READ_OWN, "self", week=5),
