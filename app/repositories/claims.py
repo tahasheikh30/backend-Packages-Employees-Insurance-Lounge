@@ -122,6 +122,13 @@ class ClaimRepository(Repository):
         )
         return doc_id
 
+    def document(self, claim_id: UUID, document_id: UUID) -> dict[str, Any] | None:
+        """One document with its bytes, only if it belongs to that claim."""
+        return self._one(
+            "SELECT id, claim_id, filename, mime_type, size_bytes, content FROM claim_documents WHERE claim_id=%s AND id=%s",
+            (claim_id, document_id),
+        )
+
     def documents_for(self, claim_ids: list[UUID]) -> dict[UUID, list[dict[str, Any]]]:
         rows = self._all(
             "SELECT id, claim_id, filename, mime_type, size_bytes, sha256, created_at FROM claim_documents "

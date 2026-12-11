@@ -74,6 +74,7 @@
 | 5 | POST | `/api/claims/{claim_id}/documents` | Upload a claim document (PDF/JPEG/PNG, 10 MB) | `claim.create_own` | employee | self |  |
 | 5 | POST | `/api/securities-requests` | Request an IGI Securities account | `securities.request_own` | employee | self | yes |
 | 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.read` | super_admin, underwriter | provider |  |
+| 5 | GET | `/api/underwriting/claims/{claim_id}/documents/{document_id}` | Download a claim document (audited) | `claim.read` | super_admin, underwriter | provider |  |
 | 5 | POST | `/api/underwriting/claims/{claim_id}/status` | Move a claim to its next status | `claim.process` | super_admin, underwriter | provider |  |
 | 6 | GET | `/api/auth/methods` | Which sign-in methods are on (SAP single sign-on or password) | public | anyone | public |  |
 | 6 | POST | `/api/auth/sso/acs` | SAML assertion consumer: SAP posts the signed answer here, the browser is sent on to the frontend | public | anyone | public |  |

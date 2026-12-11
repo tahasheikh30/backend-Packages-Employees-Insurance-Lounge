@@ -150,7 +150,21 @@ class ClaimService:
         with self._uow() as uow:
             providers = actor.provider_scope(Permission.CLAIM_READ).provider_ids
             rows, total = uow.claims.queue(AccessScope.everything(), providers, statuses, limit=limit, offset=offset)
-            return {"total": total, "items": [self._item(r) for r in rows]}
+            docs = uow.claims.documents_for([r["id"] for r in rows])
+            return {"total": total, "items": [self._item(r, docs[r["id"]]) for r in rows]}
+
+    def read_document(self, actor: CurrentUser, claim_id: UUID, document_id: UUID) -> tuple[dict[str, Any], bytes]:
+        """The provider's team opening a document. Every view is audited."""
+        actor.require(Permission.CLAIM_READ)
+        with self._uow() as uow:
+            providers = actor.provider_scope(Permission.CLAIM_READ).provider_ids
+            claim = uow.claims.get_for_review(AccessScope.everything(), providers, claim_id)
+            doc = uow.claims.document(claim_id, document_id) if claim is not None else None
+            if claim is None or doc is None:
+                raise NotFound("Document not found")  # another provider's claim gets the same answer
+            audit.record(uow, actor, "claim.document_viewed", company_id=claim["company_id"], entity_type="claim_document",
+                         entity_id=document_id, claim=str(claim_id))
+            return {k: doc[k] for k in ("filename", "mime_type")}, bytes(doc["content"])
 
     def move(self, actor: CurrentUser, claim_id: UUID, status: str, note: str | None) -> dict[str, Any]:
         actor.require(Permission.CLAIM_PROCESS)
@@ -202,7 +216,7 @@ class ClaimService:
         })
 
     @staticmethod
-    def _item(c: dict[str, Any]) -> dict[str, Any]:
+    def _item(c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         return _json({
             "id": c["id"],
             "reference": c["reference"],
@@ -219,6 +233,7 @@ class ClaimService:
             "employee_mobile": c["employee_mobile"],
             "company": c["company_name"],
             "documents_count": c["documents_count"],
+            "documents": [{k: d[k] for k in ("id", "filename", "mime_type", "size_bytes")} for d in documents or []],
             "version": c["version"],
             "created_at": c["created_at"],
             "updated_at": c["updated_at"],

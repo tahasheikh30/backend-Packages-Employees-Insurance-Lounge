@@ -212,3 +212,66 @@ def test_two_handlers_racing_for_the_same_claim_take_turns(w):
     cid = w.filed("amna")
     assert w.move(cid, "under_review").status_code == 200
     assert w.move(cid, "under_review").status_code == 409
+
+
+# ================================================================ reading the documents
+def _doc(w: Claims, cid: str, **kw) -> str:
+    r = w.upload("amna", cid, **kw)
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def fetch(w: Claims, cid: str, did: str, who="uw_g"):
+    return w.client.get(f"/api/underwriting/claims/{cid}/documents/{did}", headers=w.tok(who))
+
+
+def test_the_queue_lists_each_claims_documents_without_their_bytes(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid, name="bill.pdf")
+    docs = queue(w).json()["items"][0]["documents"]
+    assert [(d["id"], d["filename"], d["mime_type"]) for d in docs] == [(did, "bill.pdf", "application/pdf")]
+    assert "content" not in str(docs)
+
+
+def test_the_providers_team_can_download_a_document_as_an_attachment(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid)
+    r = fetch(w, cid, did)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"].startswith("application/pdf")
+    assert r.headers["content-disposition"].startswith("attachment") and "bill.pdf" in r.headers["content-disposition"]
+    assert r.headers["x-content-type-options"] == "nosniff" and "no-store" in r.headers["cache-control"]
+
+
+def test_every_view_of_a_document_is_audited(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid)
+    fetch(w, cid, did)
+    assert w.count("SELECT count(*) FROM audit_log WHERE action='claim.document_viewed' AND entity_id=%s", (did,)) == 1
+
+
+def test_another_providers_team_gets_not_found(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid)
+    assert fetch(w, cid, did, "uw_l").status_code == 404
+
+
+def test_a_document_of_another_claim_is_not_reachable_through_this_one(w):
+    pid = w.policy("amna")
+    first, second = w.filed("amna", pid), w.filed("amna", pid)
+    did = _doc(w, first)
+    assert fetch(w, second, did).status_code == 404
+    assert fetch(w, first, str(uuid4())).status_code == 404
+
+
+def test_employees_and_hr_cannot_use_the_staff_download(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid)
+    assert fetch(w, cid, did, "amna").status_code == 403
+    assert w.client.get(f"/api/underwriting/claims/{cid}/documents/{did}").status_code == 401
+
+
+def test_an_awkward_filename_cannot_break_the_header(w):
+    cid = w.filed("amna")
+    did = _doc(w, cid, name='x"\r\nSet-Cookie: a=b.pdf')
+    r = fetch(w, cid, did)
+    assert r.status_code == 200 and "set-cookie" not in {k.lower() for k in r.headers}
