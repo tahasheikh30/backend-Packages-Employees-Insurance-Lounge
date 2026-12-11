@@ -65,6 +65,8 @@ class Permission(StrEnum):
     APPLICATION_READ = "application.read"
     APPLICATION_REVIEW = "application.review"
     POLICY_ISSUE = "policy.issue"
+    PROVIDER_READ = "provider.read"
+    PROVIDER_MANAGE = "provider.manage"
     PLAN_READ = "plan.read"
     PLAN_MANAGE = "plan.manage"
     DISCOUNT_MANAGE = "discount.manage"
@@ -102,7 +104,7 @@ _COMPANY = frozenset({
 })
 _PROVIDER = frozenset({
     P.APPLICATION_READ, P.APPLICATION_REVIEW, P.POLICY_ISSUE, P.PLAN_READ, P.PLAN_MANAGE, P.DISCOUNT_MANAGE, P.CLAIM_READ,
-    P.CLAIM_PROCESS,
+    P.CLAIM_PROCESS, P.PROVIDER_READ, P.PROVIDER_MANAGE,
 })
 
 DIMENSION: dict[Permission, Dimension] = {
@@ -121,6 +123,7 @@ IMPLIES: dict[Permission, frozenset[Permission]] = {
     P.PLAN_MANAGE: frozenset({P.PLAN_READ}),
     P.DISCOUNT_MANAGE: frozenset({P.PLAN_READ}),
     P.CLAIM_PROCESS: frozenset({P.CLAIM_READ}),
+    P.PROVIDER_MANAGE: frozenset({P.PROVIDER_READ}),
     P.USER_MANAGE: frozenset({P.USER_READ}),
     P.COMPANY_MANAGE: frozenset({P.COMPANY_READ}),
     P.INTEGRATION_MANAGE: frozenset({P.INTEGRATION_READ}),
@@ -215,7 +218,7 @@ def preset_grants(preset: Preset, company_ids: frozenset[UUID] | set[UUID] = fro
     if companies or providers:
         raise ValidationFailed("This preset is not limited to companies or providers")
     if preset is Preset.GROUP_ADMIN:
-        return ([Grant(p, everything=True) for p in (*_HR, P.AUDIT_READ, *_GROUP_GLOBAL)]
+        return ([Grant(p, everything=True) for p in (*_HR, P.AUDIT_READ, *_GROUP_GLOBAL, P.PROVIDER_READ, P.PROVIDER_MANAGE)]
                 + [Grant(P.CATALOGUE_READ, everything=True)])
     return [Grant(p, everything=True) for p in sorted(GRANTABLE)]          # SUPER_ADMIN: everything
 

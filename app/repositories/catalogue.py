@@ -84,6 +84,22 @@ class CatalogueRepository(Repository):
     def provider_by_code(self, code: str) -> dict[str, Any] | None:
         return self._one("SELECT id, code, name, kind FROM providers WHERE code=%s", (code,))
 
+    def providers(self, provider_ids: set[UUID] | None = None) -> list[dict[str, Any]]:
+        """Providers with their alert mailboxes; None means all of them."""
+        cols = "id, code, name, kind, underwriting_email, claims_email"
+        if provider_ids is None:
+            return self._all(f"SELECT {cols} FROM providers ORDER BY name")  # nosec B608 - fixed column list
+        return self._all(f"SELECT {cols} FROM providers WHERE id = ANY(%s::uuid[]) ORDER BY name", (list(provider_ids),))  # nosec B608
+
+    def provider(self, provider_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
+        suffix = " FOR UPDATE" if for_update else ""
+        return self._one(
+            f"SELECT id, code, name, kind, underwriting_email, claims_email FROM providers WHERE id=%s{suffix}", (provider_id,))  # nosec B608
+
+    def set_provider_mailboxes(self, provider_id: UUID, underwriting_email: str, claims_email: str) -> None:
+        self._exec("UPDATE providers SET underwriting_email=%s, claims_email=%s WHERE id=%s",
+                   (underwriting_email, claims_email, provider_id))
+
     # ------------------------------------------------------------------ writes (underwriting and seeding)
     def create_provider(self, code: str, name: str, kind: str) -> UUID:
         return self._scalar("INSERT INTO providers (code, name, kind) VALUES (%s,%s,%s) RETURNING id", (code, name, kind))

@@ -38,6 +38,18 @@ def _view(u: dict[str, Any]) -> dict[str, Any]:
     return {k: u[k] for k in ("id", "username", "email", "kind", "is_active", "must_change_password") if k in u}
 
 
+def _provider_view(p: dict[str, Any]) -> dict[str, Any]:
+    return {k: p[k] for k in ("id", "code", "name", "kind", "underwriting_email", "claims_email")}
+
+
+def _mailbox(value: str) -> str:
+    """An empty string clears the address; anything else must be exactly one valid address."""
+    value = value.strip().lower()
+    if value and (len(value) > 254 or not _EMAIL.match(value)):
+        raise ValidationFailed("Mailbox must be a single valid email address")
+    return value
+
+
 def _grant_view(g: Grant) -> dict[str, Any]:
     return {"permission": g.permission.value, "everything": g.everything, "ids": sorted(g.targets)}
 
@@ -137,6 +149,28 @@ class AdminService:
             uow.users.set_password(user_id, self._hasher.hash(temp), now, must_change=True)
             uow.outbox.enqueue(target.email, "password_reset_temp", {"username": target.username, "password": temp}, now)
             audit.record(uow, actor, "user.password_reset", entity_type="user", entity_id=user_id)
+
+    # ------------------------------------------------------------------ providers and their alert mailboxes
+    def list_providers(self, actor: CurrentUser) -> list[dict[str, Any]]:
+        actor.require(Permission.PROVIDER_READ)
+        scope = actor.provider_scope(Permission.PROVIDER_READ)
+        with self._uow() as uow:
+            return [_provider_view(p) for p in uow.catalogue.providers(None if scope.is_unrestricted else set(scope.provider_ids))]
+
+    def set_provider_mailboxes(self, actor: CurrentUser, provider_id: UUID, *, underwriting_email: str | None,
+                               claims_email: str | None) -> dict[str, Any]:
+        actor.require(Permission.PROVIDER_MANAGE)
+        actor.assert_provider_access(Permission.PROVIDER_MANAGE, provider_id)
+        with self._uow() as uow:
+            provider = uow.catalogue.provider(provider_id, for_update=True)
+            if provider is None:
+                raise NotFound("Provider not found")
+            uw = provider["underwriting_email"] if underwriting_email is None else _mailbox(underwriting_email)
+            cl = provider["claims_email"] if claims_email is None else _mailbox(claims_email)
+            uow.catalogue.set_provider_mailboxes(provider_id, uw, cl)
+            audit.record(uow, actor, "provider.mailboxes_changed", entity_type="provider", entity_id=provider_id,
+                         underwriting_set=bool(uw), claims_set=bool(cl))
+            return _provider_view({**provider, "underwriting_email": uw, "claims_email": cl})
 
     # ------------------------------------------------------------------ privileges
     def get_privileges(self, actor: CurrentUser, user_id: UUID) -> dict[str, Any]:

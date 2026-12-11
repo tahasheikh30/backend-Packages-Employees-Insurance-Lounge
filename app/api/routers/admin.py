@@ -33,6 +33,20 @@ def permissions(user: CurrentUser = Depends(require(Permission.PRIVILEGE_READ)),
     return {"permissions": c.admin.permission_catalogue(), "presets": c.admin.presets()}
 
 
+@router.get("/providers")
+def list_providers(user: CurrentUser = Depends(require(Permission.PROVIDER_READ)),
+                   c: Container = Depends(container)) -> list[dict[str, Any]]:
+    return c.admin.list_providers(user)
+
+
+@router.patch("/providers/{provider_id}")
+def set_provider_mailboxes(provider_id: UUID, body: s.ProviderMailboxesIn,
+                           user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)),
+                           c: Container = Depends(container)) -> dict[str, Any]:
+    return c.admin.set_provider_mailboxes(user, provider_id, underwriting_email=body.underwriting_email,
+                                          claims_email=body.claims_email)
+
+
 @router.get("/users")
 def list_users(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=1_000_000),
                kind: Literal["staff", "employee"] | None = Query(default=None),
