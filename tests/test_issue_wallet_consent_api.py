@@ -393,6 +393,12 @@ def test_a_policy_card_shows_cover_dates_premium_and_renewal(w):
         assert hidden not in p
 
 
+def test_a_policy_card_lists_what_can_be_claimed_on_it(w):
+    w.issued("amna")
+    p = w.client.get("/api/policies", headers=w.tok("amna")).json()[0]
+    assert "Accident damage" in p["claim_types"] and "Theft or snatching" in p["claim_types"]
+
+
 def test_an_approved_application_already_shows_as_a_policy_waiting_for_its_number(w):
     w.approved("amna")
     p = w.client.get("/api/policies", headers=w.tok("amna")).json()

@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.access import AccessScope, CurrentUser
+from app.domain.claim import CLAIM_TYPES
 from app.domain.errors import Conflict, Forbidden, NotFound
 from app.domain.policy import PolicyStatus
 from app.domain.ports import Clock
@@ -93,6 +94,7 @@ class PolicyService:
                 "start_date": p["start_date"],
                 "end_date": end,
                 "renewal_date": end,
+                "claim_types": list(CLAIM_TYPES.get(p["product_code"], ())),
                 "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
             }
         )
