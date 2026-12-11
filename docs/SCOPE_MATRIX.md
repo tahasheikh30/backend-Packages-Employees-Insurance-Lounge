@@ -33,6 +33,8 @@ A write permission includes the matching read with the same scope. A person can 
 | `application.read` | application: read | provider (grantable) |  |  |  |  | yes | yes |
 | `application.review` | application: review | provider (grantable) | `application.read` |  |  |  | yes | yes |
 | `policy.issue` | policy: issue | provider (grantable) |  |  |  |  | yes | yes |
+| `provider.read` | provider: read | provider (grantable) |  |  |  | yes |  | yes |
+| `provider.manage` | provider: manage | provider (grantable) | `provider.read` |  |  | yes |  | yes |
 | `plan.read` | plan: read | provider (grantable) |  |  |  |  | yes | yes |
 | `plan.manage` | plan: manage | provider (grantable) | `plan.read` |  |  |  | yes | yes |
 | `discount.manage` | discount: manage | provider (grantable) | `plan.read` |  |  |  | yes | yes |

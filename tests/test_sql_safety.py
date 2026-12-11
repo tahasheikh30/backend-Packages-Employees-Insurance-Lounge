@@ -15,7 +15,7 @@ ALLOWED = {
     "companies.py": {"clause"},
     "audit.py": {"' AND '.join(where)"},
     "otp.py": {"_COLS", "suffix"},
-    "catalogue.py": {"_PLAN", "suffix", "where", "sets", "c", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
+    "catalogue.py": {"_PLAN", "suffix", "where", "sets", "c", "cols", "' AND '.join(where)"},   # `c` comes from a fixed allow-list
     "dependents.py": {"_COLS", "extra", "suffix", "sets", "c"},                        # `c` comes from a fixed allow-list
     "applications.py": {"_COLS", "_FROM", "clause", "suffix", "_REVIEW_COLS", "_REVIEW_FROM", "' AND '.join(where)", "base"},
     "policies.py": {"_COLS", "_FROM", "suffix", "clause", "' AND '.join(where)"},

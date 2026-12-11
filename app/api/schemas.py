@@ -75,6 +75,13 @@ class EmployeePatch(Body):
     joining_date: date | None = None
 
 
+class ProviderMailboxesIn(Body):
+    """Either field may be left out to keep it as it is; an empty string clears it."""
+
+    underwriting_email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254), AfterValidator(_no_control)] | None = None
+    claims_email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254), AfterValidator(_no_control)] | None = None
+
+
 class PrivilegeIn(Body):
     """One permission and its own scope: everything, or a list of companies (or providers, depending on the permission)."""
 
