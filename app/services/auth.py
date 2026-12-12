@@ -18,6 +18,7 @@ from app.domain.errors import Forbidden, RateLimited, Unauthorized
 from app.domain.otp import OtpPolicy, code_matches, generate_code, hash_code
 from app.domain.passwords import validate_new_password
 from app.domain.ports import Clock, PasswordHasher, TokenCodec
+from app.domain.preferences import merged
 from app.domain.privileges import AccountKind
 from app.domain.records import UserRecord
 from app.repositories.unit_of_work import UnitOfWork
@@ -147,8 +148,19 @@ class AuthService:
             grants = uow.users.effective_grants(user.id)
             return {"id": user.id, "username": user.username, "email": user.email, "kind": user.kind.value,
                     "must_change_password": user.must_change_password,
+                    "preferences": merged(uow.users.preferences(user.id), {}),
                     "privileges": [{"permission": p.value, "all": g.everything, "targets": sorted(g.targets)}
                                    for p, g in sorted(grants.items(), key=lambda kv: kv[0].value)]}
+
+    def preferences(self, user_id: UUID) -> dict[str, object]:
+        with self._uow() as uow:
+            return merged(uow.users.preferences(user_id), {})
+
+    def set_preferences(self, user_id: UUID, patch: dict[str, object]) -> dict[str, object]:
+        with self._uow() as uow:
+            result = merged(uow.users.preferences(user_id), patch)
+            uow.users.set_preferences(user_id, result)
+            return result
 
     # ------------------------------------------------------------------ every request
     def authenticate(self, token: str) -> CurrentUser:

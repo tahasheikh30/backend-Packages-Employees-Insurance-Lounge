@@ -64,6 +64,18 @@ def me(user: CurrentUser = Depends(current_user), c: Container = Depends(contain
     return c.auth.profile(user.id)
 
 
+@router.get("/me/preferences")
+def my_preferences(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
+                   c: Container = Depends(container)) -> dict[str, object]:
+    return c.auth.preferences(user.id)
+
+
+@router.patch("/me/preferences")
+def change_my_preferences(body: s.PreferencesIn, user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
+                          c: Container = Depends(container)) -> dict[str, object]:
+    return c.auth.set_preferences(user.id, body.given())
+
+
 @router.get("/me/employments")
 def my_employments(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
                    c: Container = Depends(container)) -> list[dict[str, object]]:
