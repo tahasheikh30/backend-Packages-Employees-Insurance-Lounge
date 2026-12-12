@@ -21,6 +21,8 @@ python scripts/gen_docs.py  # regenerate docs/SCOPE_MATRIX.md and docs/API_CONTR
 ```
 
 ## Run the app
+For a demo or UAT on a laptop (sample data, step by step, Windows too) see `docs/RUN_LOCALLY.md`.
+
 ```bash
 cp .env.example .env        # fill in real values, never commit them
 alembic upgrade head        # needs DATABASE_URL
