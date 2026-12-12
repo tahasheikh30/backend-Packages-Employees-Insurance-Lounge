@@ -48,6 +48,29 @@ def test_plan_view_tells_the_app_which_questions_to_ask(s):
     assert inputs["pricing_keys"] == ["trip", "traveller", "duration_days"] and "single" in inputs["input_options"]["trip"]
 
 
+def test_the_catalogue_tells_the_app_everything_a_quote_needs_to_ask(s):
+    """Every plan lists the questions its pricing needs, so the app never has to guess (motor needs the vehicle value)."""
+    products = {p["code"]: p for p in s.env.client.get("/api/catalogue/products", headers=s.emp).json()}
+    motor = products["motor"]["plans"][0]["inputs"]
+    assert motor["detail_keys"]["vehicle_value"] == "money" and motor["pricing_keys"] == ["tracker"]
+    assert motor["input_options"]["tracker"] == [True, False]
+    assert set(motor["optional_keys"]) == {"accessories_value", "registration_no", "make_model"}
+    assert products["travel"]["plans"][0]["inputs"]["optional_keys"] == []
+    assert products["health-conventional"]["plans"][0]["inputs"] == {"pricing_keys": [], "input_options": {}, "detail_keys": {}, "optional_keys": []}
+
+
+def test_a_form_built_only_from_the_published_questions_always_gets_a_price(s):
+    """The regression that matters: answer exactly what each plan asks (first choice, a sample amount, some text) and every plan prices."""
+    for product in s.env.client.get("/api/catalogue/products", headers=s.emp).json():
+        for plan in product["plans"]:
+            spec = plan["inputs"]
+            answers = {k: spec["input_options"][k][0] for k in spec["pricing_keys"]}
+            answers |= {k: ("2500000" if kind == "money" else "sample") for k, kind in spec["detail_keys"].items()}
+            r = s.quote(plan["id"], answers)
+            assert r.status_code == 200, (product["code"], plan["name"], answers, r.text)
+
+
+
 def test_one_product_and_unknown_product(s):
     pid = next(p["id"] for p in s.env.client.get("/api/catalogue/products", headers=s.emp).json() if p["code"] == "term-life")
     assert s.env.client.get(f"/api/catalogue/products/{pid}", headers=s.emp).json()["code"] == "term-life"

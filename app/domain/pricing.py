@@ -97,6 +97,16 @@ class PricingStrategy(ABC):
     @abstractmethod
     def allowed_term_keys(self) -> set[str]: ...
 
+    def describe_inputs(self, terms: Mapping[str, Any]) -> dict[str, Any]:
+        """What the app must ask for a quote: choices (pricing_keys with input_options), details (name to kind), and which are optional.
+        The default reads the plan's terms; a strategy whose questions are fixed by its maths overrides it."""
+        return {
+            "pricing_keys": list(terms.get("pricing_keys", [])),
+            "input_options": dict(terms.get("input_options", {})),
+            "detail_keys": dict(terms.get("detail_keys", {})),
+            "optional_keys": [],
+        }
+
 
 class VehicleValueStrategy(PricingStrategy):
     """Premium = a percentage of the insured value (vehicle plus accessories), per year (motor, bike)."""
@@ -105,6 +115,14 @@ class VehicleValueStrategy(PricingStrategy):
 
     def allowed_term_keys(self) -> set[str]:
         return {"period", "round_to", "benefits", "exclusions"}
+
+    def describe_inputs(self, terms: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "pricing_keys": ["tracker"],
+            "input_options": {"tracker": [True, False]},
+            "detail_keys": {"vehicle_value": "money", "accessories_value": "money", "registration_no": "text", "make_model": "text"},
+            "optional_keys": ["accessories_value", "registration_no", "make_model"],
+        }
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "registration_no", "make_model"})

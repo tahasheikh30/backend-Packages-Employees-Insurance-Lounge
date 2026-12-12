@@ -92,11 +92,7 @@ class CatalogueService:
             "period": terms.get("period", "year"),
             "benefits": terms.get("benefits", []),
             "exclusions": terms.get("exclusions", []),
-            "inputs": {
-                "pricing_keys": terms.get("pricing_keys", []),
-                "input_options": terms.get("input_options", {}),
-                "detail_keys": terms.get("detail_keys", {}),
-            },
+            "inputs": strategy_for(p["pricing_strategy"]).describe_inputs(terms),
         }
 
     # ------------------------------------------------------------------ pricing (shared with applications)
