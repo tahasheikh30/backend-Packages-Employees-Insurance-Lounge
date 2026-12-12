@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -93,6 +94,13 @@ class UserRepository(Repository):
 
     def set_email(self, user_id: UUID, email: str) -> None:
         self._exec("UPDATE users SET email=%s WHERE id=%s", (email, user_id))
+
+    def preferences(self, user_id: UUID) -> dict[str, Any]:
+        value = self._scalar("SELECT preferences FROM users WHERE id=%s", (user_id,))
+        return value if isinstance(value, dict) else {}
+
+    def set_preferences(self, user_id: UUID, preferences: dict[str, Any]) -> None:
+        self._exec("UPDATE users SET preferences=%s::jsonb WHERE id=%s", (json.dumps(preferences), user_id))
 
     def count_active_privilege_managers(self) -> int:
         """Active staff who hold privilege.manage for everything: the people who can still repair anyone's access."""

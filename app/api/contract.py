@@ -48,6 +48,8 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/auth/sso/exchange", "Swap the one-time code from the frontend redirect for the session token", None, "public", public=True, week=6),
     E("GET", "/api/auth/sso/metadata", "Service-provider SAML metadata for the SAP administrator", None, "public", public=True, week=6),
     E("GET", "/api/me", "Signed-in user, role and grants", P.PROFILE_READ_OWN, "self", week=2),
+    E("GET", "/api/me/preferences", "Own saved display choices (theme, density, text size, animations)", P.PROFILE_READ_OWN, "self", week=6),
+    E("PATCH", "/api/me/preferences", "Save display choices; only the ones named change", P.PROFILE_READ_OWN, "self", week=6),
     E("GET", "/api/me/employments", "Own employments (one per company)", P.PROFILE_READ_OWN, "self", week=2),
     # ---- employee
     E("GET", "/api/dependents", "Own dependents (masked ID numbers)", P.DEPENDENT_MANAGE_OWN, "self", week=3),

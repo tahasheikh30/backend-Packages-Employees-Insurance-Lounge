@@ -84,6 +84,8 @@
 | 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.read` | group_admin, super_admin | global |  |
 | 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.read` | group_admin, super_admin | global |  |
 | 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |
+| 6 | GET | `/api/me/preferences` | Own saved display choices (theme, density, text size, animations) | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 6 | PATCH | `/api/me/preferences` | Save display choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
 | 7 | GET | `/api/admin/permissions` | Everything that can be granted, with its scope kind, and the account presets | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/providers` | Providers with their underwriting and claims mailboxes | `provider.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/providers/{provider_id}` | Set a provider's underwriting and claims mailboxes | `provider.manage` | group_admin, super_admin | global |  |

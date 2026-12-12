@@ -7,7 +7,18 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, StringConstraints, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 def _no_control(v: str) -> str:
@@ -53,6 +64,23 @@ class ResetIn(Body):
 class ChangePasswordIn(Body):
     current_password: Secret
     new_password: Secret
+
+
+class PreferencesIn(Body):
+    """Any of the display choices. At least one must be given."""
+    theme: Literal["system", "light", "dark"] | None = None
+    density: Literal["comfortable", "compact"] | None = None
+    text_size: Literal["normal", "large"] | None = None
+    animations: StrictBool | None = None
+
+    def given(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True)
+
+    @model_validator(mode="after")
+    def _something(self) -> PreferencesIn:
+        if not self.given():
+            raise ValueError("Say what to change")
+        return self
 
 
 class EmployeeIn(Body):
