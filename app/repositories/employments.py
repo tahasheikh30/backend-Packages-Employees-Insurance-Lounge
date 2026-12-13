@@ -37,10 +37,11 @@ class EmploymentRepository(Repository):
                          f"WHERE {clause} AND e.company_id=%s AND e.id=%s{suffix}", params + [company_id, employment_id])
 
     def own(self, person_id: UUID) -> list[dict[str, Any]]:
-        """A person's own employments (the employee views these, so no scope: it is keyed by person)."""
-        return self._all("SELECT e.id, e.company_id, c.name AS company_name, e.employee_no, e.department, e.grade, e.status "
-                         "FROM employments e JOIN companies c ON c.id=e.company_id WHERE e.person_id=%s "
-                         "ORDER BY e.status, c.name", (person_id,))
+        """A person's own employments (the employee views these, so no scope: it is keyed by person). Carries what the purchase form shows read-only; the CNIC is only ever the last four digits."""
+        return self._all("SELECT e.id, e.company_id, c.name AS company_name, e.employee_no, e.department, e.grade, e.status, "
+                         "p.full_name, e.work_email, p.mobile, p.cnic_last4 "
+                         "FROM employments e JOIN companies c ON c.id=e.company_id JOIN persons p ON p.id=e.person_id "
+                         "WHERE e.person_id=%s ORDER BY e.status, c.name", (person_id,))
 
     def find_by_sf_user_id(self, sf_user_id: str, *, for_update: bool = False) -> dict[str, Any] | None:
         suffix = " FOR UPDATE" if for_update else ""

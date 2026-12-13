@@ -28,7 +28,7 @@
 | 2 | POST | `/api/companies/{company_id}/employments/{employment_id}/deactivate` | Remove an employee (offboarding) | `employment.manage` | company_hr, group_admin, super_admin | company |  |
 | 2 | GET | `/api/hr/companies` | Companies the caller may manage | `employment.read` | company_hr, group_admin, super_admin | company |  |
 | 2 | GET | `/api/me` | Signed-in user, role and grants | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
-| 2 | GET | `/api/me/employments` | Own employments (one per company) | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 2 | GET | `/api/me/employments` | Own employments (one per company) with the details shown read-only on the purchase form | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
 | 3 | GET | `/api/applications` | Own applications | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications` | Submit a purchase request for underwriting review | `application.create_own` | employee | self | yes |
 | 3 | GET | `/api/applications/{application_id}` | One own application with status history | `application.read_own` | employee | self |  |

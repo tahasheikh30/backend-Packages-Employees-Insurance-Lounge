@@ -266,6 +266,10 @@ def test_list_parameters_are_bounded(s, params):
 def test_my_employments_shows_only_my_own(s):
     r = s.env.client.get("/api/me/employments", headers=s.emp)
     assert r.status_code == 200 and [e["employee_no"] for e in r.json()] == ["9001"]
+    mine = r.json()[0]
+    # what the employee sees on the purchase form (read only there): name, work email, mobile and the last four of the CNIC, never the full CNIC
+    assert mine["full_name"] and mine["work_email"] and set(mine) >= {"mobile", "cnic_last4", "department", "grade", "company_name"}
+    assert len(mine["cnic_last4"]) == 4 and "cnic" not in mine and not any("enc" in k or "bidx" in k for k in mine)
     assert s.env.client.get("/api/me/employments", headers=s.hr_a).json() == []
 
 

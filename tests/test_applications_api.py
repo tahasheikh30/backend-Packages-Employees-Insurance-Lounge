@@ -56,6 +56,21 @@ def test_create_snapshots_the_price_and_members(s):
     assert row is True
 
 
+@pytest.mark.parametrize("field", ["full_name", "employee_no", "cnic", "email", "company_id", "person_id", "department"])
+def test_an_employee_cannot_send_details_about_themselves_with_a_request(s, field):
+    """Name, employee number and the rest come from the employee record, never from the request."""
+    r = s.apply(**{field: "Somebody Else"})
+    assert r.status_code == 422 and count(s.env) == 0
+
+
+def test_the_request_is_recorded_against_the_signed_in_person_whatever_is_sent(s):
+    other = f.one(s.env.conn, "SELECT id FROM employments WHERE person_id=(SELECT person_id FROM users WHERE id=%s)", (s.b_acct.id,))
+    assert s.apply(employment_id=str(other)).status_code in (403, 404, 422)
+    app_id = s.apply(key="key-0000-0002").json()["id"]
+    owner = f.one(s.env.conn, "SELECT e.person_id FROM applications a JOIN employments e ON e.id=a.employment_id WHERE a.id=%s", (app_id,))
+    assert owner == s.a_person
+
+
 def test_later_rate_and_discount_changes_do_not_touch_existing_applications(s):
     app_id = s.apply().json()["id"]
     s.set_discount("motor", 50)
