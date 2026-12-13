@@ -1,4 +1,5 @@
-"""Requests to open an IGI Securities account: the IBAN is validated and kept encrypted, one open request at a time."""
+"""Opening an IGI Securities account: the employee's details already come from the employee record, so the request is three pictures
+(CNIC front, CNIC back, cheque leaf). They are stored encrypted, one open request at a time."""
 from __future__ import annotations
 
 import pytest
@@ -6,9 +7,12 @@ import pytest
 from app.core.crypto import FieldCipher
 from tests import factories as f
 from tests.env import Env
-from tests.w5 import Claims
+from tests.w5 import JPEG, PDF, PNG, Claims
 
-IBAN = "PK36SCBL0000001123456702"
+FRONT = JPEG + b"zzpic1"
+BACK = JPEG + b"zzpic2"
+CHEQUE = PNG + b"zzpic3"
+KINDS = ("cnic_front", "cnic_back", "cheque_leaf")
 
 
 @pytest.fixture
@@ -16,63 +20,81 @@ def w(env: Env) -> Claims:
     return Claims(env)
 
 
-def body(**over):
-    out = {"iban": IBAN, "nominee_name": "Sana Raza", "nominee_relation": "Spouse", "experience": "new", "risk_comfort": "balanced"}
-    out.update(over)
-    return out
+def pictures(**over):
+    files = {"cnic_front": ("front.jpg", FRONT, "image/jpeg"), "cnic_back": ("back.jpg", BACK, "image/jpeg"),
+             "cheque_leaf": ("cheque.png", CHEQUE, "image/png")}
+    files.update(over)
+    return {k: v for k, v in files.items() if v is not None}
 
 
-def request(w: Claims, who="amna", key=None, **over):
-    return w.client.post("/api/securities-requests", headers=w.idem(who, key), json=body(**over))
+def request(w: Claims, who="amna", key=None, data=None, **over):
+    return w.client.post("/api/securities-requests", headers=w.idem(who, key), files=pictures(**over), data=data or {})
 
 
-def test_an_employee_requests_an_account_and_sees_only_the_masked_iban(w):
+def test_an_employee_opens_a_request_with_three_pictures(w):
     r = request(w)
     assert r.status_code == 201
     d = r.json()
-    assert d["status"] == "submitted" and d["iban_masked"] == "PK******************6702" and d["iban_last4"] == "6702"
-    assert d["nominee_name"] == "Sana Raza" and d["nominee_relation"] == "Spouse" and d["experience"] == "new" and d["risk_comfort"] == "balanced"
-    assert d["id"] and d["created_at"] and IBAN not in r.text and "iban_enc" not in d and "company_id" not in d
+    assert d["status"] == "submitted" and d["id"] and d["created_at"]
+    assert [x["kind"] for x in d["documents"]] == list(KINDS)
+    assert all(x["size_bytes"] > 0 and x["filename"] for x in d["documents"])
+    assert "content" not in r.text and "company_id" not in d
 
 
-def test_the_iban_is_stored_encrypted_and_only_the_last_four_in_the_clear(w):
+def test_nothing_about_the_employee_is_asked_for_or_stored_with_the_request(w):
+    """Name, number, CNIC and the rest are on the employee record already."""
+    cols = {c for (c,) in f.rows(w.conn, "SELECT column_name FROM information_schema.columns WHERE table_name='securities_requests'")}
+    assert not cols & {"iban_enc", "iban_last4", "nominee_name", "nominee_relation", "experience", "risk_comfort", "full_name", "cnic"}
+    assert request(w, data={"full_name": "Somebody Else"}).status_code == 422
+    assert request(w, data={"iban": "PK36SCBL0000001123456702"}).status_code == 422
+
+
+def test_the_pictures_are_stored_encrypted_and_can_be_read_back_with_the_key(w):
     request(w)
-    enc, last4 = f.rows(w.conn, "SELECT iban_enc, iban_last4 FROM securities_requests")[0]
-    assert IBAN.encode() not in bytes(enc) and last4 == "6702"
+    rows = f.rows(w.conn, "SELECT kind, content_enc, sha256, mime_type FROM securities_documents ORDER BY kind")
+    assert {r[0] for r in rows} == set(KINDS)
     cipher = FieldCipher(w.env.container.settings.field_encryption_key)
-    assert cipher.decrypt(bytes(enc), "securities_requests.iban_enc") == IBAN
-    assert w.count("SELECT count(*) FROM securities_requests WHERE iban_enc = %s", (bytes(enc),)) == 1
+    by_kind = {r[0]: r for r in rows}
+    for kind, original in (("cnic_front", FRONT), ("cnic_back", BACK), ("cheque_leaf", CHEQUE)):
+        stored = bytes(by_kind[kind][1])
+        assert original not in stored and stored[:3] != b"\xff\xd8\xff"
+        assert cipher.decrypt_bytes(stored, "securities_documents.content") == original
+    assert by_kind["cheque_leaf"][3] == "image/png" and by_kind["cnic_front"][3] == "image/jpeg"
 
 
-def test_the_iban_is_accepted_with_spaces_and_lowercase(w):
-    assert request(w, iban="pk36 scbl 0000 0011 2345 6702").status_code == 201
-    cipher = FieldCipher(w.env.container.settings.field_encryption_key)
-    assert cipher.decrypt(bytes(f.rows(w.conn, "SELECT iban_enc FROM securities_requests")[0][0]), "securities_requests.iban_enc") == IBAN
-
-
-def test_the_company_and_employment_come_from_the_caller(w):
+def test_the_company_and_employment_come_from_the_signed_in_person(w):
     request(w)
-    assert f.one(w.conn, "SELECT company_id FROM securities_requests") == w.a
     request(w, "bilal")
-    assert f.one(w.conn, "SELECT company_id FROM securities_requests WHERE iban_last4='6702' ORDER BY created_at DESC LIMIT 1") in (w.a, w.b)
+    assert w.count("SELECT count(*) FROM securities_requests WHERE company_id=%s", (w.a,)) == 1
     assert w.count("SELECT count(*) FROM securities_requests WHERE company_id=%s", (w.b,)) == 1
 
 
-def test_the_iban_never_reaches_the_audit_log_the_email_or_the_idempotency_store(w):
+def test_no_picture_reaches_the_audit_log_the_email_or_the_idempotency_store(w):
     request(w)
     assert w.count("SELECT count(*) FROM audit_log WHERE action='securities_request.created'") == 1
-    assert w.count("SELECT count(*) FROM audit_log WHERE details::text LIKE %s", (f"%{IBAN}%",)) == 0
-    assert w.count("SELECT count(*) FROM notifications_outbox WHERE payload::text LIKE %s", (f"%{IBAN}%",)) == 0
-    assert w.count("SELECT count(*) FROM idempotency_keys WHERE response::text LIKE %s", (f"%{IBAN}%",)) == 0
+    for table, column in (("audit_log", "details"), ("notifications_outbox", "payload"), ("idempotency_keys", "response")):
+        assert w.count(f"SELECT count(*) FROM {table} WHERE {column}::text LIKE %s", ("%zzpic%",)) == 0
     assert w.mails("securities_request_received") == 1
 
 
-def test_a_retry_with_the_same_key_gives_the_same_answer_and_one_row(w):
+def test_an_employee_sees_their_own_requests_and_nobody_elses(w):
+    mine = request(w).json()["id"]
+    request(w, "bilal")
+    listing = w.client.get("/api/securities-requests", headers=w.tok("amna"))
+    assert listing.status_code == 200
+    items = listing.json()
+    assert [i["id"] for i in items] == [mine]
+    assert items[0]["status"] == "submitted" and [d["kind"] for d in items[0]["documents"]] == list(KINDS)
+    assert "content" not in listing.text and "sha256" not in listing.text
+    assert w.client.get("/api/securities-requests", headers=w.tok("carla")).json() == []
+
+
+def test_a_retry_with_the_same_key_gives_the_same_answer_and_one_request(w):
     first = request(w, key="secure-key-0001")
     again = request(w, key="secure-key-0001")
     assert again.status_code == 201 and again.json() == first.json() and again.headers["idempotent-replayed"] == "true"
-    assert w.count("SELECT count(*) FROM securities_requests") == 1
-    assert request(w, key="secure-key-0001", nominee_name="Someone Else").status_code == 409
+    assert w.count("SELECT count(*) FROM securities_requests") == 1 and w.count("SELECT count(*) FROM securities_documents") == 3
+    assert request(w, key="secure-key-0001", cnic_front=("front.jpg", JPEG + b"other", "image/jpeg")).status_code == 409
 
 
 def test_only_one_request_can_be_open_at_a_time(w):
@@ -83,30 +105,46 @@ def test_only_one_request_can_be_open_at_a_time(w):
     assert request(w, "carla").status_code == 201                         # other people are not affected
 
 
-@pytest.mark.parametrize("over", [
-    {"iban": ""}, {"iban": "PK36SCBL000000112345670"}, {"iban": "GB82WEST12345698765432"}, {"iban": "PK37SCBL0000001123456702"}, {"iban": 5},
-    {"nominee_name": ""}, {"nominee_name": "x" * 121}, {"nominee_relation": ""}, {"nominee_relation": "x" * 61},
-    {"experience": "expert"}, {"experience": ""}, {"risk_comfort": "reckless"}, {"extra": 1}, {"status": "opened"},
+@pytest.mark.parametrize("kind", KINDS)
+def test_all_three_pictures_are_required(w, kind):
+    assert request(w, **{kind: None}).status_code == 422 and w.count("SELECT count(*) FROM securities_requests") == 0
+
+
+@pytest.mark.parametrize("bad", [
+    ("a.pdf", PDF, "application/pdf"),                       # a picture, not a PDF
+    ("a.jpg", b"not an image at all", "image/jpeg"),         # the bytes decide, not the name
+    ("a.jpg", JPEG + b"x", "image/png"),                     # declared type must match the bytes
+    ("a.jpg", b"", "image/jpeg"),                            # empty
+    ("a.jpg", JPEG + b"\x00" * (10 * 1024 * 1024), "image/jpeg"),  # over 10 MB
+    ("a.svg", b"<svg onload=alert(1)/>", "image/svg+xml"),
 ])
-def test_bad_input_is_refused_and_nothing_is_stored(w, over):
-    assert request(w, **over).status_code == 422 and w.count("SELECT count(*) FROM securities_requests") == 0
+def test_only_real_jpeg_or_png_pictures_are_accepted_and_a_bad_one_stores_nothing(w, bad):
+    assert request(w, cheque_leaf=bad).status_code == 422
+    assert w.count("SELECT count(*) FROM securities_requests") == 0 and w.count("SELECT count(*) FROM securities_documents") == 0
 
 
-@pytest.mark.parametrize("missing", ["iban", "nominee_name", "nominee_relation", "experience", "risk_comfort"])
-def test_every_answer_is_required(w, missing):
-    data = body()
-    del data[missing]
-    assert w.client.post("/api/securities-requests", headers=w.idem("amna"), json=data).status_code == 422
+def test_the_same_picture_cannot_be_used_for_two_of_the_three(w):
+    assert request(w, cnic_back=("back.jpg", FRONT, "image/jpeg")).status_code == 422
+    assert request(w, cheque_leaf=("cheque.jpg", FRONT, "image/jpeg")).status_code == 422
+    assert w.count("SELECT count(*) FROM securities_requests") == 0
 
 
 def test_a_key_is_required_and_only_employees_may_ask(w):
-    assert w.client.post("/api/securities-requests", headers=w.tok("amna"), json=body()).status_code == 422
+    assert w.client.post("/api/securities-requests", headers=w.tok("amna"), files=pictures()).status_code == 422
     for who in ("hr_a", "group", "root", "uw_g"):
         assert request(w, who).status_code == 403
-    assert w.client.post("/api/securities-requests", json=body()).status_code == 401
+        assert w.client.get("/api/securities-requests", headers=w.tok(who)).status_code == 403
+    assert w.client.post("/api/securities-requests", files=pictures()).status_code == 401
+    assert w.client.get("/api/securities-requests").status_code == 401
     assert w.count("SELECT count(*) FROM securities_requests") == 0
 
 
 def test_an_employee_who_has_left_cannot_ask(w):
     f.run(w.conn, "UPDATE employments SET status='inactive' WHERE employee_no='A1'")
     assert request(w).status_code in (401, 403)
+
+
+def test_a_document_cannot_belong_to_another_company_than_its_request(w):
+    request(w)
+    with pytest.raises(Exception, match="foreign key|violates"):
+        f.run(w.conn, "UPDATE securities_documents SET company_id=%s", (w.b,))

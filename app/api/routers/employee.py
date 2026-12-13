@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from app.api import schemas as s
@@ -14,6 +14,7 @@ from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import ValidationFailed
 from app.domain.privileges import Permission
+from app.services.securities import Picture
 
 router = APIRouter(prefix="/api", tags=["employee"])
 
@@ -248,18 +249,39 @@ async def add_claim_document(
     )
 
 
+_PICTURE_FIELDS = {"cnic_front", "cnic_back", "cheque_leaf", "employment_id"}
+
+
 @router.post("/securities-requests", status_code=201)
-def request_securities_account(
-    body: s.SecuritiesRequestIn,
+async def request_securities_account(
+    request: Request,
     response: Response,
     bg: BackgroundTasks,
+    cnic_front: UploadFile = File(...),
+    cnic_back: UploadFile = File(...),
+    cheque_leaf: UploadFile = File(...),
+    employment_id: UUID | None = Form(default=None),
     idempotency_key: str = IdempotencyKey,
     user: CurrentUser = Depends(require(Permission.SECURITIES_REQUEST_OWN)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    result = c.securities.request(
-        user, key=idempotency_key, iban=body.iban, nominee_name=body.nominee_name, nominee_relation=body.nominee_relation,
-        experience=body.experience, risk_comfort=body.risk_comfort, employment_id=body.employment_id,
-    )
+    """Three pictures and nothing else: who the employee is comes from the employee record, never from this form."""
+    extra = sorted(set((await request.form()).keys()) - _PICTURE_FIELDS)
+    if extra:
+        raise ValidationFailed("Only the three pictures are asked for here")
+    pictures: dict[str, Picture] = {}
+    for kind, upload in (("cnic_front", cnic_front), ("cnic_back", cnic_back), ("cheque_leaf", cheque_leaf)):
+        content = await upload.read(MAX_DOCUMENT_BYTES + 1)
+        if len(content) > MAX_DOCUMENT_BYTES:
+            raise ValidationFailed("A picture is larger than 10 MB")
+        pictures[kind] = Picture(upload.filename, upload.content_type, content)
+    result = await run_in_threadpool(c.securities.request, user, key=idempotency_key, pictures=pictures, employment_id=employment_id)
     bg.add_task(c.notifications.deliver_due)
     return _replay(response, result)
+
+
+@router.get("/securities-requests")
+def list_securities_requests(
+    user: CurrentUser = Depends(require(Permission.SECURITIES_REQUEST_OWN)), c: Container = Depends(container)
+) -> list[dict[str, Any]]:
+    return c.securities.list_own(user)

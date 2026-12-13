@@ -11,7 +11,7 @@ from tests.helpers import db_error
 TENANT = {  # carry company_id NOT NULL
     "employments", "employee_upload_batches", "applications", "application_members",
     "policies", "deduction_consents", "deduction_lines", "payroll_export_formats", "payroll_exports",
-    "claims", "claim_documents", "securities_requests",
+    "claims", "claim_documents", "securities_requests", "securities_documents",
 }
 GLOBAL = {  # identity, catalogue and system data, not owned by one company
     "companies", "persons", "dependents", "users", "otp_challenges", "providers", "user_privileges", "user_privilege_targets",

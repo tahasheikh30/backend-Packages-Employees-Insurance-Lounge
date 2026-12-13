@@ -1,5 +1,5 @@
 """Week 5 rules that need no database: the claim lifecycle, claim types and dates, the reference,
-document inspection and IBAN checks."""
+document inspection and the securities pictures."""
 from __future__ import annotations
 
 import hashlib
@@ -24,12 +24,11 @@ from app.domain.claim import (
     validate_incident_date,
 )
 from app.domain.errors import Conflict, ValidationFailed
-from app.domain.securities import mask_iban, normalise_iban, validate_iban
+from app.domain.securities import inspect_picture
 
 PDF = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 20
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
-GOOD_IBAN = "PK36SCBL0000001123456702"
 
 
 # ================================================================ lifecycle
@@ -162,21 +161,17 @@ def test_file_names_are_cleaned_before_they_are_stored(name, expected):
     assert safe_filename(name, ".pdf") == expected
 
 
-# ================================================================ IBAN
-def test_a_valid_iban_is_accepted_in_any_spacing_and_case():
-    assert validate_iban(GOOD_IBAN) == GOOD_IBAN
-    assert validate_iban("pk36 scbl 0000 0011 2345 6702") == GOOD_IBAN
-    assert normalise_iban(" pk36-scbl ") == "PK36SCBL"
+# ================================================================ securities pictures
+def test_a_securities_picture_must_be_a_jpeg_or_png_decided_by_its_bytes():
+    assert inspect_picture("a.jpg", "image/jpeg", b"\xff\xd8\xff\xe0" + b"\x00" * 8).mime_type == "image/jpeg"
+    assert inspect_picture("a.png", "image/png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 8).mime_type == "image/png"
+    for bad in (("a.pdf", "application/pdf", b"%PDF-1.7 x"), ("a.jpg", "image/jpeg", b"nope"), ("a.jpg", "image/png", b"\xff\xd8\xff\xe0xx")):
+        with pytest.raises(ValidationFailed):
+            inspect_picture(*bad)
 
 
-@pytest.mark.parametrize("bad", [
-    "", "PK36SCBL000000112345670", "PK36SCBL00000011234567022", "PK37SCBL0000001123456702", "GB82WEST12345698765432",
-    "PK36SCBL000000112345670X", "PK36 SCB1 0000 0011 2345 6702", "36SCBL0000001123456702", "PK3SSCBL0000001123456702",
-])
-def test_a_malformed_or_miscalculated_iban_is_refused(bad):
+def test_the_three_pictures_must_all_be_different():
+    from app.domain.securities import ensure_distinct
+    ensure_distinct({"cnic_front": "a", "cnic_back": "b", "cheque_leaf": "c"})
     with pytest.raises(ValidationFailed):
-        validate_iban(bad)
-
-
-def test_the_masked_iban_shows_only_the_last_four_digits():
-    assert mask_iban("6702") == "PK******************6702" and len(mask_iban("6702")) == 24
+        ensure_distinct({"cnic_front": "a", "cnic_back": "a", "cheque_leaf": "c"})
