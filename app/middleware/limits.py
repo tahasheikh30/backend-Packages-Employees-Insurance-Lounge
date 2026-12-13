@@ -48,9 +48,18 @@ class RateLimitMiddleware:
         await self.app(scope, receive, send)
 
 
+SECURITIES_UPLOAD_MAX = 31 * 1024 * 1024        # three pictures of up to 10 MB each, plus the form framing
+
+
 def _is_upload(path: str) -> bool:
     """The routes that take a file: the employee-master spreadsheet and a claim document."""
     return path.endswith("/employments/upload") or (path.startswith("/api/claims/") and path.endswith("/documents"))
+
+
+def _limit_for(path: str, upload_max: int, general: int) -> int:
+    if path == "/api/securities-requests":
+        return max(upload_max, SECURITIES_UPLOAD_MAX)
+    return upload_max if _is_upload(path) else general
 
 
 class BodyLimitMiddleware:
@@ -63,7 +72,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = self.upload_max if _is_upload(scope.get("path", "")) else self.max
+        limit = _limit_for(scope.get("path", ""), self.upload_max, self.max)
         for k, v in scope.get("headers", []):
             if k == b"content-length":
                 try:

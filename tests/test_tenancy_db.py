@@ -61,8 +61,7 @@ def test_payroll_export_must_use_a_format_of_the_same_company(conn, world):
 
 def test_securities_request_cannot_mix_companies(conn, world):
     with db_error(conn, FK):
-        f.run(conn, "INSERT INTO securities_requests (company_id, employment_id, iban_enc, iban_last4, nominee_name, nominee_relation, experience, risk_comfort)"
-                    " VALUES (%s,%s,'\\x00','1234','N','Spouse','new','cautious')", (world.b.company_id, world.a.employment_id))
+        f.run(conn, "INSERT INTO securities_requests (company_id, employment_id) VALUES (%s,%s)", (world.b.company_id, world.a.employment_id))
 
 
 def test_application_member_cannot_mix_companies(conn, world):
@@ -76,8 +75,7 @@ def test_same_company_children_are_accepted(conn, world):
     f.run(conn, "INSERT INTO deduction_lines (company_id, employment_id, policy_id, period, amount) VALUES (%s,%s,%s,'2026-12-01',100)",
           (s.company_id, s.employment_id, s.policy_id))
     f.run(conn, "INSERT INTO application_members (company_id, application_id) VALUES (%s,%s)", (s.company_id, s.application_id))
-    f.run(conn, "INSERT INTO securities_requests (company_id, employment_id, iban_enc, iban_last4, nominee_name, nominee_relation, experience, risk_comfort)"
-                " VALUES (%s,%s,'\\x00','1234','N','Spouse','new','cautious')", (s.company_id, s.employment_id))
+    f.run(conn, "INSERT INTO securities_requests (company_id, employment_id) VALUES (%s,%s)", (s.company_id, s.employment_id))
 
 
 def test_world_fixture_keeps_the_two_companies_apart(conn, world):

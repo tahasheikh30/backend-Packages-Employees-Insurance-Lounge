@@ -38,6 +38,16 @@ class FieldCipher:
         nonce = os.urandom(_NONCE)
         return nonce + self._aead.encrypt(nonce, plaintext.encode("utf-8"), context.encode("utf-8"))
 
+    def encrypt_bytes(self, plaintext: bytes, context: str) -> bytes:
+        nonce = os.urandom(_NONCE)
+        return nonce + self._aead.encrypt(nonce, plaintext, context.encode("utf-8"))
+
+    def decrypt_bytes(self, blob: bytes, context: str) -> bytes:
+        try:
+            return self._aead.decrypt(blob[:_NONCE], blob[_NONCE:], context.encode("utf-8"))
+        except InvalidTag as exc:
+            raise ValidationFailed("Protected value could not be read") from exc
+
     def decrypt(self, blob: bytes, context: str) -> str:
         try:
             return self._aead.decrypt(blob[:_NONCE], blob[_NONCE:], context.encode("utf-8")).decode("utf-8")

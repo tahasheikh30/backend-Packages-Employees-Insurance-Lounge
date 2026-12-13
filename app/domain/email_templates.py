@@ -75,7 +75,7 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
 
 
 def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
-    """Claims and securities emails. Nothing the employee wrote (description, IBAN) is ever put in an email."""
+    """Claims and securities emails. Nothing the employee wrote (the claim description, a picture) is ever put in an email."""
     if template == "claim_intimated":
         return ("We have received your claim",
                 f"Your {p['product']} claim has been received. Your reference is {p['reference']}.\n"

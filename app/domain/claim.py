@@ -134,7 +134,10 @@ def safe_filename(name: str | None, extension: str) -> str:
     return stem + extension
 
 
-def inspect_document(filename: str | None, declared_type: str | None, content: bytes) -> DocumentInfo:
+def inspect_document(
+    filename: str | None, declared_type: str | None, content: bytes, *,
+    allowed: tuple[str, ...] | None = None, what: str = "PDF, JPEG or PNG files",
+) -> DocumentInfo:
     """Accept PDF, JPEG or PNG only, decided by the bytes themselves (the file name and the declared type are
     only checked for agreement), at most 10 MB, and no PDF with scripts or launch actions."""
     if not content:
@@ -142,8 +145,8 @@ def inspect_document(filename: str | None, declared_type: str | None, content: b
     if len(content) > MAX_DOCUMENT_BYTES:
         raise ValidationFailed("The file is larger than 10 MB")
     found = next(((mime, ext) for magic, mime, ext in _SIGNATURES if content.startswith(magic)), None)
-    if found is None:
-        raise ValidationFailed("Only PDF, JPEG or PNG files can be uploaded")
+    if found is None or (allowed is not None and found[0] not in allowed):
+        raise ValidationFailed(f"Only {what} can be uploaded")
     mime, ext = found
     declared = (declared_type or "").split(";")[0].strip().lower()
     declared = _DECLARED_ALIASES.get(declared, declared)

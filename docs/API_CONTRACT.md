@@ -72,7 +72,8 @@
 | 5 | POST | `/api/claims` | Intimate a claim; routed to the provider's underwriters | `claim.create_own` | employee | self | yes |
 | 5 | GET | `/api/claims/{claim_id}` | One own claim | `claim.read_own` | employee | self |  |
 | 5 | POST | `/api/claims/{claim_id}/documents` | Upload a claim document (PDF/JPEG/PNG, 10 MB) | `claim.create_own` | employee | self |  |
-| 5 | POST | `/api/securities-requests` | Request an IGI Securities account | `securities.request_own` | employee | self | yes |
+| 5 | GET | `/api/securities-requests` | Own IGI Securities requests with their status and pictures (names only) | `securities.request_own` | employee | self |  |
+| 5 | POST | `/api/securities-requests` | Request an IGI Securities account with three pictures (CNIC front, CNIC back, cheque leaf) | `securities.request_own` | employee | self | yes |
 | 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.read` | super_admin, underwriter | provider |  |
 | 5 | GET | `/api/underwriting/claims/{claim_id}/documents/{document_id}` | Download a claim document (audited) | `claim.read` | super_admin, underwriter | provider |  |
 | 5 | POST | `/api/underwriting/claims/{claim_id}/status` | Move a claim to its next status | `claim.process` | super_admin, underwriter | provider |  |

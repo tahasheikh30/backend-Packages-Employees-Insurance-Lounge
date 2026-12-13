@@ -72,7 +72,8 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("GET", "/api/claims", "Own claims and status", P.CLAIM_READ_OWN, "self", week=5),
     E("GET", "/api/claims/{claim_id}", "One own claim", P.CLAIM_READ_OWN, "self", week=5),
     E("POST", "/api/claims/{claim_id}/documents", "Upload a claim document (PDF/JPEG/PNG, 10 MB)", P.CLAIM_CREATE_OWN, "self", week=5),
-    E("POST", "/api/securities-requests", "Request an IGI Securities account", P.SECURITIES_REQUEST_OWN, "self", idempotent=True, week=5),
+    E("POST", "/api/securities-requests", "Request an IGI Securities account with three pictures (CNIC front, CNIC back, cheque leaf)", P.SECURITIES_REQUEST_OWN, "self", idempotent=True, week=5),
+    E("GET", "/api/securities-requests", "Own IGI Securities requests with their status and pictures (names only)", P.SECURITIES_REQUEST_OWN, "self", week=5),
     # ---- company HR and group admin (never claims or medical details)
     E("GET", "/api/hr/companies", "Companies the caller may manage", P.EMPLOYMENT_READ, "company", week=2),
     E("GET", "/api/companies/{company_id}/employments", "Employees of one company", P.EMPLOYMENT_READ, "company", week=2),
