@@ -204,3 +204,44 @@ def move_claim(
     out = c.claims.move(user, claim_id, body.status, body.note)
     bg.add_task(c.notifications.deliver_due)
     return out
+
+
+# ---------------------------------------------------------------- the IGI Securities desk
+desk = APIRouter(prefix="/api/securities-desk", tags=["securities-desk"])
+
+
+@desk.get("/requests")
+def securities_queue(
+    status: str | None = Query(default=None, max_length=30),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
+    user: CurrentUser = Depends(require(Permission.SECURITIES_READ)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    return c.securities.queue(user, status=status, limit=limit, offset=offset)
+
+
+@desk.get("/requests/{request_id}/pictures/{kind}")
+def securities_picture(
+    request_id: UUID, kind: str, user: CurrentUser = Depends(require(Permission.SECURITIES_READ)), c: Container = Depends(container)
+) -> Response:
+    meta, content = c.securities.read_picture(user, request_id, kind)
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(meta["filename"]))[:100] or "picture"
+    return Response(
+        content,
+        media_type=str(meta["mime_type"]),
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@desk.post("/requests/{request_id}/status")
+def move_securities_request(
+    request_id: UUID,
+    body: s.SecuritiesStatusIn,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.SECURITIES_PROCESS)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.securities.move(user, request_id, body.status, body.note)
+    bg.add_task(c.notifications.deliver_due)
+    return out

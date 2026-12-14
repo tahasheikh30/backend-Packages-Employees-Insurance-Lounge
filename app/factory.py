@@ -44,6 +44,7 @@ def create_app(settings: Settings, container: Container | None = None) -> FastAP
     app.include_router(admin.router)
     app.include_router(employee.router)
     app.include_router(underwriting.router)
+    app.include_router(underwriting.desk)
 
     # Order matters: the first added is the innermost, the last the outermost.
     app.add_middleware(CatchAllMiddleware)

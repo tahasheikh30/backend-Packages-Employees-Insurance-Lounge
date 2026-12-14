@@ -57,10 +57,16 @@ def test_the_new_account_works_but_must_change_its_password_first(s):
     assert s.env.client.get("/api/hr/companies", headers={"Authorization": f"Bearer {changed.json()['access_token']}"}).status_code == 200
 
 
-@pytest.mark.parametrize("preset", ["underwriter", "super_admin"])
+@pytest.mark.parametrize("preset", ["underwriter", "securities_desk", "super_admin"])
 def test_group_admin_cannot_create_accounts_that_hold_more_than_it_does(s, preset):
     extra = {"company_ids": [], "provider_ids": [str(s.prov)]} if preset == "underwriter" else {"company_ids": []}
     assert s.create(s.group, preset=preset, **extra).status_code == 403
+
+
+def test_the_super_admin_can_create_a_securities_desk_account_with_no_companies_or_providers(s):
+    assert s.create(s.root, username="sec.new", email="sec.new@example.com", preset="securities_desk", company_ids=[]).status_code == 201
+    assert s.create(s.root, username="sec.bad", email="sec.bad@example.com", preset="securities_desk", company_ids=[],
+                    provider_ids=[str(s.prov)]).status_code == 422
 
 
 def test_group_admin_can_create_another_group_admin(s):
@@ -314,7 +320,7 @@ def test_the_permission_catalogue_lists_scope_kinds_and_presets(s):
     assert by["deduction.approve"]["scope"] == "company" and by["deduction.approve"]["implies"] == ["deduction.read"]
     assert by["plan.manage"]["scope"] == "provider" and by["user.manage"]["scope"] == "none"
     assert not any(k.endswith("_own") for k in by)
-    assert {p["preset"] for p in out["presets"]} == {"company_hr", "group_admin", "underwriter", "super_admin"}
+    assert {p["preset"] for p in out["presets"]} == {"company_hr", "group_admin", "underwriter", "securities_desk", "super_admin"}
 
 
 def test_a_privilege_less_account_can_sign_in_and_see_only_itself(s):

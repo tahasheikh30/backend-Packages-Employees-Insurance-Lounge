@@ -15,6 +15,11 @@ _CLAIM_STATUS = {
 }
 
 
+_SECURITIES_STATUS = {
+    "in_progress": "being processed by IGI Securities", "opened": "opened", "rejected": "not accepted",
+}
+
+
 def render(template: str, payload: Mapping[str, Any]) -> tuple[str, str]:
     p = payload
     if template == "otp_login":
@@ -85,6 +90,11 @@ def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         note = f"\n\nNote from the claims team:\n{p['note']}" if p.get("note") else ""
         body = f"Your {p['product']} claim {p['reference']} is now: {label}.{note}"
         return (f"Your claim {p['reference']} is now {label}", body + _FOOTER)
+    if template == "securities_status_changed":
+        label = _SECURITIES_STATUS.get(p["status"], p["status"])
+        note = f"\n\nNote from IGI Securities:\n{p['note']}" if p.get("note") else ""
+        body = f"Your request to open an IGI Securities account is now: {label}.{note}"
+        return (f"Your IGI Securities request is now {label}", body + _FOOTER)
     if template == "securities_request_received":
         return ("We have received your IGI Securities request",
                 "Your request to open an IGI Securities account has been received. "

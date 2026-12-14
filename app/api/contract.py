@@ -108,6 +108,9 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("PUT", "/api/underwriting/products/{product_id}/discount", "Set the flat employee discount percentage", P.DISCOUNT_MANAGE, "provider", week=3),
     E("GET", "/api/underwriting/claims", "Claims routed to the underwriter's providers", P.CLAIM_READ, "provider", week=5),
     E("GET", "/api/underwriting/claims/{claim_id}/documents/{document_id}", "Download a claim document (audited)", P.CLAIM_READ, "provider", week=5),
+    E("GET", "/api/securities-desk/requests", "IGI Securities account requests (open by default)", P.SECURITIES_READ, "global", week=7),
+    E("GET", "/api/securities-desk/requests/{request_id}/pictures/{kind}", "Open one picture of a request (audited)", P.SECURITIES_READ, "global", week=7),
+    E("POST", "/api/securities-desk/requests/{request_id}/status", "Move a request: in progress, opened, or not accepted with a reason", P.SECURITIES_PROCESS, "global", week=7),
     E("POST", "/api/underwriting/claims/{claim_id}/status", "Move a claim to its next status", P.CLAIM_PROCESS, "provider", week=5),
     # ---- administration
     E("GET", "/api/admin/permissions", "Everything that can be granted, with its scope kind, and the account presets", P.PRIVILEGE_READ, "global", week=7),

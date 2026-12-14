@@ -33,4 +33,14 @@ Provider scope on every claims-team read; owner-only access to claims and docume
 
 The employee's details already come from SAP and the employee record, so the request is only three pictures: CNIC front, CNIC back and a cheque leaf. Each must be a real JPEG or PNG (checked by its bytes, at most 10 MB) and the three must be different files. All three are checked before anything is stored, so a bad picture never leaves a half-made request. The pictures are encrypted before they reach the database. One open request per employment; a rejected request can be made again.
 
-Not built yet: a staff screen to view the pictures or move a request along. Until it exists, nobody on the staff side can open them.
+### The securities desk
+
+Staff with the `securities_desk` preset (or a super admin) hold `securities.read` and `securities.process`. These are global, not tied to a provider or company, because IGI Securities is one desk.
+
+| Call | What it does |
+|---|---|
+| `GET /api/securities-desk/requests` | Open requests (received and in progress) by default, or `?status=`; who asked and the picture names, never the pictures |
+| `GET /api/securities-desk/requests/{id}/pictures/{kind}` | Opens one picture. Every view is audited by kind only. Sent as an attachment, `no-store`, `nosniff` |
+| `POST /api/securities-desk/requests/{id}/status` | `in_progress`, `opened`, or `rejected` (a reason is required). The employee is emailed and sees the reason in their own list |
+
+Lifecycle: submitted, then in progress or rejected; in progress, then opened or rejected. Opened and rejected are final, and a rejected employee makes a new request.

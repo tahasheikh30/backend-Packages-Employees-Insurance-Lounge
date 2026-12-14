@@ -13,6 +13,13 @@ from app.domain.errors import Conflict
 from app.domain.securities import OPEN_STATUSES
 from app.repositories.base import Repository
 
+_DESK = (
+    "SELECT r.id, r.company_id, r.status, r.review_note, r.version, r.created_at, r.updated_at, pe.full_name, pe.mobile, "
+    "pe.cnic_last4, e.employee_no, e.work_email, co.name AS company_name "
+    "FROM securities_requests r JOIN employments e ON e.id=r.employment_id AND e.company_id=r.company_id "
+    "JOIN persons pe ON pe.id=e.person_id JOIN companies co ON co.id=r.company_id"
+)
+
 
 class SecuritiesRepository(Repository):
     def has_open(self, employment_id: UUID) -> bool:
@@ -52,7 +59,31 @@ class SecuritiesRepository(Repository):
 
     def list_for_person(self, person_id: UUID) -> list[dict[str, Any]]:
         return self._all(
-            "SELECT r.id, r.status, r.created_at, c.name AS company_name FROM securities_requests r "
+            "SELECT r.id, r.status, r.review_note, r.created_at, c.name AS company_name FROM securities_requests r "
             "JOIN employments e ON e.id=r.employment_id AND e.company_id=r.company_id JOIN companies c ON c.id=r.company_id "
             "WHERE e.person_id=%s ORDER BY r.created_at DESC, r.id", (person_id,)
+        )
+
+    # ------------------------------------------------------------------ the securities desk
+
+    def queue(self, statuses: tuple[str, ...], *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+        total = self._scalar("SELECT count(*) FROM securities_requests WHERE status = ANY(%s::text[])", (list(statuses),))
+        rows = self._all(f"{_DESK} WHERE r.status = ANY(%s::text[]) ORDER BY r.created_at, r.id LIMIT %s OFFSET %s",  # nosec B608 - fixed fragment
+                         (list(statuses), limit, offset))
+        return rows, int(total)
+
+    def get_for_desk(self, request_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
+        suffix = " FOR UPDATE OF r" if for_update else ""
+        return self._one(f"{_DESK} WHERE r.id=%s{suffix}", (request_id,))  # nosec B608 - fixed fragment
+
+    def picture(self, request_id: UUID, kind: str) -> dict[str, Any] | None:
+        return self._one("SELECT filename, mime_type, content_enc FROM securities_documents WHERE request_id=%s AND kind=%s", (request_id, kind))
+
+    def set_status(self, request_id: UUID, version: int, status: str, note: str | None, now: datetime) -> bool:
+        return (
+            self._exec(
+                "UPDATE securities_requests SET status=%s, review_note=COALESCE(%s, review_note), version=version+1, updated_at=%s "
+                "WHERE id=%s AND version=%s", (status, note, now, request_id, version),
+            )
+            == 1
         )

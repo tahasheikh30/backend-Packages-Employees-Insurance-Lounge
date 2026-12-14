@@ -34,6 +34,7 @@ class Flow:
         self.life = f.one(env.conn, "SELECT id FROM providers WHERE code='igi-life'")
         self.accounts["uw_g"] = env.staff("uw-general", Preset.UNDERWRITER, providers=(self.general,))
         self.accounts["uw_l"] = env.staff("uw-life", Preset.UNDERWRITER, providers=(self.life,))
+        self.accounts["desk"] = env.staff("sec-desk", Preset.SECURITIES_DESK)
         self._tokens: dict[str, dict[str, str]] = {}
         self._n = 0
 

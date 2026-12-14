@@ -6,49 +6,51 @@ Access is granted per permission, and every permission carries its own scope: al
 
 A write permission includes the matching read with the same scope. A person can only grant what they hold themselves, never to themselves, and the last holder of `privilege.manage` cannot lose it.
 
-| Permission | What it allows | Scope | Includes | employee | company_hr | group_admin | underwriter | super_admin |
-|---|---|---|---|---|---|---|---|---|
-| `profile.read_own` | profile: read own | self (self) |  | yes | yes | yes | yes | yes |
-| `dependent.manage_own` | dependent: manage own | self (self) |  | yes |  |  |  |  |
-| `quote.create_own` | quote: create own | self (self) |  | yes |  |  |  |  |
-| `application.create_own` | application: create own | self (self) |  | yes |  |  |  |  |
-| `application.read_own` | application: read own | self (self) |  | yes |  |  |  |  |
-| `consent.give_own` | consent: give own | self (self) |  | yes |  |  |  |  |
-| `policy.read_own` | policy: read own | self (self) |  | yes |  |  |  |  |
-| `policy.renew_own` | policy: renew own | self (self) |  | yes |  |  |  |  |
-| `claim.create_own` | claim: create own | self (self) |  | yes |  |  |  |  |
-| `claim.read_own` | claim: read own | self (self) |  | yes |  |  |  |  |
-| `securities.request_own` | securities: request own | self (self) |  | yes |  |  |  |  |
-| `catalogue.read` | catalogue: read | none (grantable) |  | yes | yes | yes | yes | yes |
-| `employment.read` | employment: read | company (grantable) |  |  | yes | yes |  | yes |
-| `employment.manage` | employment: manage | company (grantable) | `employment.read` |  | yes | yes |  | yes |
-| `enrollment.read` | enrollment: read | company (grantable) |  |  | yes | yes |  | yes |
-| `deduction.read` | deduction: read | company (grantable) |  |  | yes | yes |  | yes |
-| `deduction.approve` | deduction: approve | company (grantable) | `deduction.read` |  | yes | yes |  | yes |
-| `deduction.reconcile` | deduction: reconcile | company (grantable) | `deduction.read` |  | yes | yes |  | yes |
-| `payroll.export` | payroll: export | company (grantable) |  |  | yes | yes |  | yes |
-| `payroll.format_read` | payroll: format read | company (grantable) |  |  | yes | yes |  | yes |
-| `payroll.format_manage` | payroll: format manage | company (grantable) | `payroll.format_read` |  | yes | yes |  | yes |
-| `audit.read` | audit: read | company (grantable) |  |  |  | yes |  | yes |
-| `application.read` | application: read | provider (grantable) |  |  |  |  | yes | yes |
-| `application.review` | application: review | provider (grantable) | `application.read` |  |  |  | yes | yes |
-| `policy.issue` | policy: issue | provider (grantable) |  |  |  |  | yes | yes |
-| `provider.read` | provider: read | provider (grantable) |  |  |  | yes |  | yes |
-| `provider.manage` | provider: manage | provider (grantable) | `provider.read` |  |  | yes |  | yes |
-| `plan.read` | plan: read | provider (grantable) |  |  |  |  | yes | yes |
-| `plan.manage` | plan: manage | provider (grantable) | `plan.read` |  |  |  | yes | yes |
-| `discount.manage` | discount: manage | provider (grantable) | `plan.read` |  |  |  | yes | yes |
-| `claim.read` | claim: read | provider (grantable) |  |  |  |  | yes | yes |
-| `claim.process` | claim: process | provider (grantable) | `claim.read` |  |  |  | yes | yes |
-| `user.read` | user: read | none (grantable) |  |  |  | yes |  | yes |
-| `user.manage` | user: manage | none (grantable) | `user.read` |  |  | yes |  | yes |
-| `employee_account.manage` | employee account: manage | none (grantable) |  |  |  |  |  | yes |
-| `company.read` | company: read | none (grantable) |  |  |  | yes |  | yes |
-| `company.manage` | company: manage | none (grantable) | `company.read` |  |  |  |  | yes |
-| `integration.read` | integration: read | none (grantable) |  |  |  | yes |  | yes |
-| `integration.manage` | integration: manage | none (grantable) | `integration.read` |  |  | yes |  | yes |
-| `privilege.read` | privilege: read | none (grantable) |  |  |  | yes |  | yes |
-| `privilege.manage` | privilege: manage | none (grantable) | `privilege.read` |  |  | yes |  | yes |
+| Permission | What it allows | Scope | Includes | employee | company_hr | group_admin | underwriter | securities_desk | super_admin |
+|---|---|---|---|---|---|---|---|---|---|
+| `profile.read_own` | profile: read own | self (self) |  | yes | yes | yes | yes | yes | yes |
+| `dependent.manage_own` | dependent: manage own | self (self) |  | yes |  |  |  |  |  |
+| `quote.create_own` | quote: create own | self (self) |  | yes |  |  |  |  |  |
+| `application.create_own` | application: create own | self (self) |  | yes |  |  |  |  |  |
+| `application.read_own` | application: read own | self (self) |  | yes |  |  |  |  |  |
+| `consent.give_own` | consent: give own | self (self) |  | yes |  |  |  |  |  |
+| `policy.read_own` | policy: read own | self (self) |  | yes |  |  |  |  |  |
+| `policy.renew_own` | policy: renew own | self (self) |  | yes |  |  |  |  |  |
+| `claim.create_own` | claim: create own | self (self) |  | yes |  |  |  |  |  |
+| `claim.read_own` | claim: read own | self (self) |  | yes |  |  |  |  |  |
+| `securities.request_own` | securities: request own | self (self) |  | yes |  |  |  |  |  |
+| `catalogue.read` | catalogue: read | none (grantable) |  | yes | yes | yes | yes |  | yes |
+| `employment.read` | employment: read | company (grantable) |  |  | yes | yes |  |  | yes |
+| `employment.manage` | employment: manage | company (grantable) | `employment.read` |  | yes | yes |  |  | yes |
+| `enrollment.read` | enrollment: read | company (grantable) |  |  | yes | yes |  |  | yes |
+| `deduction.read` | deduction: read | company (grantable) |  |  | yes | yes |  |  | yes |
+| `deduction.approve` | deduction: approve | company (grantable) | `deduction.read` |  | yes | yes |  |  | yes |
+| `deduction.reconcile` | deduction: reconcile | company (grantable) | `deduction.read` |  | yes | yes |  |  | yes |
+| `payroll.export` | payroll: export | company (grantable) |  |  | yes | yes |  |  | yes |
+| `payroll.format_read` | payroll: format read | company (grantable) |  |  | yes | yes |  |  | yes |
+| `payroll.format_manage` | payroll: format manage | company (grantable) | `payroll.format_read` |  | yes | yes |  |  | yes |
+| `audit.read` | audit: read | company (grantable) |  |  |  | yes |  |  | yes |
+| `application.read` | application: read | provider (grantable) |  |  |  |  | yes |  | yes |
+| `application.review` | application: review | provider (grantable) | `application.read` |  |  |  | yes |  | yes |
+| `policy.issue` | policy: issue | provider (grantable) |  |  |  |  | yes |  | yes |
+| `provider.read` | provider: read | provider (grantable) |  |  |  | yes |  |  | yes |
+| `provider.manage` | provider: manage | provider (grantable) | `provider.read` |  |  | yes |  |  | yes |
+| `plan.read` | plan: read | provider (grantable) |  |  |  |  | yes |  | yes |
+| `plan.manage` | plan: manage | provider (grantable) | `plan.read` |  |  |  | yes |  | yes |
+| `discount.manage` | discount: manage | provider (grantable) | `plan.read` |  |  |  | yes |  | yes |
+| `claim.read` | claim: read | provider (grantable) |  |  |  |  | yes |  | yes |
+| `claim.process` | claim: process | provider (grantable) | `claim.read` |  |  |  | yes |  | yes |
+| `securities.read` | securities: read | none (grantable) |  |  |  |  |  | yes | yes |
+| `securities.process` | securities: process | none (grantable) | `securities.read` |  |  |  |  | yes | yes |
+| `user.read` | user: read | none (grantable) |  |  |  | yes |  |  | yes |
+| `user.manage` | user: manage | none (grantable) | `user.read` |  |  | yes |  |  | yes |
+| `employee_account.manage` | employee account: manage | none (grantable) |  |  |  |  |  |  | yes |
+| `company.read` | company: read | none (grantable) |  |  |  | yes |  |  | yes |
+| `company.manage` | company: manage | none (grantable) | `company.read` |  |  |  |  |  | yes |
+| `integration.read` | integration: read | none (grantable) |  |  |  | yes |  |  | yes |
+| `integration.manage` | integration: manage | none (grantable) | `integration.read` |  |  | yes |  |  | yes |
+| `privilege.read` | privilege: read | none (grantable) |  |  |  | yes |  |  | yes |
+| `privilege.manage` | privilege: manage | none (grantable) | `privilege.read` |  |  | yes |  |  | yes |
 
 ## Presets (starting points)
 

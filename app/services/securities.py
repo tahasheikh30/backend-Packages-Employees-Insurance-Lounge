@@ -9,9 +9,18 @@ from uuid import UUID
 
 from app.core.crypto import FieldCipher
 from app.domain.access import CurrentUser
-from app.domain.errors import Conflict, Forbidden
+from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
-from app.domain.securities import KINDS, ensure_distinct, inspect_picture
+from app.domain.privileges import Permission
+from app.domain.securities import (
+    KINDS,
+    OPEN_STATUSES,
+    SecuritiesStatus,
+    ensure_distinct,
+    ensure_securities_transition,
+    inspect_picture,
+    require_securities_note,
+)
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -68,3 +77,59 @@ class SecuritiesService:
             rows = uow.securities.list_for_person(actor.person_id)
             docs = uow.securities.documents_for([r["id"] for r in rows])
             return [json_safe({**r, "documents": docs[r["id"]]}) for r in rows]
+
+    # ------------------------------------------------------------------ the IGI Securities desk
+    def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
+        actor.require(Permission.SECURITIES_READ)
+        if status is not None and status not in {s.value for s in SecuritiesStatus}:
+            raise ValidationFailed("Unknown status")
+        statuses = (status,) if status else OPEN_STATUSES[:2]
+        with self._uow() as uow:
+            rows, total = uow.securities.queue(statuses, limit=limit, offset=offset)
+            docs = uow.securities.documents_for([r["id"] for r in rows])
+            return {"total": total, "items": [self._desk_item(r, docs[r["id"]]) for r in rows]}
+
+    def read_picture(self, actor: CurrentUser, request_id: UUID, kind: str) -> tuple[dict[str, Any], bytes]:
+        """The desk opening one picture. Every view is audited, by kind and size only."""
+        actor.require(Permission.SECURITIES_READ)
+        if kind not in KINDS:
+            raise ValidationFailed("Unknown picture")
+        with self._uow() as uow:
+            req = uow.securities.get_for_desk(request_id)
+            pic = uow.securities.picture(request_id, kind) if req is not None else None
+            if req is None or pic is None:
+                raise NotFound("Picture not found")
+            audit.record(uow, actor, "securities.document_viewed", company_id=req["company_id"], entity_type="securities_request",
+                         entity_id=request_id, picture=kind)
+            return ({"filename": pic["filename"], "mime_type": pic["mime_type"]},
+                    self._cipher.decrypt_bytes(bytes(pic["content_enc"]), PICTURE_CONTEXT))
+
+    def move(self, actor: CurrentUser, request_id: UUID, status: str, note: str | None) -> dict[str, Any]:
+        actor.require(Permission.SECURITIES_PROCESS)
+        try:
+            target = SecuritiesStatus(status)
+        except ValueError as exc:
+            raise ValidationFailed("Unknown status") from exc
+        text = require_securities_note(target, note)
+        now = self._clock.now()
+        with self._uow() as uow:
+            req = uow.securities.get_for_desk(request_id, for_update=True)
+            if req is None:
+                raise NotFound("Request not found")
+            ensure_securities_transition(req["status"], target)
+            if not uow.securities.set_status(request_id, req["version"], target.value, text, now):
+                raise Conflict("The request was changed by someone else; reload and try again")
+            audit.record(uow, actor, f"securities_request.status.{target.value}", company_id=req["company_id"],
+                         entity_type="securities_request", entity_id=request_id, from_status=req["status"])
+            uow.outbox.enqueue(req["work_email"], "securities_status_changed", {"status": target.value, "note": text}, now)
+            return {"id": str(request_id), "status": target.value, "review_note": text or req["review_note"], "version": req["version"] + 1}
+
+    @staticmethod
+    def _desk_item(r: dict[str, Any], docs: list[dict[str, Any]]) -> dict[str, Any]:
+        return json_safe({
+            "id": r["id"], "status": r["status"], "review_note": r["review_note"], "version": r["version"],
+            "created_at": r["created_at"], "updated_at": r["updated_at"],
+            "employee": {"full_name": r["full_name"], "employee_no": r["employee_no"], "company_name": r["company_name"],
+                         "work_email": r["work_email"], "mobile": r["mobile"], "cnic_last4": r["cnic_last4"]},
+            "documents": docs,
+        })
