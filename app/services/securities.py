@@ -26,6 +26,7 @@ from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.employment_pick import pick_employment
 from app.services.idempotency import CreateResult, fingerprint, run_once
+from app.services.staff_alerts import StaffAlerts
 
 PICTURE_CONTEXT = "securities_documents.content"
 
@@ -38,8 +39,9 @@ class Picture:
 
 
 class SecuritiesService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, cipher: FieldCipher) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, cipher: FieldCipher, alerts: StaffAlerts | None = None) -> None:
         self._uow, self._clock, self._cipher = uow, clock, cipher
+        self._alerts = alerts or StaffAlerts("", "")
 
     def request(self, actor: CurrentUser, *, key: str, pictures: dict[str, Picture], employment_id: UUID | None) -> CreateResult:
         person = actor.person_id
@@ -67,6 +69,10 @@ class SecuritiesService:
         audit.record(uow, actor, "securities_request.created", company_id=employment["company_id"], entity_type="securities_request",
                      entity_id=row["id"], pictures=len(KINDS), total_bytes=sum(infos[k].size_bytes for k in KINDS))
         uow.outbox.enqueue(employment["work_email"], "securities_request_received", {}, now)
+        who = uow.securities.get_for_desk(row["id"])
+        assert who is not None
+        self._alerts.securities_requested(uow, {"full_name": who["full_name"], "company_name": who["company_name"],
+                                                "employee_no": who["employee_no"]}, now)
         docs = uow.securities.documents_for([row["id"]])[row["id"]]
         return json_safe({"id": row["id"], "status": row["status"], "created_at": row["created_at"], "documents": docs})
 
