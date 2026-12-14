@@ -5,7 +5,7 @@ For demonstration and user acceptance testing only. The settings in `.env.demo` 
 ## Install once
 | What | Version | Notes |
 |---|---|---|
-| Python | 3.12 or newer | python.org |
+| Python | 3.12 or 3.13 | python.org. Do not use a brand new release (such as 3.15): some packages, like `lxml`, have no ready-made Windows build for it and pip then asks for a C++ compiler |
 | PostgreSQL | 16 | postgresql.org installer, or Docker (below) |
 | Node.js | 20.19 or newer (22 is fine) | nodejs.org, includes npm |
 | Git | any | to clone both repositories |
@@ -25,7 +25,7 @@ CREATE DATABASE lounge_demo OWNER lounge;
 ```bash
 git clone https://github.com/tahasheikh30/backend-Packages-Employees-Insurance-Lounge.git
 cd backend-Packages-Employees-Insurance-Lounge
-python -m venv .venv
+python -m venv .venv                # Windows: py -3.13 -m venv .venv
 . .venv/bin/activate                 # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt -r requirements-dev.txt   # dev file is needed: the demo data uses the test builders
 ```
