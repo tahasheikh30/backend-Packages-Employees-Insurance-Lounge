@@ -148,3 +148,47 @@ def test_a_document_cannot_belong_to_another_company_than_its_request(w):
     request(w)
     with pytest.raises(Exception, match="foreign key|violates"):
         f.run(w.conn, "UPDATE securities_documents SET company_id=%s", (w.b,))
+
+
+# ================================================================ the securities contact is told
+POC = "securities.desk@igi.example"
+
+
+def alert_rows(w: Claims):
+    return f.rows(w.conn, "SELECT recipient, payload::text FROM notifications_outbox WHERE template='staff_securities_request'")
+
+
+def test_the_securities_contact_is_emailed_once_when_an_account_is_requested(conn):
+    w = Claims(Env(conn, SECURITIES_EMAIL=POC))
+    first = request(w, key="poc-key-0001")
+    assert first.status_code == 201, first.text
+    assert request(w, key="poc-key-0001").status_code == 201                 # a retry is the same request, not a second alert
+    rows = alert_rows(w)
+    assert len(rows) == 1 and rows[0][0] == POC
+    sent = [m for m in w.env.notifier.sent if m[1] == "staff_securities_request"]
+    assert len(sent) == 1 and sent[0][0] == POC
+    mail = str(sent[0]).lower()
+    assert "amna" in mail and "alpha mills" in mail and "a1" in mail                   # who and which company
+    assert "zzpic" not in mail and "iban" not in mail and "cnic" not in mail       # never the pictures or identity numbers
+
+
+def test_no_alert_when_no_contact_is_set_and_the_employee_is_still_emailed(w):
+    assert request(w).status_code == 201
+    assert alert_rows(w) == []
+    assert w.mails("securities_request_received") == 1
+
+
+def test_a_refused_request_sends_no_alert(conn):
+    w = Claims(Env(conn, SECURITIES_EMAIL=POC))
+    assert request(w, key="poc-key-000a").status_code == 201
+    assert request(w, key="poc-key-000b").status_code == 409                     # one open request at a time
+    assert request(w, key="poc-key-000c", cnic_back=("front2.jpg", FRONT, "image/jpeg")).status_code in (409, 422)
+    assert len(alert_rows(w)) == 1
+
+
+def test_the_contact_setting_must_be_an_email_address():
+    from app.config import ConfigError, Settings
+    from tests.conftest import valid_env
+    bad = {**valid_env(), "SECURITIES_EMAIL": "not an address"}
+    with pytest.raises(ConfigError):
+        Settings.from_env(bad)

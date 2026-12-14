@@ -11,8 +11,8 @@ from app.repositories.unit_of_work import UnitOfWork
 
 
 class StaffAlerts:
-    def __init__(self, underwriting_email: str, claims_email: str) -> None:
-        self._default_underwriting, self._default_claims = underwriting_email, claims_email
+    def __init__(self, underwriting_email: str, claims_email: str, securities_email: str = "") -> None:
+        self._default_underwriting, self._default_claims, self._securities = underwriting_email, claims_email, securities_email
 
     def new_request(self, uow: UnitOfWork, application: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._default_underwriting)
@@ -31,6 +31,11 @@ class StaffAlerts:
         self._send(uow, to, "staff_claim_submitted", now, reference=claim["reference"],
                    employee=claim["employee_name"], company=claim["company_name"], product=claim["product_name"],
                    claim_type=claim["claim_type"])
+
+    def securities_requested(self, uow: UnitOfWork, employee: dict[str, Any], now: datetime) -> None:
+        """The IGI Securities contact, told that a request is waiting. Names who and where from, never the pictures."""
+        self._send(uow, self._securities, "staff_securities_request", now, employee=employee["full_name"],
+                   company=employee["company_name"], employee_no=employee["employee_no"])
 
     @staticmethod
     def _mailbox(uow: UnitOfWork, provider_id: UUID, column: str, default: str) -> str:

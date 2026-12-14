@@ -84,6 +84,7 @@ class Settings:
     smtp_password: str
     smtp_from: str
     underwriting_email: str   # where new-request and renewal alerts go; empty switches them off
+    securities_email: str     # where "new securities account request" alerts go; empty switches them off
     claims_email: str         # where submitted-claim alerts go; empty switches them off
     rate_limit_per_ip: int
     auth_rate_limit_per_ip: int
@@ -135,6 +136,7 @@ class Settings:
             smtp_from=env.get("SMTP_FROM", ""),
             underwriting_email=_mailbox(env, "UNDERWRITING_EMAIL"),
             claims_email=_mailbox(env, "CLAIMS_EMAIL"),
+            securities_email=_mailbox(env, "SECURITIES_EMAIL"),
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),

@@ -85,7 +85,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
     employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
     catalogue = CatalogueService(uow, clock)
-    alerts = StaffAlerts(settings.underwriting_email, settings.claims_email)
+    alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
@@ -101,7 +101,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         deductions=DeductionService(uow, clock),
         payroll=PayrollService(uow, clock),
         claims=ClaimService(uow, clock, alerts),
-        securities=SecuritiesService(uow, clock, cipher),
+        securities=SecuritiesService(uow, clock, cipher, alerts),
         sso=SsoService(uow, clock, tokens, saml, settings.saml.frontend_url if settings.saml else frontend_url) if saml else None,
         directory_sync=DirectorySyncService(uow, clock, directory, employees) if directory else None,
     )
