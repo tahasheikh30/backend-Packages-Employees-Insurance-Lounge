@@ -122,7 +122,7 @@ class UserCreateIn(Body):
     username: ShortText
     email: Text
     # Either a preset (a starting template) or an explicit list of privileges, never both.
-    preset: Literal["company_hr", "group_admin", "underwriter", "super_admin"] | None = None
+    preset: Literal["company_hr", "group_admin", "underwriter", "securities_desk", "super_admin"] | None = None
     privileges: list[PrivilegeIn] | None = Field(default=None, max_length=60)
     company_ids: list[UUID] = Field(default_factory=list, max_length=50)
     provider_ids: list[UUID] = Field(default_factory=list, max_length=20)
@@ -274,6 +274,11 @@ class ClaimIn(Body):
 
 
 class ClaimStatusIn(Body):
+    status: ShortText
+    note: StrictStr | None = Field(default=None, max_length=1000)
+
+
+class SecuritiesStatusIn(Body):
     status: ShortText
     note: StrictStr | None = Field(default=None, max_length=1000)
 

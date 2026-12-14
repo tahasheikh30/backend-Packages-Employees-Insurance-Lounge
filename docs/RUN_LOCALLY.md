@@ -67,6 +67,7 @@ npm run dev
 | `hr.alpha` | Staff | HR for Packages Ltd: employees, deductions, payroll files |
 | `hr.both` | Staff | HR with different rights per company |
 | `group` | Staff | Group administrator |
+| `sec.desk` | Staff | IGI Securities desk: opens the three pictures and moves account requests along |
 | `root` | Staff | Super admin: accounts, privileges, companies, providers, audit |
 
 Signing in is two steps: password, then the 6 digit code shown in the backend window.
@@ -77,8 +78,9 @@ Signing in is two steps: password, then the 6 digit code shown in the backend wi
 3. As `amna`: see the policy in My policies, make a claim and attach a document.
 4. As `uw.general`: move the claim through its stages.
 5. As `hr.alpha`: Deductions, pick next month, approve, then Payroll to generate the file.
-6. As `root`: Accounts and privileges, Audit log.
-7. Settings (gear icon): switch to dark mode, sign in on another browser and see it follow the account.
+6. As `amna`: open IGI Securities from the home page and send the three pictures. As `sec.desk`: Securities, open the pictures, start work, mark the account opened.
+7. As `root`: Accounts and privileges, Audit log.
+8. Settings (account menu): switch to dark mode, sign in on another browser and see it follow the account.
 
 ## Starting over
 Stop the server, then:

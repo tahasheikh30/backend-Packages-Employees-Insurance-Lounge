@@ -19,6 +19,7 @@ ALLOWED = {
     "dependents.py": {"_COLS", "extra", "suffix", "sets", "c"},                        # `c` comes from a fixed allow-list
     "applications.py": {"_COLS", "_FROM", "clause", "suffix", "_REVIEW_COLS", "_REVIEW_FROM", "' AND '.join(where)", "base"},
     "policies.py": {"_COLS", "_FROM", "suffix", "clause", "' AND '.join(where)"},
+    "securities.py": {"_DESK", "suffix"},                          # constant column and join list; constant FOR UPDATE suffix
     "claims.py": {"_COLS", "_FROM", "clause", "suffix", "' AND '.join(where)"},
     "deductions.py": {"clause"},
     "payroll.py": {"_META", "_FROM"},

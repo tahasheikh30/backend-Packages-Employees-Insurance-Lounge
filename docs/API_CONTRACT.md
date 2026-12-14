@@ -15,10 +15,10 @@
 | 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/users/{user_id}/reset-password` | Issue a new temporary password | `user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/auth/login` | Step 1: username and password; sends the email OTP | public | anyone | public |  |
-| 2 | POST | `/api/auth/logout` | End the session | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 2 | POST | `/api/auth/logout` | End the session | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 2 | POST | `/api/auth/otp/resend` | Resend the OTP (rate limited) | public | anyone | public |  |
 | 2 | POST | `/api/auth/otp/verify` | Step 2: verify the emailed OTP and receive the session token | public | anyone | public |  |
-| 2 | POST | `/api/auth/password/change` | Change own password (forced on first sign-in) | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 2 | POST | `/api/auth/password/change` | Change own password (forced on first sign-in) | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 2 | POST | `/api/auth/password/forgot` | Send a password-reset OTP (same answer for unknown accounts) | public | anyone | public |  |
 | 2 | POST | `/api/auth/password/reset` | Reset the password with the OTP | public | anyone | public |  |
 | 2 | GET | `/api/companies/{company_id}/employments` | Employees of one company | `employment.read` | company_hr, group_admin, super_admin | company |  |
@@ -27,8 +27,8 @@
 | 2 | PATCH | `/api/companies/{company_id}/employments/{employment_id}` | Edit an employee | `employment.manage` | company_hr, group_admin, super_admin | company |  |
 | 2 | POST | `/api/companies/{company_id}/employments/{employment_id}/deactivate` | Remove an employee (offboarding) | `employment.manage` | company_hr, group_admin, super_admin | company |  |
 | 2 | GET | `/api/hr/companies` | Companies the caller may manage | `employment.read` | company_hr, group_admin, super_admin | company |  |
-| 2 | GET | `/api/me` | Signed-in user, role and grants | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
-| 2 | GET | `/api/me/employments` | Own employments (one per company) with the details shown read-only on the purchase form | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 2 | GET | `/api/me` | Signed-in user, role and grants | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 2 | GET | `/api/me/employments` | Own employments (one per company) with the details shown read-only on the purchase form | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 3 | GET | `/api/applications` | Own applications | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications` | Submit a purchase request for underwriting review | `application.create_own` | employee | self | yes |
 | 3 | GET | `/api/applications/{application_id}` | One own application with status history | `application.read_own` | employee | self |  |
@@ -85,11 +85,14 @@
 | 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.read` | group_admin, super_admin | global |  |
 | 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.read` | group_admin, super_admin | global |  |
 | 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |
-| 6 | GET | `/api/me/preferences` | Own saved display choices (theme, density, text size, animations) | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
-| 6 | PATCH | `/api/me/preferences` | Save display choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, super_admin, underwriter | self |  |
+| 6 | GET | `/api/me/preferences` | Own saved display choices (theme, density, text size, animations) | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 6 | PATCH | `/api/me/preferences` | Save display choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/admin/permissions` | Everything that can be granted, with its scope kind, and the account presets | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/providers` | Providers with their underwriting and claims mailboxes | `provider.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/providers/{provider_id}` | Set a provider's underwriting and claims mailboxes | `provider.manage` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/users/{user_id}/privileges` | Read an account's privileges, each with its own scope | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
 | 7 | POST | `/api/policies/{policy_id}/renewal-request` | Ask for the policy to be renewed (emails underwriting) | `policy.renew_own` | employee | self | yes |
+| 7 | GET | `/api/securities-desk/requests` | IGI Securities account requests (open by default) | `securities.read` | securities_desk, super_admin | global |  |
+| 7 | GET | `/api/securities-desk/requests/{request_id}/pictures/{kind}` | Open one picture of a request (audited) | `securities.read` | securities_desk, super_admin | global |  |
+| 7 | POST | `/api/securities-desk/requests/{request_id}/status` | Move a request: in progress, opened, or not accepted with a reason | `securities.process` | securities_desk, super_admin | global |  |

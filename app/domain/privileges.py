@@ -32,6 +32,7 @@ class Preset(StrEnum):
     COMPANY_HR = "company_hr"
     GROUP_ADMIN = "group_admin"
     UNDERWRITER = "underwriter"
+    SECURITIES_DESK = "securities_desk"
     SUPER_ADMIN = "super_admin"
 
 
@@ -72,6 +73,9 @@ class Permission(StrEnum):
     DISCOUNT_MANAGE = "discount.manage"
     CLAIM_READ = "claim.read"
     CLAIM_PROCESS = "claim.process"
+    # Global: the IGI Securities desk (account-opening requests; not tied to a provider)
+    SECURITIES_READ = "securities.read"
+    SECURITIES_PROCESS = "securities.process"
     # Global: administration
     USER_READ = "user.read"
     USER_MANAGE = "user.manage"
@@ -123,6 +127,7 @@ IMPLIES: dict[Permission, frozenset[Permission]] = {
     P.PLAN_MANAGE: frozenset({P.PLAN_READ}),
     P.DISCOUNT_MANAGE: frozenset({P.PLAN_READ}),
     P.CLAIM_PROCESS: frozenset({P.CLAIM_READ}),
+    P.SECURITIES_PROCESS: frozenset({P.SECURITIES_READ}),
     P.PROVIDER_MANAGE: frozenset({P.PROVIDER_READ}),
     P.USER_MANAGE: frozenset({P.USER_READ}),
     P.COMPANY_MANAGE: frozenset({P.COMPANY_READ}),
@@ -217,6 +222,8 @@ def preset_grants(preset: Preset, company_ids: frozenset[UUID] | set[UUID] = fro
         return [Grant(p, targets=providers) for p in _UNDERWRITING] + [Grant(P.CATALOGUE_READ, everything=True)]
     if companies or providers:
         raise ValidationFailed("This preset is not limited to companies or providers")
+    if preset is Preset.SECURITIES_DESK:
+        return [Grant(p, everything=True) for p in (P.SECURITIES_READ, P.SECURITIES_PROCESS)]
     if preset is Preset.GROUP_ADMIN:
         return ([Grant(p, everything=True) for p in (*_HR, P.AUDIT_READ, *_GROUP_GLOBAL, P.PROVIDER_READ, P.PROVIDER_MANAGE)]
                 + [Grant(P.CATALOGUE_READ, everything=True)])
