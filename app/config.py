@@ -84,7 +84,7 @@ class Settings:
     smtp_password: str
     smtp_from: str
     underwriting_email: str   # where new-request and renewal alerts go; empty switches them off
-    securities_email: str     # where "new securities account request" alerts go; empty switches them off
+    securities_email: str     # where securities-account alerts go until an administrator saves one in the portal; empty = off
     claims_email: str         # where submitted-claim alerts go; empty switches them off
     rate_limit_per_ip: int
     auth_rate_limit_per_ip: int

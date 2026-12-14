@@ -35,7 +35,7 @@ The employee's details already come from SAP and the employee record, so the req
 
 ### The securities desk
 
-When an employee sends a request, the address in `SECURITIES_EMAIL` gets one alert (who, employee number, company; never the pictures). Leave it empty to switch the alert off.
+When an employee sends a request, the securities contact gets one alert (who, employee number, company; never the pictures). The address is set in the staff portal (Providers, "Shared mailboxes"); `SECURITIES_EMAIL` is only the starting value. Empty switches the alert off.
 
 Staff with the `securities_desk` preset (or a super admin) hold `securities.read` and `securities.process`. These are global, not tied to a provider or company, because IGI Securities is one desk.
 

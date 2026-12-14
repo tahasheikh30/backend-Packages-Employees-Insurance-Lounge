@@ -15,27 +15,36 @@ class StaffAlerts:
         self._default_underwriting, self._default_claims, self._securities = underwriting_email, claims_email, securities_email
 
     def new_request(self, uow: UnitOfWork, application: dict[str, Any], now: datetime) -> None:
-        to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._default_underwriting)
+        to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._uw_default(uow))
         self._send(uow, to, "staff_new_request", now, reference=application["id"],
                    employee=application["employee_name"], company=application["company_name"],
                    product=application["product_name"], plan=application["plan_name"])
 
     def renewal_request(self, uow: UnitOfWork, policy: dict[str, Any], who: dict[str, Any], now: datetime) -> None:
-        to = self._mailbox(uow, who["provider_id"], "underwriting_email", self._default_underwriting)
+        to = self._mailbox(uow, who["provider_id"], "underwriting_email", self._uw_default(uow))
         self._send(uow, to, "staff_renewal_request", now, policy_number=policy["policy_number"],
                    employee=who["employee_name"], company=who["company_name"], product=policy["product_name"],
                    plan=policy["plan_name"], end_date=policy["end_date"].isoformat())
 
     def claim_submitted(self, uow: UnitOfWork, claim: dict[str, Any], now: datetime) -> None:
-        to = self._mailbox(uow, claim["routed_provider_id"], "claims_email", self._default_claims)
+        to = self._mailbox(uow, claim["routed_provider_id"], "claims_email", self._saved(uow, "default_claims_email", self._default_claims))
         self._send(uow, to, "staff_claim_submitted", now, reference=claim["reference"],
                    employee=claim["employee_name"], company=claim["company_name"], product=claim["product_name"],
                    claim_type=claim["claim_type"])
 
     def securities_requested(self, uow: UnitOfWork, employee: dict[str, Any], now: datetime) -> None:
         """The IGI Securities contact, told that a request is waiting. Names who and where from, never the pictures."""
-        self._send(uow, self._securities, "staff_securities_request", now, employee=employee["full_name"],
+        to = self._saved(uow, "securities_email", self._securities)
+        self._send(uow, to, "staff_securities_request", now, employee=employee["full_name"],
                    company=employee["company_name"], employee_no=employee["employee_no"])
+
+    def _uw_default(self, uow: UnitOfWork) -> str:
+        return self._saved(uow, "default_underwriting_email", self._default_underwriting)
+
+    @staticmethod
+    def _saved(uow: UnitOfWork, key: str, environment: str) -> str:
+        """What an administrator saved in the portal (empty means off); the environment value only when nothing was saved."""
+        return uow.settings.all().get(key, environment)
 
     @staticmethod
     def _mailbox(uow: UnitOfWork, provider_id: UUID, column: str, default: str) -> str:

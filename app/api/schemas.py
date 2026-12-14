@@ -110,6 +110,17 @@ class ProviderMailboxesIn(Body):
     claims_email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254), AfterValidator(_no_control)] | None = None
 
 
+_Mailbox = Annotated[str, StringConstraints(strip_whitespace=True, max_length=254), AfterValidator(_no_control)]
+
+
+class MailboxesIn(Body):
+    """Any field may be left out to keep it as it is; an empty string switches that alert off."""
+
+    default_underwriting_email: _Mailbox | None = None
+    default_claims_email: _Mailbox | None = None
+    securities_email: _Mailbox | None = None
+
+
 class PrivilegeIn(Body):
     """One permission and its own scope: everything, or a list of companies (or providers, depending on the permission)."""
 
