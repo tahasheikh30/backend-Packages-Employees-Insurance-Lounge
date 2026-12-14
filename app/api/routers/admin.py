@@ -47,6 +47,17 @@ def set_provider_mailboxes(provider_id: UUID, body: s.ProviderMailboxesIn,
                                           claims_email=body.claims_email)
 
 
+@router.get("/mailboxes")
+def get_mailboxes(user: CurrentUser = Depends(require(Permission.INTEGRATION_READ)), c: Container = Depends(container)) -> dict[str, str]:
+    return c.admin.get_mailboxes(user)
+
+
+@router.patch("/mailboxes")
+def set_mailboxes(body: s.MailboxesIn, user: CurrentUser = Depends(require(Permission.INTEGRATION_MANAGE)),
+                  c: Container = Depends(container)) -> dict[str, str]:
+    return c.admin.set_mailboxes(user, body.model_dump())
+
+
 @router.get("/users")
 def list_users(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=1_000_000),
                kind: Literal["staff", "employee"] | None = Query(default=None),

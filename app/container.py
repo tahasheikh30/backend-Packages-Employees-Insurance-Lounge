@@ -89,7 +89,9 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
-        admin=AdminService(uow, clock, hasher),
+        admin=AdminService(uow, clock, hasher, {"default_underwriting_email": settings.underwriting_email,
+                                                "default_claims_email": settings.claims_email,
+                                                "securities_email": settings.securities_email}),
         employees=employees,
         notifications=NotificationService(uow, clock, notifier),
         catalogue=catalogue,

@@ -59,8 +59,11 @@ def _names(grants: list[Grant]) -> list[str]:
 
 
 class AdminService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher,
+                 mailbox_defaults: dict[str, str] | None = None) -> None:
         self._uow, self._clock, self._hasher = uow, clock, hasher
+        # What the environment says, shown until an administrator saves a value.
+        self._mailbox_defaults = mailbox_defaults or {"default_underwriting_email": "", "default_claims_email": "", "securities_email": ""}
 
     # ------------------------------------------------------------------ catalogue of what can be granted
     @staticmethod
@@ -171,6 +174,28 @@ class AdminService:
             audit.record(uow, actor, "provider.mailboxes_changed", entity_type="provider", entity_id=provider_id,
                          underwriting_set=bool(uw), claims_set=bool(cl))
             return _provider_view({**provider, "underwriting_email": uw, "claims_email": cl})
+
+    # ------------------------------------------------------------------ shared alert mailboxes
+    def get_mailboxes(self, actor: CurrentUser) -> dict[str, str]:
+        actor.require(Permission.INTEGRATION_READ)
+        with self._uow() as uow:
+            return self._mailbox_view(uow)
+
+    def set_mailboxes(self, actor: CurrentUser, changes: dict[str, str | None]) -> dict[str, str]:
+        actor.require(Permission.INTEGRATION_MANAGE)
+        now = self._clock.now()
+        with self._uow() as uow:
+            changed = {k: _mailbox(v) for k, v in changes.items() if v is not None}
+            for key, value in changed.items():
+                uow.settings.set(key, value, actor.id, now)
+            # Which settings changed and whether each is now on or off; never the addresses.
+            audit.record(uow, actor, "settings.mailboxes_changed", entity_type="system_settings",
+                         **{k: ("set" if v else "cleared") for k, v in changed.items()})
+            return self._mailbox_view(uow)
+
+    def _mailbox_view(self, uow: UnitOfWork) -> dict[str, str]:
+        saved = uow.settings.all()
+        return {k: saved.get(k, env) for k, env in self._mailbox_defaults.items()}
 
     # ------------------------------------------------------------------ privileges
     def get_privileges(self, actor: CurrentUser, user_id: UUID) -> dict[str, Any]:
