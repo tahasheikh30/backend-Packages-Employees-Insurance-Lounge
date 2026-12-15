@@ -22,11 +22,6 @@ class ValidationFailed(AppError):
     code = "validation_failed"
 
 
-class BadRequest(AppError):
-    status_code = 400
-    code = "bad_request"
-
-
 class Unauthorized(AppError):
     status_code = 401
     code = "unauthorized"
@@ -50,11 +45,6 @@ class Conflict(AppError):
 class RateLimited(AppError):
     status_code = 429
     code = "rate_limited"
-
-
-class BadGateway(AppError):
-    status_code = 502
-    code = "bad_gateway"
 
 
 class DirectoryUnavailable(Exception):

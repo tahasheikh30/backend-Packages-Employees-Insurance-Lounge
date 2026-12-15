@@ -160,9 +160,6 @@ class ApplicationRepository(Repository):
             == 1
         )
 
-    def has_consent(self, application_id: UUID) -> bool:
-        return bool(self._scalar("SELECT EXISTS (SELECT 1 FROM deduction_consents WHERE application_id=%s)", (application_id,)))
-
     # ------------------------------------------------------------------ HR
     def enrollments(self, scope: AccessScope, company_id: UUID, *, statuses: tuple[str, ...], q: str | None, limit: int, offset: int
                     ) -> tuple[list[dict[str, Any]], int]:

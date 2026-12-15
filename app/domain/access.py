@@ -11,11 +11,9 @@ from uuid import UUID
 
 from app.domain.errors import Forbidden
 from app.domain.privileges import (
-    DIMENSION,
     EMPLOYEE_PERMISSIONS,
     STAFF_BASELINE,
     AccountKind,
-    Dimension,
     Grant,
     Permission,
 )
@@ -137,24 +135,6 @@ class CurrentUser:
             return AccessScope.nothing()
         return AccessScope.only(self.employment_company_ids)
 
-    def visible_company_scope(self) -> AccessScope:
-        """Every company this user can see through at least one company-scoped permission (for pickers and lists)."""
-        if not self.is_active:
-            return AccessScope.nothing()
-        if self.kind is AccountKind.EMPLOYEE:
-            return AccessScope.only(self.employment_company_ids)
-        ids: set[UUID] = set()
-        for permission, grant in self.grants.items():
-            if DIMENSION[permission] is not Dimension.COMPANY:
-                continue
-            if grant.everything:
-                return AccessScope.everything()
-            ids |= grant.targets
-        return AccessScope.only(ids)
-
     def assert_provider_access(self, permission: Permission, provider_id: UUID) -> None:
         if not self.provider_scope(permission).includes(provider_id):
             raise Forbidden("You are not assigned to this provider")
-
-    def owns_person(self, person_id: UUID) -> bool:
-        return self.person_id is not None and self.person_id == person_id

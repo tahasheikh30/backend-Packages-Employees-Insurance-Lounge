@@ -187,6 +187,7 @@ class AuthService:
         last = uow.otp.latest_created_at(user.id, purpose)
         if enforce_resend and last is not None and (now - last).total_seconds() < p.resend_seconds:
             raise RateLimited("Please wait a moment before asking for another code")
+        uow.otp.purge_old(now)           # codes are useless after minutes; keep two days for support, not forever
         uow.otp.burn_open(user.id, purpose, now)
         challenge_id, code = uuid4(), generate_code()
         uow.otp.create(challenge_id, user.id, purpose, hash_code(code, challenge_id, self._otp_key), now,

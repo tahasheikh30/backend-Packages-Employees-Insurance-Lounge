@@ -23,9 +23,6 @@ class DependentRepository(Repository):
             return []
         return self._all(f"SELECT {_COLS} FROM dependents WHERE person_id=%s AND is_active AND id = ANY(%s::uuid[])", (person_id, ids))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
-    def count_active(self, person_id: UUID) -> int:
-        return self._scalar("SELECT count(*) FROM dependents WHERE person_id=%s AND is_active", (person_id,))
-
     def create(
         self,
         *,
