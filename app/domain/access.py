@@ -41,10 +41,6 @@ class AccessScope:
     def is_unrestricted(self) -> bool:
         return self.company_ids is None
 
-    @property
-    def is_empty(self) -> bool:
-        return self.company_ids is not None and not self.company_ids
-
     def includes(self, company_id: UUID) -> bool:
         return self.company_ids is None or company_id in self.company_ids
 

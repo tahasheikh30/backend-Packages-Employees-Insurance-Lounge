@@ -35,9 +35,6 @@ class Money:
     def __sub__(self, other: Money) -> Money:
         return Money(self.amount - other.amount)
 
-    def times(self, factor: Decimal | int | str) -> Money:
-        return Money(self.amount * Decimal(factor))
-
     def percent(self, pct: Decimal | int | str) -> Money:
         return Money(self.amount * Decimal(pct) / Decimal(100))
 

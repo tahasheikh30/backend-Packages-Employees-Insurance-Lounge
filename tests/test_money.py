@@ -40,9 +40,8 @@ def test_discount_edges():
     assert Money.of(100).apply_discount(100) == Money.of(0)
 
 
-def test_percent_and_times():
+def test_percent():
     assert Money.of(3_200_000).percent("1.5") == Money.of(48000)
-    assert Money.of("2400").times(3) == Money.of(7200)
 
 
 @pytest.mark.parametrize("amount,parts", [("100", 3), ("0.01", 4), ("12345.67", 12), ("5", 1), ("9999999.99", 7)])
