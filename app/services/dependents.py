@@ -10,7 +10,7 @@ from uuid import UUID
 from app.domain.access import CurrentUser
 from app.domain.employee_master import masked_id
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
-from app.domain.people import MAX_DEPENDENTS, check_dependent, clean_name, normalise_id_number
+from app.domain.people import MAX_DEPENDENTS, MAX_PARENTS, check_dependent, clean_name, normalise_id_number
 from app.domain.ports import BlindIndexer, Clock, FieldEncryptor
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -57,6 +57,8 @@ class DependentService:
                 raise Conflict("This dependent is already on your list")
             if relation == "spouse" and any(d["relation"] == "spouse" for d in existing):
                 raise Conflict("You already have a spouse on your list")
+            if relation == "parent" and sum(d["relation"] == "parent" for d in existing) >= MAX_PARENTS:
+                raise Conflict(f"You can list at most {MAX_PARENTS} parents")
             dep_id = uow.dependents.create(
                 person_id=person, relation=relation, full_name=name, dob=dob, id_enc=enc, id_bidx=bidx, id_last4=last4
             )

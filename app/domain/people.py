@@ -1,4 +1,4 @@
-"""Small rules about people: ages and dependents."""
+"""Small rules about people: ages and dependents (a spouse, children and up to two parents)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,9 @@ from typing import Any
 
 from app.domain.errors import ValidationFailed
 
-RELATIONS = ("spouse", "child")
+RELATIONS = ("spouse", "child", "parent")
 MAX_DEPENDENTS = 8
+MAX_PARENTS = 2
 _FORMULA = ("=", "+", "-", "@")
 
 
@@ -26,12 +27,14 @@ def clean_name(value: Any, field: str = "full_name") -> str:
 
 def check_dependent(relation: str, dob: date, today: date) -> None:
     if relation not in RELATIONS:
-        raise ValidationFailed("Relation must be spouse or child")
+        raise ValidationFailed("Relation must be spouse, child or parent")
     age = age_on(dob, today)
     if dob > today or age > 100:
         raise ValidationFailed("Date of birth is not plausible")
     if relation == "spouse" and age < 18:
         raise ValidationFailed("A spouse must be at least 18")
+    if relation == "parent" and age < 18:
+        raise ValidationFailed("A parent must be at least 18")
     if relation == "child" and age > 30:
         raise ValidationFailed("A child dependent must be 30 or younger")
 

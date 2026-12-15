@@ -56,7 +56,7 @@ def test_an_id_number_is_optional(s):
 
 
 @pytest.mark.parametrize("over", [
-    {"relation": "parent"}, {"relation": "friend"}, {"full_name": ""}, {"full_name": "x"}, {"full_name": "=cmd()"}, {"full_name": "a\x00b"},
+    {"relation": "friend"}, {"relation": "parent", "date_of_birth": "2020-01-01"}, {"full_name": ""}, {"full_name": "x"}, {"full_name": "=cmd()"}, {"full_name": "a\x00b"},
     {"full_name": "n" * 121}, {"date_of_birth": "2999-01-01"}, {"date_of_birth": "1900-01-01"}, {"date_of_birth": "not-a-date"},
     {"relation": "spouse", "date_of_birth": "2020-01-01"}, {"id_number": "123"}, {"id_number": "abcdefghijklm"}, {"id_number": "42101-1234567-12"},
 ])
@@ -76,6 +76,16 @@ def test_duplicates_and_a_second_spouse_are_refused(s):
     sp = {"relation": "spouse", "date_of_birth": str(s.env.dob_for_age(33))}
     assert s.add(full_name="Hira Khan", **sp).status_code == 201
     assert s.add(full_name="Another Person", **sp).status_code == 409
+
+
+def test_parents_can_be_added_up_to_two(s):
+    pa = {"relation": "parent", "date_of_birth": str(s.env.dob_for_age(62))}
+    r = s.add(full_name="Rashid Khan", **pa)
+    assert r.status_code == 201 and r.json()["relation"] == "parent"
+    assert s.add(full_name="Rashid Khan", **pa).status_code == 409
+    assert s.add(full_name="Nasreen Khan", **pa).status_code == 201
+    assert s.add(full_name="Third Parent", **pa).status_code == 409
+    assert sorted(d["relation"] for d in s.env.client.get("/api/dependents", headers=s.a).json()) == ["parent", "parent"]
 
 
 def test_at_most_eight_dependents(s):

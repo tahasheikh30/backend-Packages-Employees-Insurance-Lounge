@@ -25,7 +25,7 @@
 20. The price, discount and answers are snapshotted on the application; later rate changes never alter an existing request.
 21. Creating an application is idempotent (`Idempotency-Key`); an employee may withdraw until it is issued.
 22. Handset and term life are priced and deducted monthly, travel per trip (one deduction), motor and health yearly (monthly, quarterly, half-yearly or annual deductions).
-23. Family health ages count on the next birthday; adults 18 to 64, children 2 to 24; at most 8 dependents, one spouse.
+23. Family health ages count on the next birthday; adults 18 to 64, children 2 to 24; at most 8 dependents, one spouse and two parents (a parent is priced in the adult band).
 24. Plans and rate tables are edited by underwriters within their provider grants; plans are retired, never deleted.
 
 25. Approving an application creates its policy in `pending_number`. The underwriter issues it by entering the policy number and dates (there is no integration with the issuing systems). Issue needs the employee's consent and is idempotent. Policy numbers are unique per provider.
