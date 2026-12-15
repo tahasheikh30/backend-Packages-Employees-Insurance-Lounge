@@ -5,6 +5,7 @@
 .env
 .env.*
 !.env.example
+demo
 tests
 scripts
 docs

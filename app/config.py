@@ -117,7 +117,7 @@ class Settings:
         field_key = _key(env.get("FIELD_ENCRYPTION_KEY"), "FIELD_ENCRYPTION_KEY")
         blind_key = _key(env.get("BLIND_INDEX_KEY"), "BLIND_INDEX_KEY")
         if environment not in _LOCAL and (field_key in PUBLIC_DEMO_KEYS or blind_key in PUBLIC_DEMO_KEYS):
-            raise ConfigError("FIELD_ENCRYPTION_KEY or BLIND_INDEX_KEY is one of the public demo keys from .env.demo; generate your own")
+            raise ConfigError("FIELD_ENCRYPTION_KEY or BLIND_INDEX_KEY is one of the public demo keys (demo/demo.env); generate your own")
         return cls(
             environment=environment,
             database_url=url,
@@ -174,7 +174,7 @@ def _int(env: Mapping[str, str], name: str, default: int, lo: int, hi: int) -> i
 
 
 _LOCAL = {"test", "development"}
-# The keys in .env.demo and in the test suite. They are public, so a real deployment must never use them.
+# The keys in demo/demo.env and in the test suite. They are public, so a real deployment must never use them.
 PUBLIC_DEMO_KEYS = frozenset({b"k" * 32, b"b" * 32})
 _SAML_REQUIRED = ("SAML_IDP_SSO_URL", "SAML_IDP_ENTITY_ID", "SAML_IDP_CERT", "SAML_SP_ENTITY_ID", "SAML_ACS_URL", "SSO_FRONTEND_URL")
 _SF_REQUIRED = ("SF_API_BASE_URL", "SF_COMPANY_ID", "SF_CLIENT_ID", "SF_API_USER", "SF_SIGNING_KEY", "SF_SIGNING_CERT")

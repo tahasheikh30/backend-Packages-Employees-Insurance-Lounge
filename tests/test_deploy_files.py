@@ -47,9 +47,25 @@ def test_production_image_leaves_out_demo_and_test_files():
 
 
 def test_demo_settings_are_labelled_and_the_template_has_no_demo_keys():
-    demo = (ROOT / ".env.demo").read_text()
+    demo = (ROOT / "demo" / "demo.env").read_text()
     assert "Never use for real data" in demo
     template = (ROOT / ".env.example").read_text()
     for key in ("FIELD_ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
         demo_value = next(line.split("=", 1)[1] for line in demo.splitlines() if line.startswith(key + "="))
         assert demo_value not in template
+
+
+def test_demo_keys_and_password_exist_only_inside_the_demo_folder():
+    """So that deleting demo/ removes every trace of the public keys and the shared sample password."""
+    import base64
+    needles = [base64.b64encode(b"k" * 32).decode(), base64.b64encode(b"b" * 32).decode(), "Sup3r-Secret-pw"]
+    # scripts/, tests/ and .github/ are developer tooling (CI runs the tests with these public keys). None of it is in the image.
+    skip = {"demo", "tests", "scripts", ".github", ".git", ".venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".import_linter_cache", "docs"}
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or skip & set(path.relative_to(ROOT).parts) or path.suffix in {".pyc"}:
+            continue
+        text = path.read_text(errors="ignore")
+        for n in needles:
+            assert n not in text, f"{path.relative_to(ROOT)} contains a demo secret; it belongs in demo/ only"
+    assert (ROOT / "demo" / "demo_data.py").exists() and (ROOT / "demo" / "demo.env").exists()
+    assert not (ROOT / ".env.demo").exists() and not (ROOT / "scripts" / "demo_data.py").exists()

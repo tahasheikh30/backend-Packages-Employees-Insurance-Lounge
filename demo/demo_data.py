@@ -1,11 +1,14 @@
-"""Demo and UAT data for a LOCAL machine: two companies, employees, and one account per kind of staff.
+"""Delete the whole demo/ folder before going live.
 
-Run after `alembic upgrade head` and `python -m app.seed --illustrative`, using the settings in `.env.demo`:
-    python scripts/demo_data.py
+Demo and UAT data for a LOCAL machine: two companies, employees, and one account per kind of staff.
+
+Run after `alembic upgrade head` and `python -m app.seed --illustrative`, using the settings in `demo/demo.env`:
+    python demo/demo_data.py
 
 DEMO ONLY, and safe to run again: it adds whatever is missing and leaves everything else alone (a changed password stays changed).
-It refuses to run unless the app uses exactly the public keys in `.env.demo`, and refuses a database that holds any company or
-account other than its own samples, so it cannot be pointed at real data by mistake. Every sample account has the password printed at the end.
+It refuses to run unless the app uses exactly the public keys in `demo/demo.env`, and refuses a database that holds any company or
+account other than its own samples, so it cannot be pointed at real data by mistake.
+Every sample account has the password printed at the end.
 """
 from __future__ import annotations
 

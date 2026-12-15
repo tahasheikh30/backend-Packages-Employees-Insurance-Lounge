@@ -6,7 +6,7 @@ import base64
 import pytest
 
 from app.core.hasher import BcryptHasher
-from scripts import demo_data
+from demo import demo_data
 from tests import factories as f
 from tests.conftest import valid_env
 

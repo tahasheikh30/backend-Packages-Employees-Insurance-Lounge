@@ -156,7 +156,7 @@ def test_clock_skew_is_bounded():
 def test_production_refuses_the_public_demo_keys():
     base = {**valid_env(), "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"}
     with pytest.raises(ConfigError, match="demo"):
-        Settings.from_env(base)                                    # valid_env() uses the same keys as .env.demo
+        Settings.from_env(base)                                    # valid_env() uses the same keys as demo/demo.env
     for name in ("FIELD_ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
         other = {**base, "FIELD_ENCRYPTION_KEY": base64.b64encode(b"r" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}
         other[name] = valid_env()[name]                           # even one demo key is enough to refuse
