@@ -1,0 +1,17 @@
+# Nothing in this list belongs in a production image. The demo settings hold public keys and the demo loader creates accounts with a
+# well-known password, so neither may ever be shipped.
+.git
+.github
+.env
+.env.*
+!.env.example
+demo
+tests
+scripts
+docs
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.import_linter_cache
+.venv

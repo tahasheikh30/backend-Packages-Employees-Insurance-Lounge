@@ -1,6 +1,6 @@
 # Run the whole application on a laptop (demo and UAT)
 
-For demonstration and user acceptance testing only. The settings in `.env.demo` use public keys on purpose, so never put real data in this database.
+For demonstration and user acceptance testing only. The settings in `demo/demo.env` use public keys on purpose, so never put real data in this database.
 
 ## Install once
 | What | Version | Notes |
@@ -31,21 +31,23 @@ pip install -r requirements.txt -r requirements-dev.txt   # dev file is needed: 
 ```
 Load the demo settings into this terminal (every new terminal needs this again):
 ```bash
-set -a; . ./.env.demo; set +a        # macOS, Linux, Git Bash
+set -a; . ./demo/demo.env; set +a        # macOS, Linux, Git Bash
 ```
 ```powershell
 # Windows PowerShell
-Get-Content .env.demo | Where-Object { $_ -match '^[A-Za-z_]+=' } | ForEach-Object { $k,$v = $_ -split '=',2; Set-Item "env:$k" $v }
+Get-Content demo\demo.env | Where-Object { $_ -match '^[A-Za-z_]+=' } | ForEach-Object { $k,$v = $_ -split '=',2; Set-Item "env:$k" $v }
 ```
 Create the tables, load the catalogue and the sample people, then start the server:
 ```bash
 alembic upgrade head
 python -m app.seed --illustrative    # products, plans and rates (illustrative placeholders)
-python scripts/demo_data.py          # two companies, employees and staff accounts
+python demo/demo_data.py             # two companies, employees and staff accounts (safe to run again)
 uvicorn app.main:app --port 8000
 ```
 Leave it running. Emailed sign-in codes are printed in this window (look for `Your sign-in code is ...`).
 API reference: http://localhost:8000/api/docs
+
+These steps are for a laptop only. For a real server see `GO_LIVE.md`.
 
 ## 3. Frontend (terminal 2)
 ```bash

@@ -108,6 +108,13 @@ class UserRepository(Repository):
             "SELECT count(*) FROM user_privileges p JOIN users u ON u.id = p.user_id "
             "WHERE p.permission = 'privilege.manage' AND p.all_targets AND u.is_active")
 
+    def any_staff_exists(self) -> bool:
+        return self._scalar("SELECT EXISTS (SELECT 1 FROM users WHERE kind = 'staff')") is True
+
+    def lock_first_admin(self) -> None:
+        """Two people running the first-admin command at the same moment must not both succeed."""
+        self._exec("SELECT pg_advisory_xact_lock(7305001)")
+
     def lock_privilege_managers(self) -> None:
         """Serialises changes to the holders of privilege.manage so two admins cannot remove each other at once."""
         self._all("SELECT user_id FROM user_privileges WHERE permission = 'privilege.manage' ORDER BY user_id FOR UPDATE")

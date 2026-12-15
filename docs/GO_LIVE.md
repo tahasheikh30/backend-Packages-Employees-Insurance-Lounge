@@ -1,0 +1,27 @@
+# Going live
+
+What separates a laptop demo from a real deployment, and the steps to take the second path. The demo files are for local machines only.
+
+## What is demo-only
+**Delete the `demo/` folder.** It holds all of it, and a test fails if a demo key appears anywhere outside it (and the tests).
+
+| In `demo/` | What it is | Why it must stay off a server |
+| --- | --- | --- |
+| `demo.env` | Settings with fixed, public encryption keys and the console notifier | Anyone who reads the repository knows these keys |
+| `demo_data.py` | Creates sample companies, employees and staff accounts, all with one well-known password | Those accounts would be open to anyone |
+
+Separately, `python -m app.seed --illustrative` loads a placeholder catalogue with made-up rates. It is a command you choose to run, so just do not run it on a real system. The `tests/` folder is for developers and is not part of the image.
+
+Three things stop them reaching production:
+1. `.dockerignore` keeps `demo/`, `.env.*`, `tests/`, `scripts/` and `docs/` out of the image, so the demo loader and its test helpers are not there to run.
+2. With `ENVIRONMENT=production` (the default) the app **refuses to start** if either encryption key is one of the public demo keys.
+3. `demo/demo_data.py` refuses to run without the demo keys, and refuses any database that holds an account or company other than its own samples.
+
+## Steps
+1. **Real settings.** Copy `.env.example` into your secret store (not into git). Set `ENVIRONMENT=production`, a new `JWT_SECRET`, new `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY` (each `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`), the real `DATABASE_URL`, `CORS_ORIGINS`, and `SMTP_*` with `NOTIFIER=smtp`. Keep the two encryption keys somewhere safe: lose them and encrypted fields (CNICs, bank details) cannot be read again.
+2. **Create the tables.** `alembic upgrade head`.
+3. **Real catalogue.** Load IGI's real providers, products and plans through the portal (Providers page, plans). Do not run `--illustrative`.
+4. **First administrator.** `python -m app.bootstrap --username <name> --email <address>`. It asks for the password twice at a hidden prompt and works only while no staff account exists. Further administrators, desk staff and HR users are created in the portal (Accounts).
+5. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.
+6. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
+7. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).

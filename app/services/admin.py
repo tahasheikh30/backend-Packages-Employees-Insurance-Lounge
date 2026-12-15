@@ -29,8 +29,8 @@ from app.domain.records import UserRecord
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
-_USERNAME = re.compile(r"^[a-z0-9][a-z0-9._@-]{2,79}$")
-_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._@-]{2,79}$")
+EMAIL_PATTERN = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 _CODE = re.compile(r"^[a-z0-9-]{2,40}$")
 
 
@@ -45,7 +45,7 @@ def _provider_view(p: dict[str, Any]) -> dict[str, Any]:
 def _mailbox(value: str) -> str:
     """An empty string clears the address; anything else must be exactly one valid address."""
     value = value.strip().lower()
-    if value and (len(value) > 254 or not _EMAIL.match(value)):
+    if value and (len(value) > 254 or not EMAIL_PATTERN.match(value)):
         raise ValidationFailed("Mailbox must be a single valid email address")
     return value
 
@@ -97,9 +97,9 @@ class AdminService:
         check_shape(grants)
         self._check_can_grant(actor, grants)
         username, email = username.strip().lower(), email.strip().lower()
-        if not _USERNAME.match(username):
+        if not USERNAME_PATTERN.match(username):
             raise ValidationFailed("Username must be 3 to 80 characters: letters, digits and . _ @ -")
-        if len(email) > 254 or not _EMAIL.match(email):
+        if len(email) > 254 or not EMAIL_PATTERN.match(email):
             raise ValidationFailed("Email is not valid")
         temp = generate_temporary_password()
         with self._uow() as uow:
@@ -123,7 +123,7 @@ class AdminService:
             target = self._target(uow, actor, user_id)
             if email is not None:
                 email = email.strip().lower()
-                if len(email) > 254 or not _EMAIL.match(email):
+                if len(email) > 254 or not EMAIL_PATTERN.match(email):
                     raise ValidationFailed("Email is not valid")
                 other = uow.users.find_by_email(email)
                 if other and other.id != user_id:

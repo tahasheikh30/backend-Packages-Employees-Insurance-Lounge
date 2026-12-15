@@ -1,0 +1,81 @@
+"""The demo loader is for laptops: it must be safe to run twice and must never touch a database holding real people."""
+from __future__ import annotations
+
+import base64
+
+import pytest
+
+from app.core.hasher import BcryptHasher
+from demo import demo_data
+from tests import factories as f
+from tests.conftest import valid_env
+
+HASHER = BcryptHasher(4)
+
+
+@pytest.fixture
+def conn(conn):
+    f.provider(conn, "igi-general")
+    f.provider(conn, "igi-life", "life")
+    return conn
+
+
+def counts(conn):
+    return [f.one(conn, f"SELECT count(*) FROM {t}") for t in ("companies", "persons", "employments", "users", "user_privileges", "payroll_export_formats")]
+
+
+def test_loads_the_sample_people_and_accounts(conn):
+    demo_data.load(conn, HASHER)
+    names = {r[0] for r in f.rows(conn, "SELECT username FROM users")}
+    assert {"amna", "bilal", "root", "sec.desk", "uw.general", "hr.both"} <= names
+    assert f.one(conn, "SELECT count(*) FROM companies") == 2
+
+
+def test_running_twice_changes_nothing(conn):
+    demo_data.load(conn, HASHER)
+    first = counts(conn)
+    demo_data.load(conn, HASHER)
+    assert counts(conn) == first
+
+
+def test_a_second_run_adds_what_an_older_run_was_missing(conn):
+    demo_data.load(conn, HASHER)
+    f.run(conn, "DELETE FROM users WHERE username='sec.desk'")
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT count(*) FROM users WHERE username='sec.desk'") == 1
+    uid = f.one(conn, "SELECT id FROM users WHERE username='sec.desk'")
+    assert f.one(conn, "SELECT count(*) FROM user_privileges WHERE user_id=%s", (uid,)) > 0
+
+
+def test_does_not_reset_a_password_someone_changed(conn):
+    demo_data.load(conn, HASHER)
+    f.run(conn, "UPDATE users SET password_hash='changed' WHERE username='root'")
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT password_hash FROM users WHERE username='root'") == "changed"
+
+
+@pytest.mark.parametrize("sql", [
+    "INSERT INTO users (username,email,kind,password_hash) VALUES ('real.admin','real@packages.example.org','staff','x')",
+    "INSERT INTO companies (code,name) VALUES ('real-co','Real Co')",
+])
+def test_refuses_a_database_that_holds_anything_else(conn, sql):
+    f.run(conn, sql)
+    before = counts(conn)
+    with pytest.raises(demo_data.NotADemoDatabase):
+        demo_data.load(conn, HASHER)
+    assert counts(conn) == before
+
+
+def test_says_so_when_the_catalogue_is_missing(conn):
+    f.run(conn, "DELETE FROM providers")
+    with pytest.raises(demo_data.NotADemoDatabase, match="seed"):
+        demo_data.load(conn, HASHER)
+
+
+def test_only_runs_with_the_public_demo_settings():
+    ok = {**valid_env(), "ENVIRONMENT": "development"}
+    demo_data.ensure_demo_environment(ok)
+    for bad in ({**ok, "ENVIRONMENT": "production"}, {**ok, "FIELD_ENCRYPTION_KEY": base64.b64encode(b"r" * 32).decode()},
+                {**ok, "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}):
+        with pytest.raises(SystemExit):
+            demo_data.ensure_demo_environment(bad)

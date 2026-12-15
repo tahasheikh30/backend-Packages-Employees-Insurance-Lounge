@@ -1,0 +1,143 @@
+"""Delete the whole demo/ folder before going live.
+
+Demo and UAT data for a LOCAL machine: two companies, employees, and one account per kind of staff.
+
+Run after `alembic upgrade head` and `python -m app.seed --illustrative`, using the settings in `demo/demo.env`:
+    python demo/demo_data.py
+
+DEMO ONLY, and safe to run again: it adds whatever is missing and leaves everything else alone (a changed password stays changed).
+It refuses to run unless the app uses exactly the public keys in `demo/demo.env`, and refuses a database that holds any company or
+account other than its own samples, so it cannot be pointed at real data by mistake.
+Every sample account has the password printed at the end.
+"""
+from __future__ import annotations
+
+import base64
+import os
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.domain.privileges import Grant, Preset  # noqa: E402
+from app.domain.privileges import Permission as P  # noqa: E402
+from tests import factories as f  # noqa: E402
+
+PW = "Sup3r-Secret-pw"
+DEMO_KEYS = {"FIELD_ENCRYPTION_KEY": base64.b64encode(b"k" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"b" * 32).decode()}
+COMPANIES = {"pkg-ltd", "pkg-lanka"}
+ACCOUNTS = {"amna", "bilal", "uw.general", "uw.life", "hr.alpha", "group", "sec.desk", "root", "hr.both"}
+FORMAT = '{"columns":[{"field":"employee_no"},{"field":"amount"}]}'
+
+
+class NotADemoDatabase(Exception):
+    pass
+
+
+def ensure_demo_environment(environ: Mapping[str, str]) -> None:
+    if environ.get("ENVIRONMENT") not in ("development", "test") or any(environ.get(k) != v for k, v in DEMO_KEYS.items()):
+        sys.exit("Refusing to run: load the demo settings first. This script is for local demos only.")
+
+
+def _check_demo_database(conn: Any) -> tuple[Any, Any]:
+    others = {r[0] for r in f.rows(conn, "SELECT username FROM users")} - ACCOUNTS
+    foreign = {r[0] for r in f.rows(conn, "SELECT code FROM companies")} - COMPANIES
+    if others or foreign:
+        raise NotADemoDatabase("This database holds records that are not demo samples, so nothing was changed.")
+    gen = f.one(conn, "SELECT id FROM providers WHERE code='igi-general'")
+    life = f.one(conn, "SELECT id FROM providers WHERE code='igi-life'")
+    if gen is None or life is None:
+        raise NotADemoDatabase("The sample catalogue is missing. Run `python -m app.seed --illustrative` first.")
+    return gen, life
+
+
+class _Loader:
+    def __init__(self, conn: Any, hasher: Any) -> None:
+        self.conn, self.hasher = conn, hasher
+
+    def company(self, code: str, name: str):
+        return f.one(self.conn, "SELECT id FROM companies WHERE code=%s", (code,)) or f.company(self.conn, code, name)
+
+    def account(self, name: str, kind: str, person=None):
+        """The new account's id, or None when it already exists (an existing account is never touched)."""
+        if f.one(self.conn, "SELECT id FROM users WHERE lower(username)=%s", (name,)):
+            return None
+        return f.one(self.conn, "INSERT INTO users (username,email,kind,password_hash,person_id,must_change_password,sessions_valid_after) "
+                                "VALUES (%s,%s,%s,%s,%s,false,now() - interval '1 second') RETURNING id",
+                     (name, f"{name}@example.com", kind, self.hasher.hash(PW), person))
+
+    def employee(self, name: str, company, employee_no: str) -> None:
+        if f.one(self.conn, "SELECT id FROM users WHERE username=%s", (name,)):
+            return
+        pe = f.person(self.conn, name.title() + " Khan")
+        emp = f.employment(self.conn, company, pe, employee_no)
+        f.run(self.conn, "UPDATE employments SET department='Finance', grade='M2' WHERE id=%s", (emp,))
+        f.run(self.conn, "UPDATE persons SET date_of_birth='1990-05-05', mobile='0300-1234567' WHERE id=%s", (pe,))
+        self.account(name, "employee", pe)
+
+    def staff(self, name: str, preset: str, companies=(), providers=()) -> None:
+        uid = self.account(name, "staff")
+        if uid is not None:
+            f.give_preset(self.conn, uid, Preset(preset), companies, providers)
+
+    def hr_with_split_rights(self, a: Any, b: Any) -> None:
+        """Approve deductions only for Packages Ltd, export payroll only for Packages Lanka."""
+        hr = self.account("hr.both", "staff")
+        if hr is None:
+            return
+
+        def g(p, *t):
+            return Grant(p, False, frozenset(t))
+        f.give(self.conn, hr, [g(P.EMPLOYMENT_READ, a, b), g(P.DEDUCTION_READ, a, b), g(P.DEDUCTION_APPROVE, a),
+                               g(P.PAYROLL_EXPORT, b), g(P.PAYROLL_FORMAT_READ, a, b)])
+
+    def payroll_formats(self, companies) -> None:
+        for co in companies:
+            f.run(self.conn, "INSERT INTO payroll_export_formats (company_id, code, name, config) SELECT %s,'std','Standard CSV',%s "
+                             "WHERE NOT EXISTS (SELECT 1 FROM payroll_export_formats WHERE company_id=%s AND code='std')", (co, FORMAT, co))
+
+
+def load(conn: Any, hasher: Any) -> None:
+    gen, life = _check_demo_database(conn)
+    ld = _Loader(conn, hasher)
+    a, b = ld.company("pkg-ltd", "Packages Ltd"), ld.company("pkg-lanka", "Packages Lanka")
+    ld.employee("amna", a, "E1001")
+    ld.employee("bilal", b, "E2001")
+    ld.staff("uw.general", "underwriter", providers=(gen,))
+    ld.staff("uw.life", "underwriter", providers=(life,))
+    ld.staff("hr.alpha", "company_hr", companies=(a,))
+    ld.staff("group", "group_admin")
+    ld.staff("sec.desk", "securities_desk")
+    ld.staff("root", "super_admin")
+    ld.hr_with_split_rights(a, b)
+    ld.payroll_formats((a, b))
+
+
+def main() -> None:
+    ensure_demo_environment(os.environ)
+    import psycopg2
+
+    from app.config import Settings
+    from app.container import build_container
+
+    c = build_container(Settings.from_env(os.environ))
+    conn = psycopg2.connect(os.environ["DATABASE_URL"])
+    try:
+        try:
+            load(conn, c.hasher)
+        except NotADemoDatabase as exc:
+            conn.rollback()
+            sys.exit(str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    print("Demo data ready. Password for every account:", PW)  # noqa: T201
+    print("Employees: amna (Packages Ltd), bilal (Packages Lanka)")  # noqa: T201
+    print("Staff: uw.general, uw.life (underwriters), hr.alpha (company HR), group (group admin), root (super admin), hr.both, "  # noqa: T201
+          "sec.desk (IGI Securities desk)")
+
+
+if __name__ == "__main__":
+    main()
