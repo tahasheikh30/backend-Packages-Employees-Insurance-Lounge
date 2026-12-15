@@ -28,7 +28,6 @@ FIELDS: dict[str, str] = {
     "amount": "Amount",
     "company": "Company",
 }
-NOT_TEXT = frozenset({"period", "amount"})
 REQUIRED = ("employee_no", "amount")
 DELIMITERS = frozenset({",", ";", "|", "\t"})
 MAX_COLUMNS = 12
