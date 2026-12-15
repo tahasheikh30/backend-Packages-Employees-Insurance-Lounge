@@ -59,15 +59,14 @@ class UserRepository(Repository):
             "pwd_changed_at, sessions_valid_after) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (username, email, kind.value, password_hash, person_id, must_change, now, now - timedelta(seconds=1)))
 
-    def list(self, *, kind: AccountKind | None = None) -> list[dict[str, Any]]:
+    def list(self, *, kind: AccountKind | None = None, limit: int | None = None) -> list[dict[str, Any]]:
         where, params = ("", [])
         if kind is not None:
             where, params = "WHERE kind = %s", [kind.value]
         return self._all(
             "SELECT id, username, email, kind, is_active, must_change_password, last_login_at, created_at "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
-            f"FROM users {where} ORDER BY created_at DESC, id", params)
+            f"FROM users {where} ORDER BY created_at DESC, id LIMIT %s", [*params, limit])        # LIMIT NULL means no limit
 
-    # ---- sign-in state
     def register_failure(self, user_id: UUID, now: datetime, threshold: int, lock_minutes: int) -> None:
         self._exec(
             "UPDATE users SET failed_attempts = failed_attempts + 1 WHERE id=%s", (user_id,))

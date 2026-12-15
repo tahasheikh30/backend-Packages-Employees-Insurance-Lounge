@@ -69,3 +69,14 @@ def test_demo_keys_and_password_exist_only_inside_the_demo_folder():
             assert n not in text, f"{path.relative_to(ROOT)} contains a demo secret; it belongs in demo/ only"
     assert (ROOT / "demo" / "demo_data.py").exists() and (ROOT / "demo" / "demo.env").exists()
     assert not (ROOT / ".env.demo").exists() and not (ROOT / "scripts" / "demo_data.py").exists()
+
+
+def test_image_runs_several_workers_and_the_pool_fits_the_database():
+    """One process collapsed to a third of its single-user speed under ten users; uvicorn reads WEB_CONCURRENCY for its worker count."""
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "WEB_CONCURRENCY=" in dockerfile
+    workers = int(dockerfile.split("WEB_CONCURRENCY=")[1].split()[0])
+    assert workers >= 2
+    from app.config import Settings
+    from tests.conftest import valid_env
+    assert workers * Settings.from_env(valid_env()).db_pool_max <= 100, "workers x DB_POOL_MAX must stay under Postgres max_connections (100 by default)"

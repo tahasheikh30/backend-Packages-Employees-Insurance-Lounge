@@ -2,11 +2,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
+
+import psycopg2.extras
 
 from app.domain.access import AccessScope
 from app.repositories.base import Repository, scope_clause
+
+GENESIS = "0" * 64
+
+
+class ChainCheck(NamedTuple):
+    ok: bool
+    first_bad_id: int | None
+    last_id: int          # the last entry that checked out
+    last_hash: str
 
 
 class AuditRepository(Repository):
@@ -29,16 +40,18 @@ class AuditRepository(Repository):
             "SELECT id, ts, actor_id, company_id, action, entity_type, entity_id, details FROM audit_log "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT %s OFFSET %s", params + [limit, offset])
 
-    def verify_chain(self) -> tuple[bool, int | None]:
-        """Recompute every hash in order. Returns (ok, first_bad_id)."""
-        prev = "0" * 64
-        for r in self._all("SELECT id, actor_id, company_id, action, entity_type, entity_id, details::text AS details, "
-                           "prev_hash, hash FROM audit_log ORDER BY id"):
-            if r["prev_hash"] != prev:
-                return False, r["id"]
-            payload = "|".join([prev, str(r["actor_id"] or ""), str(r["company_id"] or ""), r["action"],
-                                r["entity_type"] or "", r["entity_id"] or "", r["details"]])
-            if hashlib.sha256(payload.encode()).hexdigest() != r["hash"]:
-                return False, r["id"]
-            prev = r["hash"]
-        return True, None
+    def verify_chain(self, after_id: int = 0, prev_hash: str = GENESIS) -> ChainCheck:
+        """Recompute the hashes of the entries after `after_id`, whose own hash is `prev_hash` (the default is the whole chain).
+        Rows are streamed, so memory stays flat however long the history is."""
+        prev, last_id = prev_hash, after_id
+        with self.conn.cursor(name="audit_chain", cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.itersize = 2000
+            cur.execute("SELECT id, actor_id, company_id, action, entity_type, entity_id, details::text AS details, prev_hash, hash "
+                        "FROM audit_log WHERE id > %s ORDER BY id", (after_id,))
+            for r in cur:
+                payload = "|".join([prev, str(r["actor_id"] or ""), str(r["company_id"] or ""), r["action"],
+                                    r["entity_type"] or "", r["entity_id"] or "", r["details"]])
+                if r["prev_hash"] != prev or hashlib.sha256(payload.encode()).hexdigest() != r["hash"]:
+                    return ChainCheck(False, r["id"], last_id, prev)
+                prev, last_id = r["hash"], r["id"]
+        return ChainCheck(True, None, last_id, prev)

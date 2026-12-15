@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import re
+import threading
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -60,8 +62,11 @@ def _names(grants: list[Grant]) -> list[str]:
 
 class AdminService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, hasher: PasswordHasher,
-                 mailbox_defaults: dict[str, str] | None = None) -> None:
+                 mailbox_defaults: dict[str, str] | None = None, audit_full_verify_seconds: int = 300) -> None:
         self._uow, self._clock, self._hasher = uow, clock, hasher
+        self._full_verify_every = timedelta(seconds=audit_full_verify_seconds)
+        self._chain_lock = threading.Lock()
+        self._chain_checkpoint: tuple[datetime, int, str] | None = None     # (when the whole chain was last checked, last id, its hash)
         # What the environment says, shown until an administrator saves a value.
         self._mailbox_defaults = mailbox_defaults or {"default_underwriting_email": "", "default_claims_email": "", "securities_email": ""}
 
@@ -81,12 +86,16 @@ class AdminService:
     def list_users(self, actor: CurrentUser, *, limit: int, offset: int, kind: AccountKind | None = None) -> list[dict[str, Any]]:
         actor.require(Permission.USER_READ)
         with self._uow() as uow:
-            staff_grants = uow.users.all_staff_grants()
-            out = []
-            for r in uow.users.list(kind=kind):
-                if self._may_see(actor, r["kind"], staff_grants.get(r["id"], [])):
-                    out.append(_view(r))
-            return out[offset: offset + limit]
+            rows: list[dict[str, Any]] = []
+            if kind in (None, AccountKind.STAFF):                 # staff accounts are few: filter them by what the caller may manage
+                staff_grants = uow.users.all_staff_grants()
+                rows += [r for r in uow.users.list(kind=AccountKind.STAFF)
+                         if self._may_see(actor, r["kind"], staff_grants.get(r["id"], []))]
+            if kind in (None, AccountKind.EMPLOYEE) and actor.can(Permission.EMPLOYEE_ACCOUNT_MANAGE):
+                rows += uow.users.list(kind=AccountKind.EMPLOYEE, limit=offset + limit)    # employee accounts are many: page in the DB
+            rows.sort(key=lambda r: r["id"])
+            rows.sort(key=lambda r: r["created_at"], reverse=True)       # newest first; ties stay in id order (the sort is stable)
+            return [_view(r) for r in rows[offset: offset + limit]]
 
     def create_user(self, actor: CurrentUser, *, username: str, email: str, preset: Preset | None,
                     privileges: list[Grant] | None, company_ids: set[UUID], provider_ids: set[UUID]) -> dict[str, Any]:
@@ -258,9 +267,21 @@ class AdminService:
     def read_audit(self, actor: CurrentUser, *, limit: int, offset: int, action: str | None) -> dict[str, Any]:
         actor.require(Permission.AUDIT_READ)
         with self._uow() as uow:
-            ok, bad = uow.audit.verify_chain()
+            ok, bad = self._check_audit_chain(uow)
             return {"chain_ok": ok, "first_bad_id": bad,
                     "entries": uow.audit.list(actor.company_scope(Permission.AUDIT_READ), limit=limit, offset=offset, action=action)}
+
+    def _check_audit_chain(self, uow: UnitOfWork) -> tuple[bool, int | None]:
+        """The whole chain is recomputed at most once per interval; between those, only entries added since the last check are.
+        Re-reading the entire history on every page view cost a second at 100,000 entries and grew without limit."""
+        with self._chain_lock:
+            now, cp = self._clock.now(), self._chain_checkpoint
+            if cp is not None and now - cp[0] < self._full_verify_every:
+                full_at, result = cp[0], uow.audit.verify_chain(cp[1], cp[2])
+            else:
+                full_at, result = now, uow.audit.verify_chain()
+            self._chain_checkpoint = (full_at, result.last_id, result.last_hash) if result.ok else None
+            return result.ok, result.first_bad_id
 
     # ------------------------------------------------------------------ helpers
     def _target(self, uow: UnitOfWork, actor: CurrentUser, user_id: UUID, *, reading: bool = False) -> UserRecord:

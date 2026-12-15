@@ -228,7 +228,3 @@ def preset_grants(preset: Preset, company_ids: frozenset[UUID] | set[UUID] = fro
         return ([Grant(p, everything=True) for p in (*_HR, P.AUDIT_READ, *_GROUP_GLOBAL, P.PROVIDER_READ, P.PROVIDER_MANAGE)]
                 + [Grant(P.CATALOGUE_READ, everything=True)])
     return [Grant(p, everything=True) for p in sorted(GRANTABLE)]          # SUPER_ADMIN: everything
-
-
-def own_data_permissions(kind: AccountKind) -> frozenset[Permission]:
-    return EMPLOYEE_PERMISSIONS if kind is AccountKind.EMPLOYEE else STAFF_BASELINE

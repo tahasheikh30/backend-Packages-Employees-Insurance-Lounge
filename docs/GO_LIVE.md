@@ -25,3 +25,4 @@ Three things stop them reaching production:
 5. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.
 6. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
 7. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).
+8. **Capacity.** Set `WEB_CONCURRENCY` to about the number of CPU cores (the image defaults to 2). Keep `WEB_CONCURRENCY x DB_POOL_MAX` under the database's `max_connections`. Rate limits are counted per worker. See `docs/PERFORMANCE.md`.
