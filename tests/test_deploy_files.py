@@ -36,3 +36,20 @@ def test_ci_runs_the_security_checks_and_requires_the_database():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     for needle in ("pip-audit", "bandit", "ruff", "mypy", "lint-imports", "REQUIRE_DB"):
         assert needle in ci, f"CI is missing {needle}"
+
+
+def test_production_image_leaves_out_demo_and_test_files():
+    ignored = {line.strip() for line in (ROOT / ".dockerignore").read_text().splitlines() if line.strip() and not line.startswith("#")}
+    for needed in (".env", ".env.*", "tests", "scripts", ".git"):
+        assert needed in ignored, f".dockerignore must exclude {needed}"
+    assert "!.env.example" in ignored          # the template is harmless and useful; the demo settings are not
+    assert not any(line.startswith("!") and "demo" in line for line in ignored)
+
+
+def test_demo_settings_are_labelled_and_the_template_has_no_demo_keys():
+    demo = (ROOT / ".env.demo").read_text()
+    assert "Never use for real data" in demo
+    template = (ROOT / ".env.example").read_text()
+    for key in ("FIELD_ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
+        demo_value = next(line.split("=", 1)[1] for line in demo.splitlines() if line.startswith(key + "="))
+        assert demo_value not in template

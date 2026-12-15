@@ -110,7 +110,8 @@ def test_week_2_integer_settings_are_range_checked(name, value):
 
 def test_production_defaults_are_safe():
     base = {k: v for k, v in valid_env().items() if k != "BCRYPT_ROUNDS"}
-    s = Settings.from_env({**base, "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"})
+    own_keys = {"FIELD_ENCRYPTION_KEY": base64.b64encode(b"r" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}
+    s = Settings.from_env({**base, **own_keys, "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"})
     assert s.bcrypt_rounds == 12 and s.enable_docs is False and s.max_body_bytes == 1_048_576
 
 
@@ -149,3 +150,21 @@ def test_sap_urls_must_be_https_in_production():
 def test_clock_skew_is_bounded():
     with pytest.raises(ConfigError):
         Settings.from_env(env(**{**SAML, "SAML_CLOCK_SKEW_SECONDS": "9999"}))
+
+
+# ------------------------------------------------------------------ the public demo keys
+def test_production_refuses_the_public_demo_keys():
+    base = {**valid_env(), "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org"}
+    with pytest.raises(ConfigError, match="demo"):
+        Settings.from_env(base)                                    # valid_env() uses the same keys as .env.demo
+    for name in ("FIELD_ENCRYPTION_KEY", "BLIND_INDEX_KEY"):
+        other = {**base, "FIELD_ENCRYPTION_KEY": base64.b64encode(b"r" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}
+        other[name] = valid_env()[name]                           # even one demo key is enough to refuse
+        with pytest.raises(ConfigError, match="demo"):
+            Settings.from_env(other)
+
+
+def test_production_accepts_its_own_keys():
+    own = {**valid_env(), "ENVIRONMENT": "production", "NOTIFIER": "smtp", "SMTP_HOST": "m.example.org", "SMTP_FROM": "a@b.org",
+           "FIELD_ENCRYPTION_KEY": base64.b64encode(b"r" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}
+    assert Settings.from_env(own).environment == "production"

@@ -41,11 +41,13 @@ Create the tables, load the catalogue and the sample people, then start the serv
 ```bash
 alembic upgrade head
 python -m app.seed --illustrative    # products, plans and rates (illustrative placeholders)
-python scripts/demo_data.py          # two companies, employees and staff accounts
+python scripts/demo_data.py          # two companies, employees and staff accounts (safe to run again)
 uvicorn app.main:app --port 8000
 ```
 Leave it running. Emailed sign-in codes are printed in this window (look for `Your sign-in code is ...`).
 API reference: http://localhost:8000/api/docs
+
+These steps are for a laptop only. For a real server see `GO_LIVE.md`.
 
 ## 3. Frontend (terminal 2)
 ```bash
