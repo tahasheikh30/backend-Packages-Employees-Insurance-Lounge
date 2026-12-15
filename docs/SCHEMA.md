@@ -8,7 +8,7 @@ Baseline: `migrations/sql/0001_baseline.sql` (revision `0001`). Revision `0002` 
 | `companies` | The 21 Group companies |
 | `persons` | One row per human. CNIC stored as `cnic_enc` (AES-GCM), `cnic_bidx` (HMAC, unique), `cnic_last4` |
 | `employments` | A person's employment in one company (`company_id`, `employee_no` unique per company). A person may have several, but only one **active** per company. History is kept |
-| `dependents` | Spouse and children of a person; ID number encrypted |
+| `dependents` | Spouse, children and parents of a person; ID number encrypted |
 | `users` | Login accounts. Roles: employee, company_hr, group_admin, underwriter, super_admin. Lockout fields live in the database (works with several workers) |
 | `user_company_access` | Companies granted to a company_hr account |
 | `user_provider_access` | Providers granted to an underwriter |

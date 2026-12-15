@@ -159,7 +159,7 @@ Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,39}$"
 
 
 class DependentIn(Body):
-    relation: Literal["spouse", "child"]
+    relation: Literal["spouse", "child", "parent"]
     full_name: ShortText
     date_of_birth: date
     id_number: ShortText | None = None

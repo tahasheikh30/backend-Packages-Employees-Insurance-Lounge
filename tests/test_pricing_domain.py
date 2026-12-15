@@ -165,10 +165,10 @@ def test_health_prices_each_person_by_age_next_birthday():
 
 
 def test_health_age_limits_are_enforced():
-    for m in (MemberInfo("self", 17), MemberInfo("self", 65), MemberInfo("spouse", 70), MemberInfo("child", 1), MemberInfo("child", 25)):
+    for m in (MemberInfo("self", 17), MemberInfo("self", 65), MemberInfo("spouse", 70), MemberInfo("parent", 70), MemberInfo("parent", 17), MemberInfo("child", 1), MemberInfo("child", 25)):
         with pytest.raises(ValidationFailed):
             health([m])
-    health([MemberInfo("self", 18)]); health([MemberInfo("self", 64)]); health([MemberInfo("child", 2)]); health([MemberInfo("child", 24)])
+    health([MemberInfo("self", 18)]); health([MemberInfo("self", 64)]); health([MemberInfo("child", 2)]); health([MemberInfo("child", 24)]); health([MemberInfo("parent", 60)])
 
 
 def test_health_needs_someone_covered_and_dates_of_birth():

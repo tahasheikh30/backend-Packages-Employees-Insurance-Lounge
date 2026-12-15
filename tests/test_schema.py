@@ -246,9 +246,10 @@ def test_otp_purpose_is_restricted(conn, world):
         f.run(conn, "INSERT INTO otp_challenges (user_id, purpose, code_hash, expires_at) VALUES (%s,'anything','h', now())", (world.a.employee_user,))
 
 
-def test_dependents_may_only_be_spouse_or_child(conn, world):
+def test_dependents_may_only_be_spouse_child_or_parent(conn, world):
+    f.run(conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,'parent','Pa','1960-01-01')", (world.a.person_id,))
     with db_error(conn, psycopg2.errors.CheckViolation):
-        f.run(conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,'parent','Pa','1960-01-01')", (world.a.person_id,))
+        f.run(conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,'friend','Fr','1990-01-01')", (world.a.person_id,))
 
 
 # ---------------------------------------------------------------- revision 0003

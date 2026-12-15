@@ -29,7 +29,7 @@ class Rate:
 
 @dataclass(frozen=True)
 class MemberInfo:
-    kind: str  # self | spouse | child
+    kind: str  # self | spouse | child | parent
     age: int | None
     label: str = ""
 
