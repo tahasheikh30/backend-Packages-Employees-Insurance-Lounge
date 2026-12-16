@@ -120,7 +120,8 @@ class CatalogueRepository(Repository):
         allowed = {"name", "category", "description", "icon", "is_active"}
         cols = [k for k in fields if k in allowed]
         if cols:
-            self._exec(f"UPDATE products SET {', '.join(f'{c}=%s' for c in cols)} WHERE id=%s", [fields[c] for c in cols] + [product_id])  # nosec B608 - columns come from the fixed allow-list above, values bound
+            sets = ", ".join(f"{c}=%s" for c in cols)
+            self._exec(f"UPDATE products SET {sets} WHERE id=%s", [fields[c] for c in cols] + [product_id])  # nosec B608 - `c` comes from the fixed allow-list above, values bound
 
     def plan_code_taken(self, product_id: UUID, code: str) -> bool:
         return bool(self._scalar("SELECT 1 FROM plans WHERE product_id=%s AND code=%s", (product_id, code)))
