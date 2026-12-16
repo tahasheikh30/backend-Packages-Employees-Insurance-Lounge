@@ -66,6 +66,8 @@ class CatalogueService:
                         "code": p["product_code"],
                         "name": p["product_name"],
                         "category": p["category"],
+                        "icon": p["product_icon"],
+                        "description": p["product_description"],
                         "provider": p["provider_code"],
                         "discount_percent": f"{discounts.get(p['product_id'], Decimal(0)):.2f}",
                         "plans": [],

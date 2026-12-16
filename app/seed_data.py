@@ -19,6 +19,17 @@ PRODUCTS = [
     ("term-life", "Term Life", "igi-life", "life", "criteria_fixed"),
 ]
 
+# How each product is drawn and described for employees (the staff portal edits these once the products exist).
+PRESENTATION = {
+    "motor": ("car", "Comprehensive cover for your car against accidents, theft and natural events."),
+    "bike": ("car", "Comprehensive cover for your bike against accidents, theft and natural events."),
+    "handset": ("handset", "Theft and screen cover for your phone, in tiers to match its value."),
+    "travel": ("plane", "Medical cover and trip protection abroad."),
+    "health-takaful": ("heart", "Hospital cover for you and your family."),
+    "health-conventional": ("heart", "Hospital cover for you and your family."),
+    "term-life": ("umbrella", "Looking after the people who depend on you."),
+}
+
 HANDSET = [("Bronze", 5000, 35), ("Silver", 10000, 69), ("Gold", 20000, 138), ("Platinum", 30000, 224), ("Diamond", 40000, 293),
            ("Crown", 50000, 362), ("Ace", 70000, 500), ("Legend", 100000, 725), ("Titanium Mini", 150000, 1208), ("Titanium", 175000, 1380),
            ("Titanium Max", 200000, 1553), ("Royal Mini", 225000, 1725), ("Royal", 250000, 1898), ("Royal Max", 275000, 2070),

@@ -12,13 +12,15 @@ from uuid import UUID
 from app.domain.access import CurrentUser
 from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.ports import Clock
-from app.domain.pricing import Rate, check_rate_table, strategy_for, validate_terms
+from app.domain.pricing import STRATEGIES, Rate, check_rate_table, strategy_for, validate_terms
 from app.domain.privileges import Permission
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
 _CODE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 MAX_RATES = 500
+CATEGORIES = ("vehicle", "home", "travel", "device", "health", "life", "investment")
+ICONS = ("car", "home", "plane", "handset", "heart", "umbrella", "shield")
 
 
 def _view(p: dict[str, Any]) -> dict[str, Any]:
@@ -67,11 +69,37 @@ class PlanService:
                     "category": p["category"],
                     "provider": p["provider_code"],
                     "pricing_strategy": p["pricing_strategy"],
+                    "description": p["description"],
+                    "icon": p["icon"],
+                    "provider_id": p["provider_id"],
+                    "provider_name": p["provider_name"],
                     "is_active": p["is_active"],
                     "discount_percent": f"{uow.catalogue.discount(p['id'], self._clock.now().date()):.2f}",
                 }
                 for p in uow.catalogue.products(provider_ids=scope.provider_ids)
             ]
+
+    def options(self, actor: CurrentUser) -> dict[str, Any]:
+        """Everything the staff screens offer as a choice, so none of it is written into the frontend."""
+        scope = actor.provider_scope(Permission.PLAN_MANAGE)
+        with self._uow() as uow:
+            providers = [] if scope.provider_ids is not None and not scope.provider_ids else uow.catalogue.providers(scope.provider_ids)
+        return {
+            "providers": [{"id": p["id"], "code": p["code"], "name": p["name"], "kind": p["kind"]} for p in providers],
+            "categories": list(CATEGORIES),
+            "icons": list(ICONS),
+            "strategies": [
+                {
+                    "name": st.name,
+                    "label": st.label,
+                    "summary": st.summary,
+                    "rate_method": st.rate_method,
+                    "rate_shape": st.rate_shape,
+                    "term_keys": sorted(st.allowed_term_keys()),
+                }
+                for st in STRATEGIES.values()
+            ],
+        }
 
     @staticmethod
     def _rates(uow: UnitOfWork, plan_id: UUID) -> list[dict[str, Any]]:
@@ -79,6 +107,71 @@ class PlanService:
             {"method": r["method"], "criteria": r["criteria"], "amount": f"{Decimal(r['amount']):.4f}".rstrip("0").rstrip(".")}
             for r in uow.catalogue.rates(plan_id)
         ]
+
+    # ------------------------------------------------------------------ products
+    def create_product(
+        self,
+        actor: CurrentUser,
+        *,
+        provider_id: UUID,
+        code: str,
+        name: str,
+        category: str,
+        strategy: str,
+        description: str | None,
+        icon: str | None,
+    ) -> dict[str, Any]:
+        code = code.strip().lower()
+        if not _CODE.match(code):
+            raise ValidationFailed("Product code must be 2 to 40 characters: lowercase letters, digits and -")
+        self._presentation(category, icon)
+        strategy_for(strategy)
+        with self._uow() as uow:
+            if uow.catalogue.provider(provider_id) is None:
+                raise NotFound("Provider not found")
+            actor.assert_provider_access(Permission.PLAN_MANAGE, provider_id)
+            if uow.catalogue.product_code_taken(code):
+                raise Conflict("That product code already exists")
+            product_id = uow.catalogue.create_product(
+                provider_id=provider_id, code=code, name=name.strip(), category=category, strategy=strategy,
+                description=(description or "").strip() or None, icon=icon,
+            )
+            audit.record(uow, actor, "product.created", entity_type="product", entity_id=product_id, code=code, strategy=strategy)
+            return self._product(uow, provider_id, product_id)
+
+    def update_product(self, actor: CurrentUser, product_id: UUID, *, fields: Mapping[str, Any]) -> dict[str, Any]:
+        """Name, category, description, icon and whether it is on sale. The code, provider and pricing method are fixed
+        once plans and applications depend on them."""
+        with self._uow() as uow:
+            product = uow.catalogue.product(product_id)
+            if product is None:
+                raise NotFound("Product not found")
+            actor.assert_provider_access(Permission.PLAN_MANAGE, product["provider_id"])
+            changes = dict(fields)
+            if "name" in changes:
+                changes["name"] = str(changes["name"]).strip()
+            if "description" in changes:
+                changes["description"] = (changes["description"] or "").strip() or None
+            self._presentation(changes.get("category"), changes.get("icon"))
+            uow.catalogue.update_product(product_id, changes)
+            audit.record(uow, actor, "product.updated", entity_type="product", entity_id=product_id, fields=sorted(changes))
+            return self._product(uow, product["provider_id"], product_id)
+
+    def _product(self, uow: UnitOfWork, provider_id: UUID, product_id: UUID) -> dict[str, Any]:
+        p = next(x for x in uow.catalogue.products(provider_ids={provider_id}) if x["id"] == product_id)
+        return {
+            "id": p["id"], "code": p["code"], "name": p["name"], "category": p["category"], "provider": p["provider_code"],
+            "pricing_strategy": p["pricing_strategy"], "description": p["description"], "icon": p["icon"],
+            "provider_id": p["provider_id"], "provider_name": p["provider_name"], "is_active": p["is_active"],
+            "discount_percent": f"{uow.catalogue.discount(product_id, self._clock.now().date()):.2f}",
+        }
+
+    @staticmethod
+    def _presentation(category: str | None, icon: str | None) -> None:
+        if category is not None and category not in CATEGORIES:
+            raise ValidationFailed(f"Category must be one of: {', '.join(CATEGORIES)}")
+        if icon is not None and icon not in ICONS:
+            raise ValidationFailed(f"Icon must be one of: {', '.join(ICONS)}")
 
     # ------------------------------------------------------------------ plans
     def create(

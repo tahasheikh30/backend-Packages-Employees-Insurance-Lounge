@@ -13,7 +13,8 @@ from app.repositories.base import Repository
 _PLAN = (
     "pl.id, pl.product_id, pl.code, pl.name, pl.description, pl.sum_insured, pl.terms, pl.is_active, "
     "pl.effective_from, pl.effective_to, pl.version, pr.code AS product_code, pr.name AS product_name, "
-    "pr.category, pr.pricing_strategy, pr.provider_id, pr.is_active AS product_active, pv.code AS provider_code"
+    "pr.category, pr.pricing_strategy, pr.provider_id, pr.is_active AS product_active, pv.code AS provider_code, "
+    "pr.description AS product_description, pr.icon AS product_icon"
 )
 
 
@@ -24,14 +25,14 @@ class CatalogueRepository(Repository):
         if provider_ids is not None:
             where, params = "WHERE pr.provider_id = ANY(%s::uuid[])", [list(provider_ids)]
         return self._all(
-            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id, pv.code AS provider_code, "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id, pr.description, pr.icon, pv.code AS provider_code, "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             f"pv.name AS provider_name FROM products pr JOIN providers pv ON pv.id=pr.provider_id {where} ORDER BY pr.name",
             params,
         )
 
     def product(self, product_id: UUID) -> dict[str, Any] | None:
         return self._one(
-            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id "
+            "SELECT pr.id, pr.code, pr.name, pr.category, pr.pricing_strategy, pr.is_active, pr.provider_id, pr.description, pr.icon "
             "FROM products pr WHERE pr.id=%s",
             (product_id,),
         )
@@ -104,11 +105,22 @@ class CatalogueRepository(Repository):
     def create_provider(self, code: str, name: str, kind: str) -> UUID:
         return self._scalar("INSERT INTO providers (code, name, kind) VALUES (%s,%s,%s) RETURNING id", (code, name, kind))
 
-    def create_product(self, *, provider_id: UUID, code: str, name: str, category: str, strategy: str) -> UUID:
+    def create_product(
+        self, *, provider_id: UUID, code: str, name: str, category: str, strategy: str, description: str | None = None, icon: str | None = None
+    ) -> UUID:
         return self._scalar(
-            "INSERT INTO products (provider_id, code, name, category, pricing_strategy) VALUES (%s,%s,%s,%s,%s) RETURNING id",
-            (provider_id, code, name, category, strategy),
+            "INSERT INTO products (provider_id, code, name, category, pricing_strategy, description, icon) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (provider_id, code, name, category, strategy, description, icon),
         )
+
+    def product_code_taken(self, code: str) -> bool:
+        return bool(self._scalar("SELECT 1 FROM products WHERE code=%s", (code,)))
+
+    def update_product(self, product_id: UUID, fields: dict[str, Any]) -> None:
+        allowed = {"name", "category", "description", "icon", "is_active"}
+        cols = [k for k in fields if k in allowed]
+        if cols:
+            self._exec(f"UPDATE products SET {', '.join(f'{c}=%s' for c in cols)} WHERE id=%s", [fields[c] for c in cols] + [product_id])  # nosec B608 - columns come from the fixed allow-list above, values bound
 
     def plan_code_taken(self, product_id: UUID, code: str) -> bool:
         return bool(self._scalar("SELECT 1 FROM plans WHERE product_id=%s AND code=%s", (product_id, code)))
