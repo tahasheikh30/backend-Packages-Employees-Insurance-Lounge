@@ -23,6 +23,9 @@ class CompanyRepository(Repository):
     def create(self, code: str, name: str) -> UUID:
         return self._scalar("INSERT INTO companies (code, name) VALUES (%s,%s) RETURNING id", (code, name))
 
+    def update(self, company_id: UUID, name: str | None, is_active: bool | None) -> None:
+        self._exec("UPDATE companies SET name=COALESCE(%s, name), is_active=COALESCE(%s, is_active) WHERE id=%s", (name, is_active, company_id))
+
     def code_taken(self, code: str) -> bool:
         return bool(self._scalar("SELECT 1 FROM companies WHERE code=%s", (code,)))
 

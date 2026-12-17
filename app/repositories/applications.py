@@ -112,7 +112,11 @@ class ApplicationRepository(Repository):
         )
 
     def active_employments(self, person_id: UUID) -> list[dict[str, Any]]:
-        return self._all("SELECT id, company_id, work_email FROM employments WHERE person_id=%s AND status='active' ORDER BY created_at", (person_id,))
+        return self._all(
+            "SELECT e.id, e.company_id, e.work_email FROM employments e JOIN companies c ON c.id=e.company_id "
+            "WHERE e.person_id=%s AND e.status='active' AND c.is_active ORDER BY e.created_at",
+            (person_id,),
+        )
 
     # ------------------------------------------------------------------ underwriting
     def queue(self, scope: AccessScope, provider_ids: set[UUID] | None, statuses: tuple[str, ...], *, limit: int, offset: int
