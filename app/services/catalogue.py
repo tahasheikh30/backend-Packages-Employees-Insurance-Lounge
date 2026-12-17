@@ -14,7 +14,15 @@ from app.domain.errors import Forbidden, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.people import age_on
 from app.domain.ports import Clock
-from app.domain.pricing import MemberInfo, PriceBreakdown, PricingStrategy, Rate, strategy_for
+from app.domain.pricing import (
+    MemberInfo,
+    PriceBreakdown,
+    PricingStrategy,
+    Rate,
+    effective_terms,
+    family_cover_allowed,
+    strategy_for,
+)
 from app.repositories.unit_of_work import UnitOfWork
 
 FREQUENCIES = {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}
@@ -101,7 +109,10 @@ class CatalogueService:
             "period": terms.get("period", "year"),
             "benefits": terms.get("benefits", []),
             "exclusions": terms.get("exclusions", []),
-            "inputs": strategy_for(p["pricing_strategy"]).describe_inputs(terms),
+            "inputs": strategy_for(p["pricing_strategy"]).describe_inputs(
+                effective_terms(p["category"], p["pricing_strategy"], terms)
+            ),
+            "family_cover": family_cover_allowed(p["category"], terms),
         }
 
     # ------------------------------------------------------------------ pricing (shared with applications)
@@ -113,7 +124,9 @@ class CatalogueService:
         if plan is None or not self._current(plan, today):
             raise NotFound("This plan is not available")
         strategy = strategy_for(plan["pricing_strategy"])
-        terms = plan["terms"] or {}
+        terms = effective_terms(plan["category"], plan["pricing_strategy"], plan["terms"] or {})
+        if member_ids and not family_cover_allowed(plan["category"], terms):
+            raise ValidationFailed("This plan does not cover family members")
         inputs = strategy.normalise(raw_inputs, terms)
         person = uow.dependents.person(actor.person_id)
         assert person is not None

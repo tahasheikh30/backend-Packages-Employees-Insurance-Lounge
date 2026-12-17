@@ -25,6 +25,15 @@ Money is sent as text or integers (`"3200000"`), never floating point; responses
 Payroll frequency must suit the plan: monthly plans deduct monthly, per-trip plans once, yearly plans monthly, quarterly,
 half-yearly or annually. `payroll_options` in a quote shows each instalment.
 
+## Details every phone plan asks
+Plans in the `device` category (priced by `criteria_fixed`) always ask for the handset's `imei`, whether or not the
+plan's terms list it: 15 digits with a valid check digit; spaces and dashes are dropped.
+
+## Family members
+Only `health` and `life` plans can cover dependents, and the underwriter decides per plan with the `family_cover` term.
+A plan that does not say: health allows them, life does not. A quote or application that names dependents for a plan
+that does not allow them is refused. The catalogue reports `family_cover` on each plan.
+
 ## Idempotency
 Creating an application needs `Idempotency-Key` (8 to 128 characters: letters, digits, `_`, `-`). The first call does the
 work; a retry with the same key and the same request returns the stored response (with `Idempotent-Replayed: true`); the

@@ -65,7 +65,7 @@ def test_a_form_built_only_from_the_published_questions_always_gets_a_price(s):
         for plan in product["plans"]:
             spec = plan["inputs"]
             answers = {k: spec["input_options"][k][0] for k in spec["pricing_keys"]}
-            answers |= {k: ("2500000" if kind == "money" else "sample") for k, kind in spec["detail_keys"].items()}
+            answers |= {k: {"money": "2500000", "imei": "490154203237518"}.get(kind, "sample") for k, kind in spec["detail_keys"].items()}
             r = s.quote(plan["id"], answers)
             assert r.status_code == 200, (product["code"], plan["name"], answers, r.text)
 
@@ -101,7 +101,7 @@ def test_travel_and_term_life_and_handset_quotes(s):
     assert (t["net"], t["period"], [o["frequency"] for o in t["payroll_options"]]) == ("5550.00", "trip", ["annual"])
     life = s.quote(s.env.plan_id("term-life", "cover-500k")).json()
     assert (life["net"], life["period"], [o["frequency"] for o in life["payroll_options"]]) == ("240.00", "month", ["monthly"])
-    h = s.quote(s.env.plan_id("handset", "gold"), {"device_model": "Galaxy A55", "device_value": "90000"}).json()
+    h = s.quote(s.env.plan_id("handset", "gold"), {"device_model": "Galaxy A55", "imei": "490154203237518", "device_value": "90000"}).json()
     assert h["net"] == "138.00" and h["period"] == "month"
 
 
@@ -191,3 +191,28 @@ def test_only_employees_can_quote(s):
     for h in (hr, root):
         assert s.quote(s.env.plan_id("term-life", "cover-250k"), headers=h).status_code == 403
         assert s.env.client.get("/api/catalogue/products", headers=h).status_code == 200      # but everyone may browse
+
+
+def test_a_phone_needs_a_valid_imei_even_on_a_plan_that_does_not_list_it(s):
+    plan = s.env.plan_id("handset", "gold")
+    base = {"device_model": "Galaxy A55", "device_value": "90000"}
+    products = s.env.client.get("/api/catalogue/products", headers=s.emp).json()
+    handset = next(p for p in products if p["code"] == "handset")
+    assert handset["plans"][0]["inputs"]["detail_keys"]["imei"] == "imei"
+    for bad in (None, "", "12345", "490154203237519", "49015420323751x"):
+        assert s.quote(plan, base if bad is None else {**base, "imei": bad}).status_code == 422
+    assert s.quote(plan, {**base, "imei": "49-015420-323751-8"}).status_code == 200
+
+
+def test_family_members_only_where_the_plan_allows_them(s):
+    child = s.child(8)
+    motor = s.quote(s.env.plan_id("motor", "comprehensive"), {"vehicle_value": "100000", "tracker": True}, [child])
+    assert motor.status_code == 422 and "family members" in motor.json()["detail"]
+    life = s.env.plan_id("term-life", "cover-500k")
+    assert s.quote(life, {}, [child]).status_code == 422                       # life: off until underwriting allows it
+    f.run(s.env.conn, "UPDATE plans SET terms = terms || '{\"family_cover\": true}' WHERE id=%s", (life,))
+    assert s.quote(life, {}, [child]).status_code == 200
+    health = s.env.plan_id("health-takaful", "silver")
+    assert s.quote(health, {}, [child]).status_code == 200                     # health: on unless switched off
+    f.run(s.env.conn, "UPDATE plans SET terms = terms || '{\"family_cover\": false}' WHERE id=%s", (health,))
+    assert s.quote(health, {}, [child]).status_code == 422
