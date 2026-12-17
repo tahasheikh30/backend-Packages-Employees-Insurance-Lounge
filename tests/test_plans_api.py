@@ -352,7 +352,8 @@ def test_a_product_can_be_edited_and_taken_off_sale(s):
 def test_the_options_list_only_what_the_caller_may_use(s):
     mine = s.env.client.get("/api/underwriting/options", headers=s.uw).json()
     assert [p["code"] for p in mine["providers"]] == ["igi-general"]
-    assert {"vehicle", "travel", "investment"} <= set(mine["categories"]) and "car" in mine["icons"]
+    assert {"vehicle", "travel", "investment"} <= {c["code"] for c in mine["categories"]}
+    assert "car" in {i["code"] for i in mine["icons"]}
     strategies = {x["name"]: x for x in mine["strategies"]}
     assert set(strategies) == {"vehicle_value", "criteria_fixed", "age_band"}
     assert strategies["age_band"]["rate_shape"] == "age_band" and "adult_ages" in strategies["age_band"]["term_keys"]
@@ -366,3 +367,44 @@ def test_a_retired_plan_can_be_put_back_on_sale(s):
     back = s.env.client.patch(f"/api/underwriting/plans/{plan['id']}", headers=s.uw, json={"version": 2, "is_active": True, "effective_to": None})
     assert back.status_code == 200, back.text
     assert back.json()["is_active"] is True and back.json()["effective_to"] is None
+
+
+# ================================================================ categories and icons, managed by the group admin
+def test_the_group_admin_adds_and_retires_a_category_and_products_follow(s):
+    group = s.env.sign_in(s.env.staff("groupadm", Preset.GROUP_ADMIN))
+    c = s.env.client
+    made = c.post("/api/admin/catalogue/categories", headers=group, json={"code": "pets", "label": "Pets", "chip": "Pets and more", "sort_order": 80})
+    assert made.status_code == 201 and made.json()["chip"] == "Pets and more"
+    assert c.post("/api/admin/catalogue/categories", headers=group, json={"code": "pets", "label": "Pets"}).status_code == 409
+    assert "pets" in {x["code"] for x in c.get("/api/underwriting/options", headers=s.uw).json()["categories"]}
+    assert new_product(s, category="pets").status_code == 201
+    c.patch("/api/admin/catalogue/categories/pets", headers=group, json={"label": "Pet care", "is_active": False})
+    assert "pets" not in {x["code"] for x in c.get("/api/underwriting/options", headers=s.uw).json()["categories"]}
+    assert new_product(s, code="pet2", category="pets").status_code == 422          # retired categories cannot be chosen again
+    assert c.patch("/api/admin/catalogue/categories/nope", headers=group, json={"label": "x"}).status_code == 404
+
+
+def test_only_the_group_admin_and_super_admin_manage_categories_and_icons(s):
+    c = s.env.client
+    for h in (s.uw, s.emp):
+        assert c.post("/api/admin/catalogue/categories", headers=h, json={"code": "pets", "label": "Pets"}).status_code == 403
+        assert c.post("/api/admin/catalogue/icons", headers=h, json={"code": "paw", "label": "Paw", "path": "M4 4 L20 20"}).status_code == 403
+
+
+def test_a_staff_icon_is_checked_used_and_protected_while_in_use(s):
+    group = s.env.sign_in(s.env.staff("groupadm2", Preset.GROUP_ADMIN))
+    c = s.env.client
+    bad = c.post("/api/admin/catalogue/icons", headers=group, json={"code": "paw", "label": "Paw", "path": "M4 4 <script>"})
+    assert bad.status_code == 422
+    assert c.post("/api/admin/catalogue/icons", headers=group, json={"code": "car", "label": "Car", "path": "M4 4 L20 20"}).status_code == 409
+    ok = c.post("/api/admin/catalogue/icons", headers=group, json={"code": "paw", "label": "Paw", "path": "M4 4 L20 20 Z"})
+    assert ok.status_code == 201
+    assert c.put("/api/admin/catalogue/icons/paw", headers=group, json={"label": "Paw print", "path": "M5 5 L19 19"}).json()["label"] == "Paw print"
+    listed = {i["code"]: i for i in c.get("/api/admin/catalogue/icons", headers=group).json()}
+    assert listed["car"]["path"] is None and listed["paw"]["path"] == "M5 5 L19 19"
+    pid = new_product(s, icon="paw").json()["id"]
+    assert c.delete("/api/admin/catalogue/icons/paw", headers=group).status_code == 409
+    assert c.get("/api/catalogue/icons", headers=s.emp).json() == {"paw": "M5 5 L19 19"}
+    c.patch(f"/api/underwriting/products/{pid}", headers=s.uw, json={"icon": "heart"})
+    assert c.delete("/api/admin/catalogue/icons/paw", headers=group).status_code == 204
+    assert c.delete("/api/admin/catalogue/icons/paw", headers=group).status_code == 404

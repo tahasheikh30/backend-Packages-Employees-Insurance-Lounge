@@ -186,18 +186,43 @@ class ProductIn(Body):
     provider_id: UUID
     code: ShortText
     name: ShortText
-    category: Annotated[str, StringConstraints(max_length=20)]
+    category: Annotated[str, StringConstraints(max_length=30)]
     pricing_strategy: Annotated[str, StringConstraints(max_length=40)]
     description: Annotated[str, StringConstraints(max_length=400), AfterValidator(_no_control)] | None = None
-    icon: Annotated[str, StringConstraints(max_length=20)] | None = None
+    icon: Annotated[str, StringConstraints(max_length=30)] | None = None
 
 
 class ProductPatch(Body):
     name: ShortText | None = None
-    category: Annotated[str, StringConstraints(max_length=20)] | None = None
+    category: Annotated[str, StringConstraints(max_length=30)] | None = None
     description: Annotated[str, StringConstraints(max_length=400), AfterValidator(_no_control)] | None = None
-    icon: Annotated[str, StringConstraints(max_length=20)] | None = None
+    icon: Annotated[str, StringConstraints(max_length=30)] | None = None
     is_active: StrictBool | None = None
+
+
+class CategoryIn(Body):
+    code: ShortText
+    label: ShortText
+    chip: Annotated[str, StringConstraints(max_length=40)] = ""
+    sort_order: Annotated[int, Field(ge=0, le=10000)] = 100
+
+
+class CategoryPatch(Body):
+    label: ShortText | None = None
+    chip: Annotated[str, StringConstraints(max_length=40)] | None = None
+    sort_order: Annotated[int, Field(ge=0, le=10000)] | None = None
+    is_active: StrictBool | None = None
+
+
+class IconIn(Body):
+    code: ShortText
+    label: ShortText
+    path: Annotated[str, StringConstraints(max_length=4000)]
+
+
+class IconPatch(Body):
+    label: ShortText
+    path: Annotated[str, StringConstraints(max_length=4000)]
 
 
 class PlanIn(Body):

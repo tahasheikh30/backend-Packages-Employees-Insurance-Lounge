@@ -14,7 +14,8 @@ _PLAN = (
     "pl.id, pl.product_id, pl.code, pl.name, pl.description, pl.sum_insured, pl.terms, pl.is_active, "
     "pl.effective_from, pl.effective_to, pl.version, pr.code AS product_code, pr.name AS product_name, "
     "pr.category, pr.pricing_strategy, pr.provider_id, pr.is_active AS product_active, pv.code AS provider_code, "
-    "pr.description AS product_description, pr.icon AS product_icon"
+    "pr.description AS product_description, pr.icon AS product_icon, "
+    "cat.label AS category_label, cat.chip AS category_chip, cat.sort_order AS category_order"
 )
 
 
@@ -51,7 +52,7 @@ class CatalogueRepository(Repository):
             where.append("pl.is_active AND pr.is_active AND pl.effective_from <= %s AND (pl.effective_to IS NULL OR pl.effective_to >= %s)")
             params += [today, today]
         return self._all(
-            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id JOIN product_categories cat ON cat.code=pr.category "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             f"WHERE {' AND '.join(where)} ORDER BY pr.name, pl.sum_insured NULLS LAST, pl.name",
             params,
         )
@@ -59,7 +60,7 @@ class CatalogueRepository(Repository):
     def plan(self, plan_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
         suffix = " FOR UPDATE OF pl" if for_update else ""
         return self._one(
-            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            f"SELECT {_PLAN} FROM plans pl JOIN products pr ON pr.id=pl.product_id JOIN providers pv ON pv.id=pr.provider_id JOIN product_categories cat ON cat.code=pr.category "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             f"WHERE pl.id=%s{suffix}",
             (plan_id,),
         )
@@ -122,6 +123,42 @@ class CatalogueRepository(Repository):
         if cols:
             sets = ", ".join(f"{c}=%s" for c in cols)
             self._exec(f"UPDATE products SET {sets} WHERE id=%s", [fields[c] for c in cols] + [product_id])  # nosec B608 - `c` comes from the fixed allow-list above, values bound
+
+    # ------------------------------------------------------------------ categories and icons
+    def categories(self, *, only_active: bool = False) -> list[dict[str, Any]]:
+        where = "WHERE is_active " if only_active else ""
+        return self._all(f"SELECT code, label, chip, sort_order, is_active FROM product_categories {where}ORDER BY sort_order, label")  # nosec B608 - fixed fragments only
+
+    def category(self, code: str) -> dict[str, Any] | None:
+        return self._one("SELECT code, label, chip, sort_order, is_active FROM product_categories WHERE code=%s", (code,))
+
+    def create_category(self, code: str, label: str, chip: str, sort_order: int) -> None:
+        self._exec("INSERT INTO product_categories (code, label, chip, sort_order) VALUES (%s,%s,%s,%s)", (code, label, chip, sort_order))
+
+    def update_category(self, code: str, fields: dict[str, Any]) -> None:
+        allowed = {"label", "chip", "sort_order", "is_active"}
+        cols = [k for k in fields if k in allowed]
+        if cols:
+            sets = ", ".join(f"{c}=%s" for c in cols)
+            self._exec(f"UPDATE product_categories SET {sets} WHERE code=%s", [fields[c] for c in cols] + [code])  # nosec B608 - `c` comes from the fixed allow-list above, values bound
+
+    def icons(self) -> list[dict[str, Any]]:
+        return self._all("SELECT code, label, path FROM product_icons ORDER BY label")
+
+    def icon(self, code: str) -> dict[str, Any] | None:
+        return self._one("SELECT code, label, path FROM product_icons WHERE code=%s", (code,))
+
+    def create_icon(self, code: str, label: str, path: str) -> None:
+        self._exec("INSERT INTO product_icons (code, label, path) VALUES (%s,%s,%s)", (code, label, path))
+
+    def update_icon(self, code: str, label: str, path: str) -> None:
+        self._exec("UPDATE product_icons SET label=%s, path=%s WHERE code=%s", (label, path, code))
+
+    def delete_icon(self, code: str) -> None:
+        self._exec("DELETE FROM product_icons WHERE code=%s", (code,))
+
+    def icon_in_use(self, code: str) -> bool:
+        return bool(self._scalar("SELECT 1 FROM products WHERE icon=%s", (code,)))
 
     def plan_code_taken(self, product_id: UUID, code: str) -> bool:
         return bool(self._scalar("SELECT 1 FROM plans WHERE product_id=%s AND code=%s", (product_id, code)))

@@ -58,6 +58,12 @@ def products(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c:
     return c.catalogue.products(user)
 
 
+@router.get("/catalogue/icons")
+def catalogue_icons(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)) -> dict[str, str]:
+    """Staff-added icons, as path data keyed by icon code, so the employee screens can draw them."""
+    return c.catalogue.icons()
+
+
 @router.get("/catalogue/products/{product_id}")
 def product(
     product_id: UUID, user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)

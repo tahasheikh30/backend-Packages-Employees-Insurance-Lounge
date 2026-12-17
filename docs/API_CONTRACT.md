@@ -29,10 +29,18 @@
 | 2 | GET | `/api/hr/companies` | Companies the caller may manage | `employment.read` | company_hr, group_admin, super_admin | company |  |
 | 2 | GET | `/api/me` | Signed-in user, role and grants | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 2 | GET | `/api/me/employments` | Own employments (one per company) with the details shown read-only on the purchase form | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 3 | GET | `/api/admin/catalogue/categories` | Every product category, including ones taken out of use | `provider.read` | group_admin, super_admin | global |  |
+| 3 | POST | `/api/admin/catalogue/categories` | Add a product category | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | PATCH | `/api/admin/catalogue/categories/{code}` | Rename, reorder, regroup or retire a category | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | GET | `/api/admin/catalogue/icons` | Built-in and staff-added product icons | `provider.read` | group_admin, super_admin | global |  |
+| 3 | POST | `/api/admin/catalogue/icons` | Add a product icon from SVG path data | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | DELETE | `/api/admin/catalogue/icons/{code}` | Remove an added icon no product uses | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | PUT | `/api/admin/catalogue/icons/{code}` | Change an added icon's name or drawing | `provider.manage` | group_admin, super_admin | global |  |
 | 3 | GET | `/api/applications` | Own applications | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications` | Submit a purchase request for underwriting review | `application.create_own` | employee | self | yes |
 | 3 | GET | `/api/applications/{application_id}` | One own application with status history | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications/{application_id}/withdraw` | Withdraw before approval | `application.create_own` | employee | self |  |
+| 3 | GET | `/api/catalogue/icons` | Staff-added product icons as SVG path data | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/catalogue/products` | Products and active plans with employee prices | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/catalogue/products/{product_id}` | One product with plans and terms | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/dependents` | Own dependents (masked ID numbers) | `dependent.manage_own` | employee | self |  |

@@ -19,8 +19,11 @@ from app.services import audit
 
 _CODE = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 MAX_RATES = 500
-CATEGORIES = ("vehicle", "home", "travel", "device", "health", "life", "investment")
-ICONS = ("car", "home", "plane", "handset", "heart", "umbrella", "shield")
+BUILTIN_ICONS = (
+    ("car", "Car"), ("home", "Home"), ("plane", "Plane"), ("handset", "Phone"),
+    ("heart", "Heart"), ("umbrella", "Umbrella"), ("shield", "Shield"),
+)
+_ICON_PATH = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9 ,.-]{5,4000}$")
 
 
 def _view(p: dict[str, Any]) -> dict[str, Any]:
@@ -84,10 +87,11 @@ class PlanService:
         scope = actor.provider_scope(Permission.PLAN_MANAGE)
         with self._uow() as uow:
             providers = [] if scope.provider_ids is not None and not scope.provider_ids else uow.catalogue.providers(scope.provider_ids)
+            categories, icons = uow.catalogue.categories(), uow.catalogue.icons()
         return {
             "providers": [{"id": p["id"], "code": p["code"], "name": p["name"], "kind": p["kind"]} for p in providers],
-            "categories": list(CATEGORIES),
-            "icons": list(ICONS),
+            "categories": [self._category(c) for c in categories if c["is_active"]],
+            "icons": self._icons(icons),
             "strategies": [
                 {
                     "name": st.name,
@@ -124,9 +128,9 @@ class PlanService:
         code = code.strip().lower()
         if not _CODE.match(code):
             raise ValidationFailed("Product code must be 2 to 40 characters: lowercase letters, digits and -")
-        self._presentation(category, icon)
         strategy_for(strategy)
         with self._uow() as uow:
+            self._presentation(uow, category, icon)
             if uow.catalogue.provider(provider_id) is None:
                 raise NotFound("Provider not found")
             actor.assert_provider_access(Permission.PLAN_MANAGE, provider_id)
@@ -152,7 +156,7 @@ class PlanService:
                 changes["name"] = str(changes["name"]).strip()
             if "description" in changes:
                 changes["description"] = (changes["description"] or "").strip() or None
-            self._presentation(changes.get("category"), changes.get("icon"))
+            self._presentation(uow, changes.get("category"), changes.get("icon"))
             uow.catalogue.update_product(product_id, changes)
             audit.record(uow, actor, "product.updated", entity_type="product", entity_id=product_id, fields=sorted(changes))
             return self._product(uow, product["provider_id"], product_id)
@@ -167,11 +171,100 @@ class PlanService:
         }
 
     @staticmethod
-    def _presentation(category: str | None, icon: str | None) -> None:
-        if category is not None and category not in CATEGORIES:
-            raise ValidationFailed(f"Category must be one of: {', '.join(CATEGORIES)}")
-        if icon is not None and icon not in ICONS:
-            raise ValidationFailed(f"Icon must be one of: {', '.join(ICONS)}")
+    def _presentation(uow: UnitOfWork, category: str | None, icon: str | None) -> None:
+        if category is not None:
+            found = uow.catalogue.category(category)
+            if found is None or not found["is_active"]:
+                raise ValidationFailed("Choose one of the available categories")
+        if icon is not None and icon not in {c for c, _ in BUILTIN_ICONS} and uow.catalogue.icon(icon) is None:
+            raise ValidationFailed("Choose one of the available icons")
+
+    # ------------------------------------------------------------------ categories and icons (shared by every company)
+    @staticmethod
+    def _category(c: dict[str, Any]) -> dict[str, Any]:
+        return {"code": c["code"], "label": c["label"], "chip": c["chip"], "sort_order": c["sort_order"], "is_active": c["is_active"]}
+
+    @staticmethod
+    def _icons(custom: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{"code": c, "label": n, "path": None} for c, n in BUILTIN_ICONS] + [
+            {"code": i["code"], "label": i["label"], "path": i["path"]} for i in custom
+        ]
+
+    def categories(self) -> list[dict[str, Any]]:
+        with self._uow() as uow:
+            return [self._category(c) for c in uow.catalogue.categories()]
+
+    def icons(self) -> list[dict[str, Any]]:
+        with self._uow() as uow:
+            return self._icons(uow.catalogue.icons())
+
+    def create_category(self, actor: CurrentUser, *, code: str, label: str, chip: str, sort_order: int) -> dict[str, Any]:
+        code = code.strip().lower()
+        if not re.match(r"^[a-z0-9][a-z0-9-]{1,29}$", code):
+            raise ValidationFailed("Category code must be 2 to 30 characters: lowercase letters, digits and -")
+        label, chip = self._text(label, "Name"), self._text(chip or label, "Filter chip")
+        with self._uow() as uow:
+            if uow.catalogue.category(code) is not None:
+                raise Conflict("That category already exists")
+            uow.catalogue.create_category(code, label, chip, sort_order)
+            audit.record(uow, actor, "category.created", entity_type="product_category", entity_id=None, code=code)
+            return self._category(uow.catalogue.category(code) or {})
+
+    def update_category(self, actor: CurrentUser, code: str, *, fields: Mapping[str, Any]) -> dict[str, Any]:
+        changes = dict(fields)
+        for key, name in (("label", "Name"), ("chip", "Filter chip")):
+            if key in changes:
+                changes[key] = self._text(str(changes[key]), name)
+        with self._uow() as uow:
+            if uow.catalogue.category(code) is None:
+                raise NotFound("Category not found")
+            uow.catalogue.update_category(code, changes)
+            audit.record(uow, actor, "category.updated", entity_type="product_category", entity_id=None, code=code, fields=sorted(changes))
+            return self._category(uow.catalogue.category(code) or {})
+
+    def create_icon(self, actor: CurrentUser, *, code: str, label: str, path: str) -> dict[str, Any]:
+        code = code.strip().lower()
+        if not re.match(r"^[a-z0-9][a-z0-9-]{1,29}$", code):
+            raise ValidationFailed("Icon code must be 2 to 30 characters: lowercase letters, digits and -")
+        label, path = self._text(label, "Name"), self._path(path)
+        with self._uow() as uow:
+            if code in {c for c, _ in BUILTIN_ICONS} or uow.catalogue.icon(code) is not None:
+                raise Conflict("That icon already exists")
+            uow.catalogue.create_icon(code, label, path)
+            audit.record(uow, actor, "icon.created", entity_type="product_icon", entity_id=None, code=code)
+            return {"code": code, "label": label, "path": path}
+
+    def update_icon(self, actor: CurrentUser, code: str, *, label: str, path: str) -> dict[str, Any]:
+        label, path = self._text(label, "Name"), self._path(path)
+        with self._uow() as uow:
+            if uow.catalogue.icon(code) is None:
+                raise NotFound("Icon not found")
+            uow.catalogue.update_icon(code, label, path)
+            audit.record(uow, actor, "icon.updated", entity_type="product_icon", entity_id=None, code=code)
+            return {"code": code, "label": label, "path": path}
+
+    def delete_icon(self, actor: CurrentUser, code: str) -> None:
+        with self._uow() as uow:
+            if uow.catalogue.icon(code) is None:
+                raise NotFound("Icon not found")
+            if uow.catalogue.icon_in_use(code):
+                raise Conflict("A product still uses this icon. Give that product another icon first.")
+            uow.catalogue.delete_icon(code)
+            audit.record(uow, actor, "icon.deleted", entity_type="product_icon", entity_id=None, code=code)
+
+    @staticmethod
+    def _text(value: str, name: str) -> str:
+        value = value.strip()
+        if not 1 <= len(value) <= 40:
+            raise ValidationFailed(f"{name} must be 1 to 40 characters")
+        return value
+
+    @staticmethod
+    def _path(value: str) -> str:
+        value = " ".join(value.split())
+        if not _ICON_PATH.match(value):
+            raise ValidationFailed("The icon must be SVG path data only: letters like M, L, C, A, Z, numbers, spaces and commas")
+        return value
 
     # ------------------------------------------------------------------ plans
     def create(
