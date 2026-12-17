@@ -263,6 +263,21 @@ class AdminService:
             audit.record(uow, actor, "company.created", company_id=cid, entity_type="company", entity_id=cid)
         return {"id": cid, "code": code, "name": name, "is_active": True}
 
+    def update_company(self, actor: CurrentUser, company_id: UUID, *, name: str | None, is_active: bool | None) -> dict[str, Any]:
+        """Rename a company or switch it off. A switched-off company's employees cannot start new applications or requests;
+        policies, claims and HR records stay as they are. The code is permanent."""
+        actor.require(Permission.COMPANY_MANAGE)
+        name = name.strip() if name is not None else None
+        if name is not None and (not name or len(name) > 120):
+            raise ValidationFailed("Company name is required (up to 120 characters)")
+        with self._uow() as uow:
+            if uow.companies.get(company_id) is None:
+                raise NotFound("Company not found")
+            uow.companies.update(company_id, name, is_active)
+            audit.record(uow, actor, "company.updated", company_id=company_id, entity_type="company", entity_id=company_id,
+                         renamed=name is not None, is_active=is_active)
+            return dict(uow.companies.get(company_id) or {})
+
     # ------------------------------------------------------------------ audit
     def read_audit(self, actor: CurrentUser, *, limit: int, offset: int, action: str | None) -> dict[str, Any]:
         actor.require(Permission.AUDIT_READ)

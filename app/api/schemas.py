@@ -153,6 +153,11 @@ class CompanyIn(Body):
     name: ShortText
 
 
+class CompanyPatch(Body):
+    name: ShortText | None = None
+    is_active: StrictBool | None = None
+
+
 # ---------------------------------------------------------------- week 3: dependents, quotes, applications, plans
 Scalar = StrictBool | StrictInt | Annotated[StrictStr, StringConstraints(max_length=100), AfterValidator(_no_control)]
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")]

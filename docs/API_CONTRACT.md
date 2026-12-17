@@ -10,6 +10,7 @@
 | 2 | GET | `/api/admin/audit` | Audit log with chain verification | `audit.read` | group_admin, super_admin | global |  |
 | 2 | GET | `/api/admin/companies` | List companies | `company.read` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/companies` | Create a company | `company.manage` | super_admin | global |  |
+| 2 | PATCH | `/api/admin/companies/{company_id}` | Rename a company or switch it off (no new applications from its employees) | `company.manage` | super_admin | global |  |
 | 2 | GET | `/api/admin/users` | List the accounts the caller may manage (staff, and employees with employee_account.manage) | `user.read` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/users` | Create a staff account from a preset or an explicit privilege list | `user.manage` | group_admin, super_admin | global |  |
 | 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `user.manage` | group_admin, super_admin | global |  |

@@ -339,6 +339,18 @@ def test_company_management_needs_the_company_permissions(s):
     assert "tri-pack" in {c["code"] for c in s.env.client.get("/api/admin/companies", headers=s.root).json()}
 
 
+def test_a_company_is_renamed_and_switched_off_by_the_super_admin_only(s):
+    made = s.env.client.post("/api/admin/companies", headers=s.root, json={"code": "nestle-pk", "name": "Nestle"}).json()
+    url = f"/api/admin/companies/{made['id']}"
+    r = s.env.client.patch(url, headers=s.root, json={"name": "Nestle Pakistan", "is_active": False})
+    assert r.status_code == 200 and r.json()["name"] == "Nestle Pakistan" and r.json()["is_active"] is False and r.json()["code"] == "nestle-pk"
+    assert s.env.client.patch(url, headers=s.root, json={"is_active": True}).json()["is_active"] is True
+    assert s.env.client.patch(url, headers=s.group, json={"name": "x"}).status_code == 403
+    assert s.env.client.patch(url, headers=s.root, json={"code": "new-code"}).status_code == 422     # the code is permanent
+    assert s.env.client.patch(url, headers=s.root, json={"name": ""}).status_code == 422
+    assert s.env.client.patch("/api/admin/companies/00000000-0000-0000-0000-000000000001", headers=s.root, json={"name": "x"}).status_code == 404
+
+
 @pytest.mark.parametrize("body", [{"code": "A", "name": "x"}, {"code": "has space", "name": "x"}, {"code": "under_score", "name": "x"},
                                   {"code": "ok-code", "name": ""}, {"code": "ok-code", "name": "n" * 121}, {"code": "ok-code"}, {"code": "ok-code", "name": "x", "id": "1"}])
 def test_company_validation(s, body):
