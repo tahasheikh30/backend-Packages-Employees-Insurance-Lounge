@@ -113,10 +113,10 @@ def create_company(body: s.CompanyIn, user: CurrentUser = Depends(require(Permis
     return c.admin.create_company(user, code=body.code, name=body.name)
 
 
-@router.patch("/companies/{company_id}")
-def edit_company(company_id: UUID, body: s.CompanyPatch, user: CurrentUser = Depends(require(Permission.COMPANY_MANAGE)),
+@router.patch("/companies/{target_id}")
+def edit_company(target_id: UUID, body: s.CompanyPatch, user: CurrentUser = Depends(require(Permission.COMPANY_MANAGE)),
                  c: Container = Depends(container)) -> dict[str, Any]:
-    return c.admin.update_company(user, company_id, name=body.name, is_active=body.is_active)
+    return c.admin.update_company(user, target_id, name=body.name, is_active=body.is_active)
 
 
 @router.get("/audit")
