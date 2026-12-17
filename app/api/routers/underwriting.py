@@ -22,6 +22,28 @@ def list_products(user: CurrentUser = Depends(require(Permission.PLAN_READ)), c:
     return c.plans.products(user)
 
 
+@router.get("/options")
+def options(user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)) -> dict[str, Any]:
+    return c.plans.options(user)
+
+
+@router.post("/products", status_code=201)
+def create_product(
+    body: s.ProductIn, user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)
+) -> dict[str, Any]:
+    return c.plans.create_product(
+        user, provider_id=body.provider_id, code=body.code, name=body.name, category=body.category,
+        strategy=body.pricing_strategy, description=body.description, icon=body.icon,
+    )
+
+
+@router.patch("/products/{product_id}")
+def edit_product(
+    product_id: UUID, body: s.ProductPatch, user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)
+) -> dict[str, Any]:
+    return c.plans.update_product(user, product_id, fields=body.model_dump(exclude_unset=True))
+
+
 @router.get("/plans")
 def list_plans(
     product_id: UUID | None = None, user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)

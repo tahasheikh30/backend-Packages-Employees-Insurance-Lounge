@@ -87,6 +87,8 @@ class PolicyService:
                 "status": p["status"],
                 "policy_number": p["policy_number"],
                 "product": p["product_name"],
+                "product_category": p["product_category"],
+                "product_icon": p["product_icon"],
                 "plan": p["plan_name"],
                 "provider": p["provider_name"],
                 "premium_net": f"{Decimal(p['premium_net']):.2f}",

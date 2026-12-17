@@ -80,6 +80,10 @@ def _reject_unknown(inputs: Mapping[str, Any], allowed: set[str]) -> None:
 
 class PricingStrategy(ABC):
     name: str
+    label: str            # shown when someone chooses how a product is priced
+    summary: str
+    rate_method: str      # the method every rate row must use
+    rate_shape: str       # which columns a rate row has: tracker | pricing_keys | age_band
 
     @abstractmethod
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
@@ -112,6 +116,10 @@ class VehicleValueStrategy(PricingStrategy):
     """Premium = a percentage of the insured value (vehicle plus accessories), per year (motor, bike)."""
 
     name = "vehicle_value"
+    label = "Percentage of the insured value"
+    summary = "A percentage of the vehicle value plus accessories, per year. A rate can depend on whether a tracker is fitted."
+    rate_method = "percent_of_value"
+    rate_shape = "tracker"
 
     def allowed_term_keys(self) -> set[str]:
         return {"period", "round_to", "benefits", "exclusions"}
@@ -168,6 +176,10 @@ class CriteriaFixedStrategy(PricingStrategy):
     which extra details are collected for underwriting (detail_keys), and the period (year/month/trip)."""
 
     name = "criteria_fixed"
+    label = "Fixed amount from the answers"
+    summary = "The premium is a fixed amount picked by matching the employee's answers (a tier, a trip type, a cover amount) to a rate row."
+    rate_method = "fixed"
+    rate_shape = "pricing_keys"
 
     def allowed_term_keys(self) -> set[str]:
         return {"period", "pricing_keys", "input_options", "detail_keys", "benefits", "exclusions"}
@@ -228,6 +240,10 @@ class AgeBandStrategy(PricingStrategy):
     when the plan says so, which is how the health brochure prices it."""
 
     name = "age_band"
+    label = "Per person, by age band"
+    summary = "A yearly amount for each covered person, from the age band they fall in (family health)."
+    rate_method = "fixed"
+    rate_shape = "age_band"
 
     def allowed_term_keys(self) -> set[str]:
         return {"period", "age_basis", "adult_ages", "child_ages", "benefits", "exclusions"}

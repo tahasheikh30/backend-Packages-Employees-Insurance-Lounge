@@ -66,6 +66,11 @@ class CatalogueService:
                         "code": p["product_code"],
                         "name": p["product_name"],
                         "category": p["category"],
+                        "category_label": p["category_label"],
+                        "category_chip": p["category_chip"],
+                        "category_order": p["category_order"],
+                        "icon": p["product_icon"],
+                        "description": p["product_description"],
                         "provider": p["provider_code"],
                         "discount_percent": f"{discounts.get(p['product_id'], Decimal(0)):.2f}",
                         "plans": [],
@@ -73,6 +78,10 @@ class CatalogueService:
                 )
                 prod["plans"].append(self._plan_view(p))
             return sorted(out.values(), key=lambda x: x["name"])
+
+    def icons(self) -> dict[str, str]:
+        with self._uow() as uow:
+            return {i["code"]: i["path"] for i in uow.catalogue.icons()}
 
     def product(self, actor: CurrentUser, product_id: UUID) -> dict[str, Any]:
         found = [p for p in self.products(actor) if p["id"] == product_id]

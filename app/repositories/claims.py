@@ -15,7 +15,7 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "c.id, c.company_id, c.employment_id, c.policy_id, c.reference, c.claim_type, c.incident_date, c.description, c.status, c.review_note, "
-    "c.routed_provider_id, c.version, c.created_at, c.updated_at, po.policy_number, pr.name AS product_name, pl.name AS plan_name, "
+    "c.routed_provider_id, c.version, c.created_at, c.updated_at, po.policy_number, pr.name AS product_name, pr.category AS product_category, pr.icon AS product_icon, pl.name AS plan_name, "
     "pv.name AS provider_name, pe.full_name AS employee_name, pe.mobile AS employee_mobile, e.employee_no, e.work_email, co.name AS company_name, "
     "(SELECT count(*) FROM claim_documents d WHERE d.claim_id=c.id AND d.company_id=c.company_id) AS documents_count"
 )

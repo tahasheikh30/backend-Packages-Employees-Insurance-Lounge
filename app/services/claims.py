@@ -207,7 +207,10 @@ class ClaimService:
             "incident_date": c["incident_date"],
             "description": c["description"],
             "review_note": c["review_note"],
-            "policy": {"id": c["policy_id"], "policy_number": c["policy_number"], "product": c["product_name"], "plan": c["plan_name"]},
+            "policy": {
+                "id": c["policy_id"], "policy_number": c["policy_number"], "product": c["product_name"],
+                "category": c["product_category"], "icon": c["product_icon"], "plan": c["plan_name"],
+            },
             "provider": c["provider_name"],
             "documents": [_document(d) for d in docs],
             "version": c["version"],

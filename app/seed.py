@@ -11,7 +11,7 @@ from datetime import date
 from app.config import Settings
 from app.core.database import PooledDatabase
 from app.repositories.unit_of_work import UnitOfWork
-from app.seed_data import PRODUCTS, PROVIDERS, plans_for
+from app.seed_data import PRESENTATION, PRODUCTS, PROVIDERS, plans_for
 
 
 def seed_catalogue(uow_factory: Callable[[], UnitOfWork], today: date) -> dict[str, int]:
@@ -31,8 +31,10 @@ def seed_catalogue(uow_factory: Callable[[], UnitOfWork], today: date) -> dict[s
             if code in known:
                 product_id = known[code]
             else:
+                icon, description = PRESENTATION.get(code, (None, None))
                 product_id = cat.create_product(
-                    provider_id=provider_ids[provider], code=code, name=name, category=category, strategy=strategy
+                    provider_id=provider_ids[provider], code=code, name=name, category=category, strategy=strategy,
+                    description=description, icon=icon,
                 )
                 added["products"] += 1
             for plan in plans_for(code):

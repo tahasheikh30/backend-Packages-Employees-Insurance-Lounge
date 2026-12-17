@@ -29,10 +29,18 @@
 | 2 | GET | `/api/hr/companies` | Companies the caller may manage | `employment.read` | company_hr, group_admin, super_admin | company |  |
 | 2 | GET | `/api/me` | Signed-in user, role and grants | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 2 | GET | `/api/me/employments` | Own employments (one per company) with the details shown read-only on the purchase form | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 3 | GET | `/api/admin/catalogue/categories` | Every product category, including ones taken out of use | `provider.read` | group_admin, super_admin | global |  |
+| 3 | POST | `/api/admin/catalogue/categories` | Add a product category | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | PATCH | `/api/admin/catalogue/categories/{code}` | Rename, reorder, regroup or retire a category | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | GET | `/api/admin/catalogue/icons` | Built-in and staff-added product icons | `provider.read` | group_admin, super_admin | global |  |
+| 3 | POST | `/api/admin/catalogue/icons` | Add a product icon from SVG path data | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | DELETE | `/api/admin/catalogue/icons/{code}` | Remove an added icon no product uses | `provider.manage` | group_admin, super_admin | global |  |
+| 3 | PUT | `/api/admin/catalogue/icons/{code}` | Change an added icon's name or drawing | `provider.manage` | group_admin, super_admin | global |  |
 | 3 | GET | `/api/applications` | Own applications | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications` | Submit a purchase request for underwriting review | `application.create_own` | employee | self | yes |
 | 3 | GET | `/api/applications/{application_id}` | One own application with status history | `application.read_own` | employee | self |  |
 | 3 | POST | `/api/applications/{application_id}/withdraw` | Withdraw before approval | `application.create_own` | employee | self |  |
+| 3 | GET | `/api/catalogue/icons` | Staff-added product icons as SVG path data | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/catalogue/products` | Products and active plans with employee prices | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/catalogue/products/{product_id}` | One product with plans and terms | `catalogue.read` | company_hr, employee, group_admin, super_admin, underwriter | global |  |
 | 3 | GET | `/api/dependents` | Own dependents (masked ID numbers) | `dependent.manage_own` | employee | self |  |
@@ -40,12 +48,15 @@
 | 3 | DELETE | `/api/dependents/{dependent_id}` | Remove a dependent | `dependent.manage_own` | employee | self |  |
 | 3 | PATCH | `/api/dependents/{dependent_id}` | Edit a dependent | `dependent.manage_own` | employee | self |  |
 | 3 | POST | `/api/quotes` | Price a plan for the employee and members (no data saved) | `quote.create_own` | employee | self |  |
+| 3 | GET | `/api/underwriting/options` | Choices for the catalogue screens: providers, categories, icons and pricing methods | `plan.read` | super_admin, underwriter | provider |  |
 | 3 | GET | `/api/underwriting/plans` | Plans of the underwriter's providers | `plan.read` | super_admin, underwriter | provider |  |
 | 3 | POST | `/api/underwriting/plans` | Add a plan | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | DELETE | `/api/underwriting/plans/{plan_id}` | Retire a plan (soft delete) | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PATCH | `/api/underwriting/plans/{plan_id}` | Modify a plan | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/plans/{plan_id}/rates` | Replace a plan's rate table | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | GET | `/api/underwriting/products` | Products of the underwriter's providers, including those without plans | `plan.read` | super_admin, underwriter | provider |  |
+| 3 | POST | `/api/underwriting/products` | Add a product to a provider | `plan.manage` | super_admin, underwriter | provider |  |
+| 3 | PATCH | `/api/underwriting/products/{product_id}` | Edit a product's name, category, description, icon or whether it is on sale | `plan.manage` | super_admin, underwriter | provider |  |
 | 3 | PUT | `/api/underwriting/products/{product_id}/discount` | Set the flat employee discount percentage | `discount.manage` | super_admin, underwriter | provider |  |
 | 4 | POST | `/api/applications/{application_id}/consent` | Give electronic consent to the payroll deduction | `consent.give_own` | employee | self | yes |
 | 4 | POST | `/api/applications/{application_id}/reply` | Answer an underwriter's request for more information | `application.create_own` | employee | self |  |
