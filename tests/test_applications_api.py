@@ -213,8 +213,8 @@ def test_concurrent_duplicates_create_exactly_one_application(db_url):
 @pytest.mark.parametrize("plan,inputs,freq,ok", [
     ("motor/comprehensive", {"vehicle_value": "100000", "tracker": True}, "quarterly", True),
     ("motor/comprehensive", {"vehicle_value": "100000", "tracker": True}, "annual", True),
-    ("handset/gold", {"device_model": "Phone", "device_value": "50000"}, "monthly", True),
-    ("handset/gold", {"device_model": "Phone", "device_value": "50000"}, "annual", False),
+    ("handset/gold", {"device_model": "Phone", "imei": "490154203237518", "device_value": "50000"}, "monthly", True),
+    ("handset/gold", {"device_model": "Phone", "imei": "490154203237518", "device_value": "50000"}, "annual", False),
     ("term-life/cover-250k", {}, "quarterly", False),
     ("term-life/cover-250k", {}, "monthly", True),
     ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7}, "annual", True),

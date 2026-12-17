@@ -18,6 +18,9 @@ from app.domain.money import Money
 
 PERIODS = ("year", "month", "trip")
 MAX_VEHICLE_VALUE = Decimal(100_000_000)
+# Only these categories can cover family members. The value applies when the plan does not say: family health
+# was always sold for the family, life only once an underwriter allows it.
+FAMILY_COVER_DEFAULTS = {"health": True, "life": False}
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,30 @@ def _decimal(value: Any, name: str, *, lo: Decimal, hi: Decimal) -> Decimal:
     if not d.is_finite() or d < lo or d > hi:
         raise ValidationFailed(f"{name} must be between {lo} and {hi}")
     return d
+
+
+def family_cover_allowed(category: str, terms: Mapping[str, Any]) -> bool:
+    default = FAMILY_COVER_DEFAULTS.get(category)
+    return default is not None and bool(terms.get("family_cover", default))
+
+
+def effective_terms(category: str, strategy: str, terms: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The plan's terms plus what every plan of its category must ask. A phone is identified by its IMEI,
+    whatever the underwriter listed (only fixed-amount pricing collects such details)."""
+    if category != "device" or strategy != CriteriaFixedStrategy.name:
+        return terms
+    return {**terms, "detail_keys": {**terms.get("detail_keys", {}), "imei": "imei"}}
+
+
+def _imei(value: Any) -> str:
+    """15 digits with a valid check digit (Luhn). Spaces and dashes, as phones print them, are dropped."""
+    digits = str(value).replace(" ", "").replace("-", "")
+    if len(digits) != 15 or not (digits.isascii() and digits.isdigit()):
+        raise ValidationFailed("IMEI must be 15 digits")
+    total = sum(sum(divmod(int(d) * (1 + i % 2), 10)) for i, d in enumerate(digits))
+    if total % 10:
+        raise ValidationFailed("That IMEI is not valid. Check the digits (dial *#06# to see it)")
+    return digits
 
 
 def _reject_unknown(inputs: Mapping[str, Any], allowed: set[str]) -> None:
@@ -182,7 +209,7 @@ class CriteriaFixedStrategy(PricingStrategy):
     rate_shape = "pricing_keys"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "pricing_keys", "input_options", "detail_keys", "benefits", "exclusions"}
+        return {"period", "pricing_keys", "input_options", "detail_keys", "family_cover", "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         keys: list[str] = list(terms.get("pricing_keys", []))
@@ -204,6 +231,8 @@ class CriteriaFixedStrategy(PricingStrategy):
                 raise ValidationFailed(f"{k} is required")
             if kind == "money":
                 out[k] = _decimal(inputs[k], k, lo=Decimal(1), hi=Decimal(100_000_000))
+            elif kind == "imei":
+                out[k] = _imei(inputs[k])
             else:
                 v = str(inputs[k]).strip()
                 if not v or len(v) > 100 or any(ord(c) < 32 for c in v):
@@ -246,7 +275,7 @@ class AgeBandStrategy(PricingStrategy):
     rate_shape = "age_band"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "age_basis", "adult_ages", "child_ages", "benefits", "exclusions"}
+        return {"period", "age_basis", "adult_ages", "child_ages", "family_cover", "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         _reject_unknown(inputs, {"include_self"})
@@ -350,6 +379,8 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
         not isinstance(details, dict) or len(details) > 6 or any(v not in ("text", "money") for v in details.values())
     ):
         raise ValidationFailed("detail_keys must map names to text or money")
+    if not isinstance(terms.get("family_cover", False), bool):
+        raise ValidationFailed("family_cover must be true or false")
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 
