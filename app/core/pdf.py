@@ -20,7 +20,10 @@ def request_summary_pdf(summary: Mapping[str, Any]) -> bytes:
                             title="Insurance request summary", author="Insurance Lounge")
     story: list[Any] = [Paragraph("New insurance request", styles["Title"]),
                         Paragraph(escape(str(summary["title"])), styles["Heading3"]),
-                        Paragraph("Reference: " + escape(str(summary["reference"])), styles["Normal"]), Spacer(1, 6 * mm)]
+                        Paragraph("Reference: " + escape(str(summary["reference"])), styles["Normal"])]
+    if summary.get("confidential"):
+        story.append(Paragraph("<b>CONFIDENTIAL: contains the CNIC and dates of birth. Do not forward.</b>", styles["Normal"]))
+    story.append(Spacer(1, 6 * mm))
     for title, rows in summary["sections"]:
         story.append(Paragraph(escape(str(title)), styles["Heading2"]))
         table = Table([[Paragraph(escape(str(k)), styles["Normal"]), Paragraph(escape(str(v)), styles["Normal"])] for k, v in rows],
@@ -28,7 +31,7 @@ def request_summary_pdf(summary: Mapping[str, Any]) -> bytes:
         table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.lightgrey),
                                    ("TEXTCOLOR", (0, 0), (0, -1), colors.grey)]))
         story += [table, Spacer(1, 4 * mm)]
-    story.append(Paragraph("Automatic message from the Insurance Lounge. The CNIC and date of birth are in the staff portal only.",
+    story.append(Paragraph("Automatic message from the Insurance Lounge.",
                            styles["Italic"]))
     doc.build(story)
     return out.getvalue()

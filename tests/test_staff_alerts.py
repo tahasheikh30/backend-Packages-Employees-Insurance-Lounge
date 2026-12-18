@@ -1,14 +1,24 @@
 """Emails to the underwriting and claims mailboxes: a new request, a renewal request and a submitted claim."""
 from __future__ import annotations
 
+import io
+
 import pytest
 
 from app.config import Settings
+from app.core.crypto import FieldCipher
 from app.domain.email_templates import render
 from app.domain.errors import ConfigError
 from tests.conftest import valid_env
 from tests.env import Env
 from tests.w5 import Claims
+
+
+def pdf_text(data: bytes) -> str:
+    from pypdf import PdfReader
+
+    return " ".join(page.extract_text() for page in PdfReader(io.BytesIO(data)).pages)
+
 
 UW, CL = "underwriting@igi.example", "claims@igi.example"
 
@@ -32,10 +42,13 @@ def test_a_new_request_emails_underwriting(w):
     assert not to(w, CL, "staff_new_request")
 
 
-def test_the_request_email_carries_no_identity_numbers(w):
+def test_the_email_body_and_queue_never_hold_the_cnic_or_dates_of_birth_in_the_clear(w):
     w.submitted("amna")
-    blob = str(to(w, UW, "staff_new_request")[0][2])
-    assert "cnic" not in blob.lower() and "date_of_birth" not in blob and "Date of birth" not in blob
+    payload = to(w, UW, "staff_new_request")[0][2]
+    subject, body = render("staff_new_request", payload)
+    text = subject + body + str({k: v for k, v in payload.items() if k != "sensitive"})
+    assert "CNIC:" not in text and "date of birth" not in text.lower() and "sensitive" in payload
+    assert "CNIC" not in payload["sensitive"]            # sealed, not readable
 
 
 def test_the_request_email_has_everything_underwriting_needs_and_a_pdf(w, monkeypatch):
@@ -63,10 +76,13 @@ def test_the_request_email_has_everything_underwriting_needs_and_a_pdf(w, monkey
         def send_message(self, msg): sent.append(msg)
 
     monkeypatch.setattr(smtplib, "SMTP", Smtp)
-    SmtpNotifier("h", 25, "", "", "lounge@igi.example").send(UW, "staff_new_request", payload)
+    SmtpNotifier("h", 25, "", "", "lounge@igi.example", FieldCipher(w.env.settings.field_encryption_key)).send(UW, "staff_new_request", payload)
     msg = email.message_from_bytes(sent[0].as_bytes())
     pdfs = [part for part in msg.walk() if part.get_content_type() == "application/pdf"]
     assert len(pdfs) == 1 and pdfs[0].get_payload(decode=True).startswith(b"%PDF")
+    text = pdf_text(pdfs[0].get_payload(decode=True))
+    assert "CONFIDENTIAL" in text and "CNIC" in text and "Employee date of birth" in text and "Amna" in text
+    assert "42101-" not in "".join(p.get_payload(decode=True).decode() for p in msg.walk() if p.get_content_type() == "text/plain")
 
 
 def test_markup_and_formulas_in_answers_cannot_break_the_pdf():

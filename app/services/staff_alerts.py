@@ -3,25 +3,36 @@ same transaction as the event that caused them, so they are sent exactly when th
 mailbox of its own uses the default from the settings; no address at all means no alert."""
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from app.core.crypto import FieldCipher
 from app.domain import request_summary
 from app.repositories.unit_of_work import UnitOfWork
 
 
 class StaffAlerts:
-    def __init__(self, underwriting_email: str, claims_email: str, securities_email: str = "") -> None:
+    def __init__(self, underwriting_email: str, claims_email: str, securities_email: str = "",
+                 cipher: FieldCipher | None = None) -> None:
         self._default_underwriting, self._default_claims, self._securities = underwriting_email, claims_email, securities_email
+        self._cipher = cipher
 
     def new_request(self, uow: UnitOfWork, application: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._uw_default(uow))
         members = uow.applications.members_for_review(application["id"])
         summary = request_summary.build(application, members, now.date())
+        extra = {}
+        identity = uow.applications.identity_for_application(application["id"]) if self._cipher and to else None
+        if identity and self._cipher:
+            cnic = self._cipher.decrypt(bytes(identity["cnic_enc"]), "persons.cnic")
+            sealed = request_summary.sensitive_sections(cnic, application["employee_dob"], members)
+            blob = self._cipher.encrypt(request_summary.encode({"sections": sealed}), "outbox.sensitive")
+            extra["sensitive"] = base64.b64encode(blob).decode()
         self._send(uow, to, "staff_new_request", now, reference=application["id"],
                    employee=application["employee_name"], company=application["company_name"],
-                   product=application["product_name"], plan=application["plan_name"], summary=request_summary.encode(summary))
+                   product=application["product_name"], plan=application["plan_name"], summary=request_summary.encode(summary), **extra)
 
     def renewal_request(self, uow: UnitOfWork, policy: dict[str, Any], who: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, who["provider_id"], "underwriting_email", self._uw_default(uow))

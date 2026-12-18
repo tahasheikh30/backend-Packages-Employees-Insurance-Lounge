@@ -72,8 +72,8 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     db = db or PooledDatabase(settings.database_url, 1, settings.db_pool_max)
     hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
     tokens = JwtCodec(settings.jwt_secret, settings.session_hours, clock)
-    notifier = notifier or _notifier(settings)
     cipher, blind = FieldCipher(settings.field_encryption_key), BlindIndex(settings.blind_index_key)
+    notifier = notifier or _notifier(settings, cipher)
     otp_key = hashlib.sha256(b"otp:" + settings.jwt_secret.encode()).digest()
     policy = OtpPolicy(settings.otp_ttl_seconds, settings.otp_max_attempts, settings.otp_resend_seconds)
 
@@ -85,7 +85,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
     employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
     catalogue = CatalogueService(uow, clock)
-    alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email)
+    alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email, cipher)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
@@ -110,7 +110,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     )
 
 
-def _notifier(s: Settings) -> Any:
+def _notifier(s: Settings, cipher: FieldCipher | None = None) -> Any:
     if s.notifier == "console":
         return ConsoleNotifier()
-    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from)
+    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from, cipher)
