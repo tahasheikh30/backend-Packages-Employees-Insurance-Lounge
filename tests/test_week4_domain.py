@@ -366,7 +366,7 @@ def test_the_total_of_a_set_of_rows_is_exact():
     "template,payload,expect",
     [
         ("application_info_requested", {"product": "Motor", "reason": "Send the book number"}, ["Motor", "Send the book number"]),
-        ("application_approved", {"product": "Motor", "reason": None}, ["Motor", "consent", "policy number"]),
+        ("application_approved", {"product": "Motor", "reason": None}, ["Motor", "approved", "policy number"]),
         ("application_rejected", {"product": "Motor", "reason": "Too old"}, ["Motor", "Too old", "not approved"]),
         (
             "policy_issued",

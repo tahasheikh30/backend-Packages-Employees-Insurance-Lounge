@@ -323,3 +323,18 @@ def test_withdraw_follows_the_lifecycle(s, status, ok):
     r = s.env.client.post(f"/api/applications/{app_id}/withdraw", headers=s.a)
     assert (r.status_code == 200) is ok and (ok or r.status_code == 409)
     assert f.one(s.env.conn, "SELECT status FROM applications WHERE id=%s", (app_id,)) == ("withdrawn" if ok else status)
+
+
+def test_consent_given_on_the_form_is_saved_with_the_request(s):
+    version = s.env.client.post("/api/quotes", headers=s.a, json={
+        "plan_id": str(s.motor), "inputs": {"vehicle_value": "3200000", "tracker": True}, "member_ids": []}).json()["consent_text_version"]
+    r = s.apply(key="key-consent-01", consent_text_version=version)
+    assert r.status_code == 201 and r.json()["consent_given"] is True
+    replay = s.apply(key="key-consent-01", consent_text_version=version)
+    assert replay.status_code == 201 and replay.json()["id"] == r.json()["id"]
+
+
+def test_outdated_consent_wording_saves_nothing(s):
+    r = s.apply(key="key-consent-02", consent_text_version="1999-01-v0")
+    assert r.status_code == 422 and "wording has changed" in r.json()["detail"]
+    assert s.env.client.get("/api/applications", headers=s.a).json() == []

@@ -42,8 +42,7 @@ def render(template: str, payload: Mapping[str, Any]) -> tuple[str, str]:
                 "Please contact the Insurance Lounge team to provide it." + _FOOTER)
     if template == "application_approved":
         return ("Your insurance request was approved",
-                f"Your {p['product']} request was approved. Please sign in to the Insurance Lounge and confirm your consent to the "
-                "payroll deduction if you have not already. You will receive your policy number once the policy is issued." + _FOOTER)
+                f"Your {p['product']} request was approved. You will receive your policy number once the policy is issued." + _FOOTER)
     if template == "application_rejected":
         return ("Your insurance request was not approved",
                 f"Your {p['product']} request was not approved.\n\nReason: {p['reason']}" + _FOOTER)

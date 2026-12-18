@@ -13,7 +13,8 @@
 | Issue | underwriter | `.../issue` (number, start, end) | issued | active, with deduction lines |
 | Withdraw | employee | `POST /api/applications/{id}/withdraw` | withdrawn | pending policy deleted |
 
-Consent can be given at any time while the request is open (submitted, in review, info requested or approved), once. Issue needs an approved application and consent.
+The purchase form collects consent and sends `consent_text_version` with `POST /api/applications`, so the request and
+its consent are saved together. Consent can also be given at any time while the request is open (submitted, in review, info requested or approved), once. Issue needs an approved application and consent.
 
 ## Who sees what
 

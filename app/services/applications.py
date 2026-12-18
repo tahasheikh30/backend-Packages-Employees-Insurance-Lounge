@@ -13,10 +13,12 @@ from app.domain.application import ApplicationStatus, ensure_transition
 from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
+from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
+from app.services.deductions import check_consent_wording, record_consent
 from app.services.employment_pick import pick_employment
 from app.services.idempotency import CreateResult
 from app.services.staff_alerts import StaffAlerts
@@ -69,10 +71,14 @@ class ApplicationService:
         member_ids: Sequence[UUID],
         frequency: str,
         employment_id: UUID | None,
+        consent_text_version: str | None = None,
+        client_ip: str | None = None,
     ) -> CreateResult:
         if actor.person_id is None:
             raise Forbidden("Only employees can request insurance")
-        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id)
+        if consent_text_version is not None:
+            actor.require(Permission.CONSENT_GIVE_OWN)
+        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id, consent_text_version)
         with self._uow() as uow:
             if not uow.idempotency.claim(actor.id, key, request_hash):
                 prior = uow.idempotency.existing(actor.id, key)
@@ -82,7 +88,9 @@ class ApplicationService:
                 if prior["response"] is None:
                     raise Conflict("A request with this key is still being processed")
                 return CreateResult(prior["status_code"], prior["response"], True)
-            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id)
+            if consent_text_version is not None:
+                check_consent_wording(consent_text_version)
+            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip)
             uow.idempotency.store(actor.id, key, 201, body)
             return CreateResult(201, body, False)
 
@@ -95,6 +103,8 @@ class ApplicationService:
         member_ids: Sequence[UUID],
         frequency: str,
         employment_id: UUID | None,
+        consent_text_version: str | None,
+        client_ip: str | None,
     ) -> dict[str, Any]:
         assert actor.person_id is not None
         employment = self._employment(uow, actor.person_id, employment_id)
@@ -132,6 +142,8 @@ class ApplicationService:
         )
         review_row = uow.applications.get_for_review(AccessScope.everything(), None, app_id)
         assert review_row is not None
+        if consent_text_version is not None:          # given on the purchase form, saved with the request or not at all
+            record_consent(uow, actor, review_row, consent_text_version, client_ip, now)
         self._alerts.new_request(uow, review_row, now)
         return self._read(uow, actor, app_id)
 
@@ -202,9 +214,13 @@ class ApplicationService:
         return pick_employment(uow, person_id, employment_id)
 
     @staticmethod
-    def _hash(plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None) -> str:
+    def _hash(
+        plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None,
+        consent_text_version: str | None,
+    ) -> str:
         canonical = json.dumps(
             {
+                **({"consent": consent_text_version} if consent_text_version else {}),
                 "plan": str(plan_id),
                 "inputs": inputs,
                 "members": sorted(str(m) for m in member_ids),

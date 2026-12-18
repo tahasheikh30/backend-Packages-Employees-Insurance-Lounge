@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -36,6 +37,39 @@ def _money(value: Any) -> str:
     return f"{Decimal(value):.2f}"
 
 
+def check_consent_wording(text_version: str) -> None:
+    if text_version != CONSENT_TEXT_VERSION:
+        raise ValidationFailed("The consent wording has changed; reload the page and read it again")
+
+
+def record_consent(
+    uow: UnitOfWork, actor: CurrentUser, application: dict[str, Any], text_version: str, client_ip: str | None, now: datetime
+) -> dict[str, Any]:
+    """Store the employee's consent to the payroll deduction for one application, with its audit entry."""
+    application_id = application["id"]
+    count = instalment_count(application["premium_period"], application["frequency"])
+    uow.deductions.create_consent(
+        company_id=application["company_id"],
+        employment_id=application["employment_id"],
+        application_id=application_id,
+        text_version=text_version,
+        instalments=count,
+        ip=client_ip,
+        now=now,
+    )
+    audit.record(
+        uow,
+        actor,
+        "consent.given",
+        company_id=application["company_id"],
+        entity_type="application",
+        entity_id=application_id,
+        text_version=text_version,
+        instalments=count,
+    )
+    return json_safe({"application_id": application_id, "text_version": text_version, "instalments": count, "consented_at": now})
+
+
 class DeductionService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
         self._uow, self._clock = uow, clock
@@ -45,8 +79,7 @@ class DeductionService:
         actor.require(Permission.CONSENT_GIVE_OWN)
         if actor.person_id is None:
             raise Forbidden("Only employees can give consent")
-        if text_version != CONSENT_TEXT_VERSION:
-            raise ValidationFailed("The consent wording has changed; reload the page and read it again")
+        check_consent_wording(text_version)
         request_hash = fingerprint("consent.give", application=str(application_id), text_version=text_version)
         with self._uow() as uow:
             return run_once(uow, actor, key, request_hash, lambda: self._consent(uow, actor, application_id, text_version, client_ip))
@@ -62,28 +95,7 @@ class DeductionService:
             raise Conflict("Consent can only be given while the request is open")
         if a["consent_given"]:
             raise Conflict("Consent has already been given for this request")
-        now = self._clock.now()
-        count = instalment_count(a["premium_period"], a["frequency"])
-        uow.deductions.create_consent(
-            company_id=a["company_id"],
-            employment_id=a["employment_id"],
-            application_id=application_id,
-            text_version=text_version,
-            instalments=count,
-            ip=client_ip,
-            now=now,
-        )
-        audit.record(
-            uow,
-            actor,
-            "consent.given",
-            company_id=a["company_id"],
-            entity_type="application",
-            entity_id=application_id,
-            text_version=text_version,
-            instalments=count,
-        )
-        return json_safe({"application_id": application_id, "text_version": text_version, "instalments": count, "consented_at": now})
+        return record_consent(uow, actor, a, text_version, client_ip, self._clock.now())
 
     # ------------------------------------------------------------------ HR: enrollments
     def enrollments(
