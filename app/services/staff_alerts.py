@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from app.domain import request_summary
 from app.repositories.unit_of_work import UnitOfWork
 
 
@@ -16,9 +17,11 @@ class StaffAlerts:
 
     def new_request(self, uow: UnitOfWork, application: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._uw_default(uow))
+        members = uow.applications.members_for_review(application["id"])
+        summary = request_summary.build(application, members, now.date())
         self._send(uow, to, "staff_new_request", now, reference=application["id"],
                    employee=application["employee_name"], company=application["company_name"],
-                   product=application["product_name"], plan=application["plan_name"])
+                   product=application["product_name"], plan=application["plan_name"], summary=request_summary.encode(summary))
 
     def renewal_request(self, uow: UnitOfWork, policy: dict[str, Any], who: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, who["provider_id"], "underwriting_email", self._uw_default(uow))

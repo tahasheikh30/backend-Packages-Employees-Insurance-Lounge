@@ -26,7 +26,7 @@ _FROM = (
 OPEN_STATUSES = ("submitted", "in_review", "info_requested", "approved")
 ENROLLED_STATUSES = (*OPEN_STATUSES, "issued")
 _REVIEW_COLS = (
-    f"{_COLS}, pr.provider_id, e.work_email, e.employee_no, e.department, c.name AS company_name, "
+    f"{_COLS}, pr.provider_id, e.work_email, e.employee_no, e.department, e.grade, p.mobile, c.name AS company_name, "
     "p.full_name AS employee_name, p.cnic_last4, p.date_of_birth AS employee_dob, a.reviewed_at"
 )
 _REVIEW_FROM = f"{_FROM} JOIN persons p ON p.id=e.person_id JOIN companies c ON c.id=a.company_id"

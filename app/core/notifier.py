@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from email.message import EmailMessage
 from typing import Any
 
+from app.core.pdf import request_summary_pdf
+from app.domain import request_summary
 from app.domain.email_templates import render
 
 log = logging.getLogger("lounge.notifier")
@@ -45,6 +47,9 @@ class SmtpNotifier:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
         msg.set_content(body)
+        if template == "staff_new_request" and payload.get("summary"):
+            pdf = request_summary_pdf(request_summary.decode(payload["summary"]))
+            msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"request-{str(payload['reference'])[:8]}.pdf")
         with smtplib.SMTP(self._host, self._port, timeout=15) as smtp:
             smtp.starttls(context=ssl.create_default_context())
             if self._user:

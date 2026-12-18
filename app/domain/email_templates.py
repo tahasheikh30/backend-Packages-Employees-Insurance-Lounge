@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from app.domain import request_summary
 from app.domain.errors import ValidationFailed
 
 _FOOTER = "\n\nIf you did not expect this email, please contact IT. Never share this message with anyone."
@@ -66,8 +67,10 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         return None
     who = f"Employee: {p['employee']}\nCompany: {p['company']}\n"
     if template == "staff_new_request":
-        return (f"New insurance request: {p['product']}",
-                f"A new {p['product']} request ({p['plan']}) is waiting for review.\n{who}Reference: {p['reference']}" + _STAFF_FOOTER)
+        detail = "\n\n" + request_summary.as_text(request_summary.decode(p["summary"])) if p.get("summary") else ""
+        return (f"New insurance request: {p['product']} for {p['employee']}",
+                f"A new {p['product']} request ({p['plan']}) is waiting for review.\n{who}Reference: {p['reference']}{detail}"
+                "\n\nA PDF summary is attached." + _STAFF_FOOTER)
     if template == "staff_renewal_request":
         return (f"Renewal requested: policy {p['policy_number']}",
                 f"A renewal was requested for {p['product']} policy {p['policy_number']} ({p['plan']}), "

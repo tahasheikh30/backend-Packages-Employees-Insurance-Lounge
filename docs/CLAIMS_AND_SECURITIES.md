@@ -46,3 +46,6 @@ Staff with the `securities_desk` preset (or a super admin) hold `securities.read
 | `POST /api/securities-desk/requests/{id}/status` | `in_progress`, `opened`, or `rejected` (a reason is required). The employee is emailed and sees the reason in their own list |
 
 Lifecycle: submitted, then in progress or rejected; in progress, then opened or rejected. Opened and rejected are final, and a rejected employee makes a new request.
+
+## New request email to underwriting
+When an employee sends a request, the provider's underwriting mailbox (or the default one) gets an email with the employee's name, number, company, department, grade, work email and mobile, the product, plan, premium, payroll frequency and consent, everything entered on the form (vehicle, handset and IMEI, car company, destination and so on), and who else is covered with their ages. A one-page PDF with the same content is attached. The CNIC and dates of birth are never sent; they stay in the staff portal. The PDF is built when the email is sent and is not stored. The payload waits in the outbox until delivery and is then scrubbed.
