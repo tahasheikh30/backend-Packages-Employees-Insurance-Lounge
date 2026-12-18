@@ -54,7 +54,8 @@ def test_the_catalogue_tells_the_app_everything_a_quote_needs_to_ask(s):
     motor = products["motor"]["plans"][0]["inputs"]
     assert motor["detail_keys"]["vehicle_value"] == "money" and motor["pricing_keys"] == ["tracker"]
     assert motor["input_options"]["tracker"] == [True, False]
-    assert set(motor["optional_keys"]) == {"accessories_value", "registration_no", "car_company", "make_model"}
+    assert {"accessories_value", "registration_no", "make_model", "engine_no", "chassis_no"} <= set(motor["optional_keys"])
+    assert {"car_company", "model_year", "vehicle_color", "filer", "vehicle_value"}.isdisjoint(motor["optional_keys"])
     assert products["travel"]["plans"][0]["inputs"]["optional_keys"] == []
     assert products["health-conventional"]["plans"][0]["inputs"] == {"pricing_keys": [], "input_options": {}, "detail_keys": {}, "optional_keys": []}
 
@@ -65,7 +66,8 @@ def test_a_form_built_only_from_the_published_questions_always_gets_a_price(s):
         for plan in product["plans"]:
             spec = plan["inputs"]
             answers = {k: spec["input_options"][k][0] for k in spec["pricing_keys"]}
-            answers |= {k: {"money": "2500000", "imei": "490154203237518"}.get(kind, "sample") for k, kind in spec["detail_keys"].items()}
+            answers |= {k: {"money": "2500000", "imei": "490154203237518", "year": 2022}.get(kind, "sample") for k, kind in spec["detail_keys"].items()}
+            answers |= {k: spec["input_options"][k][0] for k, kind in spec["detail_keys"].items() if kind == "choice"}
             r = s.quote(plan["id"], answers)
             assert r.status_code == 200, (product["code"], plan["name"], answers, r.text)
 

@@ -1,6 +1,7 @@
 """The employee master: add, edit, offboard, and bulk upload from Excel, always inside the caller's scope."""
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from typing import Any
@@ -21,6 +22,7 @@ from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
 CNIC_CONTEXT = "persons.cnic"
+PROFILE_CONTEXT = "persons.profile"
 MAX_REJECTED_SHOWN = 200
 NO_PASSWORD = "!sso"  # noqa: S105      # not a valid bcrypt hash: no password can ever match it
 
@@ -50,7 +52,30 @@ class EmployeeService:
         if actor.person_id is None:
             return []
         with self._uow() as uow:
-            return uow.employments.own(actor.person_id)
+            rows = uow.employments.own(actor.person_id)
+        for r in rows:
+            r["profile"] = self._open_profile(r.pop("profile_enc", None))
+        return rows
+
+    def _seal_profile(self, profile: Mapping[str, str]) -> bytes | None:
+        return self._cipher.encrypt(json.dumps(dict(profile), sort_keys=True), PROFILE_CONTEXT) if profile else None
+
+    def _open_profile(self, sealed: Any) -> dict[str, str]:
+        if not sealed:
+            return {}
+        return {k: str(v) for k, v in json.loads(self._cipher.decrypt(bytes(sealed), PROFILE_CONTEXT)).items()}
+
+    def _refresh_profile(self, uow: UnitOfWork, person_id: UUID, profile: Mapping[str, str]) -> bool:
+        """Bring the stored customer details in line with what SAP or the sheet says. Only what is sent is changed;
+        a field the source leaves blank is kept. True when something changed."""
+        if not profile:
+            return False
+        have = self._open_profile(uow.employments.profile_of(person_id))
+        merged = {**have, **profile}
+        if merged == have:
+            return False
+        uow.employments.set_profile(person_id, self._seal_profile(merged) or b"")
+        return True
 
     # ------------------------------------------------------------------ single changes
     def create(self, actor: CurrentUser, company_id: UUID, raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -202,12 +227,13 @@ class EmployeeService:
                 emp.reactivate(existing["id"], company_id)
             if differs:
                 emp.update(existing["id"], company_id, changes)
-            touched = self._ensure_account(uow, person["id"], d, now)
+            touched = self._ensure_account(uow, person["id"], d, now) | self._refresh_profile(uow, person["id"], d.profile)
             return existing["id"], "updated" if (differs or touched) else "unchanged"
         if person is None:
             person_id = emp.create_person(
                 full_name=d.full_name, email=d.work_email, mobile=d.mobile, dob=d.date_of_birth, gender=d.gender,
-                cnic_enc=self._cipher.encrypt(d.cnic, CNIC_CONTEXT), cnic_bidx=self._blind.compute(d.cnic), cnic_last4=d.cnic[-4:])
+                cnic_enc=self._cipher.encrypt(d.cnic, CNIC_CONTEXT), cnic_bidx=self._blind.compute(d.cnic), cnic_last4=d.cnic[-4:],
+                profile_enc=self._seal_profile(d.profile))
         else:
             person_id = person["id"]
             if emp.find_active_for_person(company_id, person_id):

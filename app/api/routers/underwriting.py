@@ -116,6 +116,19 @@ def review_detail(application_id: UUID, user: CurrentUser = Depends(require(Perm
     return c.underwriting.get(user, application_id)
 
 
+@router.get("/applications/{application_id}/documents/{kind}")
+def application_document(
+    application_id: UUID, kind: str, user: CurrentUser = Depends(require(Permission.APPLICATION_READ)), c: Container = Depends(container)
+) -> Response:
+    meta, content = c.underwriting.read_document(user, application_id, kind)
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(meta["filename"]))[:100] or "document"
+    return Response(
+        content,
+        media_type=str(meta["mime_type"]),
+        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.post("/applications/{application_id}/start-review")
 def start_review(application_id: UUID, bg: BackgroundTasks, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
                  c: Container = Depends(container)) -> dict[str, Any]:

@@ -124,4 +124,4 @@ class DirectorySyncService:
 def _as_row(r: DirectoryEmployee) -> dict[str, Any]:
     return {"employee_no": r.sf_user_id, "full_name": r.full_name, "cnic": r.national_id, "work_email": r.work_email,
             "mobile": r.mobile, "department": r.department, "grade": r.grade, "joining_date": r.joining_date,
-            "date_of_birth": r.date_of_birth, "gender": r.gender}
+            "date_of_birth": r.date_of_birth, "gender": r.gender, **(r.profile or {})}

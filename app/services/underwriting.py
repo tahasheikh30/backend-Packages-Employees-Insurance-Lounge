@@ -9,6 +9,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from app.core.crypto import FieldCipher
+from app.domain import application_documents
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.application import ApplicationStatus, ensure_transition
 from app.domain.deduction import first_deduction_period, schedule
@@ -50,8 +52,8 @@ def policy_view(p: dict[str, Any]) -> dict[str, Any]:
 
 
 class UnderwritingService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
-        self._uow, self._clock = uow, clock
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, cipher: FieldCipher | None = None) -> None:
+        self._uow, self._clock, self._cipher = uow, clock, cipher
 
     # ------------------------------------------------------------------ reads
     def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
@@ -74,6 +76,7 @@ class UnderwritingService:
             policy = uow.policies.for_application(application_id)
             return json_safe(
                 {
+                    "documents": uow.applications.documents(application_id),
                     "id": a["id"],
                     "status": a["status"],
                     "product": a["product_name"],
@@ -236,6 +239,21 @@ class UnderwritingService:
             return policy_view(updated)
 
     # ------------------------------------------------------------------ helpers
+    def read_document(self, actor: CurrentUser, application_id: UUID, kind: str) -> tuple[dict[str, Any], bytes]:
+        """One uploaded paper or picture, opened for the provider's underwriter. Every opening is recorded."""
+        actor.require(Permission.APPLICATION_READ)
+        if kind not in application_documents.KINDS or self._cipher is None:
+            raise NotFound("Document not found")
+        with self._uow() as uow:
+            a = self._find(uow, actor, application_id, Permission.APPLICATION_READ)
+            doc = uow.applications.document(application_id, kind)
+            if doc is None:
+                raise NotFound("Document not found")
+            audit.record(uow, actor, "application.document_viewed", company_id=a["company_id"], entity_type="application",
+                         entity_id=application_id, kind=kind)
+            return ({"filename": doc["filename"], "mime_type": doc["mime_type"]},
+                    self._cipher.decrypt_bytes(bytes(doc["content_enc"]), application_documents.CONTEXT))
+
     @staticmethod
     def _find(
         uow: UnitOfWork, actor: CurrentUser, application_id: UUID, permission: Permission, *, for_update: bool = False

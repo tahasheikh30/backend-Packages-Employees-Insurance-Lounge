@@ -117,6 +117,22 @@ def list_applications(
     return c.applications.list(user, limit=limit, offset=offset)
 
 
+@router.post("/applications/{application_id}/documents/{kind}", status_code=201)
+async def add_application_document(
+    application_id: UUID,
+    kind: str,
+    file: UploadFile = File(...),
+    user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    content = await file.read(MAX_DOCUMENT_BYTES + 1)
+    if len(content) > MAX_DOCUMENT_BYTES:
+        raise ValidationFailed("The file is larger than 10 MB")
+    return await run_in_threadpool(
+        c.applications.add_document, user, application_id, kind, filename=file.filename, declared_type=file.content_type, content=content
+    )
+
+
 @router.get("/applications/{application_id}")
 def get_application(
     application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_READ_OWN)), c: Container = Depends(container)

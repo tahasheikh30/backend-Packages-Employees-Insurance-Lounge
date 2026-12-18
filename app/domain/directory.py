@@ -28,6 +28,8 @@ class DirectoryEmployee:
     joining_date: date | None = None
     date_of_birth: date | None = None
     gender: str | None = None
+    # Customer details for the motor form. Where a tenant keeps these is the part most likely to differ: adjust map_employment.
+    profile: Mapping[str, str | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,34 @@ def _national_id(items: list[Mapping[str, Any]]) -> str | None:
     return None
 
 
+def _national_id_of(items: list[Mapping[str, Any]], card: str) -> Mapping[str, Any] | None:
+    return next((i for i in items if str(i.get("cardType") or "").upper() == card), None)
+
+
+def _profile(person: Mapping[str, Any], info: Mapping[str, Any] | None) -> dict[str, str | None]:
+    """Only what SAP actually holds; empty when it holds none of it."""
+    found = _profile_all(person, info)
+    return {k: v for k, v in found.items() if v}
+
+
+def _profile_all(person: Mapping[str, Any], info: Mapping[str, Any] | None) -> dict[str, str | None]:
+    ids = _items(person.get("nationalIdNav"))
+    cnic = _national_id_of(ids, "CNIC")
+    ntn = _national_id_of(ids, "NTN")
+    address = _primary(_items(person.get("homeAddressNav")))
+    landline = next((p for p in _items(person.get("phoneNav")) if str(p.get("phoneType") or "").upper() in {"LANDLINE", "HOME"}), None)
+    issued = parse_sf_date(cnic.get("issueDate")) if cnic else None
+    street = " ".join(p for p in (_text(address.get("address1")), _text(address.get("address2"))) if p) if address else ""
+    return {
+        "father_name": _text(info.get("fatherName")) if info else None,
+        "cnic_issue_date": issued.isoformat() if issued else None,
+        "city": _text(address.get("city")) if address else None,
+        "address": street or None,
+        "telephone": _text(landline.get("phoneNumber")) if landline else None,
+        "ntn": _text(ntn.get("nationalId")) if ntn else None,
+    }
+
+
 def map_employment(entity: Mapping[str, Any], today: date) -> DirectoryEmployee | SkippedRecord:  # noqa: C901 - one read per field
     """One EmpEmployment record (with its person and job expanded) to a DirectoryEmployee."""
     user_id = _text(entity.get("userId"))
@@ -119,4 +149,5 @@ def map_employment(entity: Mapping[str, Any], today: date) -> DirectoryEmployee 
         joining_date=parse_sf_date(entity.get("startDate")),
         date_of_birth=parse_sf_date(person.get("dateOfBirth")),
         gender=_GENDER.get(str(info.get("gender") or "").upper()) if info else None,
+        profile=_profile(person, info) or None,
     )

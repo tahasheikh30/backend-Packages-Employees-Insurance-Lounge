@@ -8,7 +8,10 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+import psycopg2
+
 from app.domain.access import AccessScope
+from app.domain.claim import DocumentInfo
 from app.repositories.base import Repository, scope_clause
 
 _COLS = (
@@ -188,3 +191,24 @@ class ApplicationRepository(Repository):
             params + [limit, offset],
         )
         return rows, int(total)
+
+    # ------------------------------------------------------------------ documents (stored encrypted)
+    def put_document(self, company_id: UUID, application_id: UUID, kind: str, info: DocumentInfo, content_enc: bytes,
+                     uploaded_by: UUID, now: Any) -> None:
+        self._exec(
+            "INSERT INTO application_documents (company_id, application_id, kind, filename, mime_type, size_bytes, sha256, "
+            "content_enc, uploaded_by, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (application_id, kind) DO UPDATE SET filename=EXCLUDED.filename, mime_type=EXCLUDED.mime_type, "
+            "size_bytes=EXCLUDED.size_bytes, sha256=EXCLUDED.sha256, content_enc=EXCLUDED.content_enc, "
+            "uploaded_by=EXCLUDED.uploaded_by, created_at=EXCLUDED.created_at",
+            (company_id, application_id, kind, info.filename, info.mime_type, info.size_bytes, info.sha256,
+             psycopg2.Binary(content_enc), uploaded_by, now),
+        )
+
+    def documents(self, application_id: UUID) -> list[dict[str, Any]]:
+        return self._all("SELECT kind, filename, mime_type, size_bytes, created_at FROM application_documents "
+                         "WHERE application_id=%s ORDER BY kind", (application_id,))
+
+    def document(self, application_id: UUID, kind: str) -> dict[str, Any] | None:
+        return self._one("SELECT filename, mime_type, content_enc FROM application_documents WHERE application_id=%s AND kind=%s",
+                         (application_id, kind))

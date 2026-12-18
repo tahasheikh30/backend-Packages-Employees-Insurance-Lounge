@@ -26,7 +26,8 @@ from app.domain.ports import Clock
 NS_A = "urn:oasis:names:tc:SAML:2.0:assertion"
 GRANT = "urn:ietf:params:oauth:grant-type:saml2-bearer"
 AUDIENCE = "www.successfactors.com"
-EXPAND = "personNav,personNav/personalInfoNav,personNav/emailNav,personNav/phoneNav,personNav/nationalIdNav,jobInfoNav"
+EXPAND = ("personNav,personNav/personalInfoNav,personNav/emailNav,personNav/phoneNav,personNav/nationalIdNav,"
+          "personNav/homeAddressNav,jobInfoNav")
 PAGE_SIZE = 500
 MAX_PAGES = 1000
 ATTEMPTS = 3

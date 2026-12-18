@@ -73,6 +73,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("GET", "/api/claims", "Own claims and status", P.CLAIM_READ_OWN, "self", week=5),
     E("GET", "/api/claims/{claim_id}", "One own claim", P.CLAIM_READ_OWN, "self", week=5),
     E("POST", "/api/claims/{claim_id}/documents", "Upload a claim document (PDF/JPEG/PNG, 10 MB)", P.CLAIM_CREATE_OWN, "self", week=5),
+    E("POST", "/api/applications/{application_id}/documents/{kind}", "Send a paper or picture with a vehicle request (PDF/JPEG/PNG, 10 MB, stored encrypted)", P.APPLICATION_CREATE_OWN, "self", week=7),
     E("POST", "/api/securities-requests", "Request an IGI Securities account with three pictures (CNIC front, CNIC back, cheque leaf)", P.SECURITIES_REQUEST_OWN, "self", idempotent=True, week=5),
     E("GET", "/api/securities-requests", "Own IGI Securities requests with their status and pictures (names only)", P.SECURITIES_REQUEST_OWN, "self", week=5),
     # ---- company HR and group admin (never claims or medical details)
@@ -119,6 +120,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("PUT", "/api/underwriting/products/{product_id}/discount", "Set the flat employee discount percentage", P.DISCOUNT_MANAGE, "provider", week=3),
     E("GET", "/api/underwriting/claims", "Claims routed to the underwriter's providers", P.CLAIM_READ, "provider", week=5),
     E("GET", "/api/underwriting/claims/{claim_id}/documents/{document_id}", "Download a claim document (audited)", P.CLAIM_READ, "provider", week=5),
+    E("GET", "/api/underwriting/applications/{application_id}/documents/{kind}", "Open a paper or picture sent with a vehicle request (audited)", P.APPLICATION_READ, "provider", week=7),
     E("GET", "/api/securities-desk/requests", "IGI Securities account requests (open by default)", P.SECURITIES_READ, "global", week=7),
     E("GET", "/api/securities-desk/requests/{request_id}/pictures/{kind}", "Open one picture of a request (audited)", P.SECURITIES_READ, "global", week=7),
     E("POST", "/api/securities-desk/requests/{request_id}/status", "Move a request: in progress, opened, or not accepted with a reason", P.SECURITIES_PROCESS, "global", week=7),

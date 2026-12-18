@@ -22,6 +22,15 @@ MAX_VEHICLE_VALUE = Decimal(100_000_000)
 # was always sold for the family, life only once an underwriter allows it.
 FAMILY_COVER_DEFAULTS = {"health": True, "life": False}
 
+VEHICLE_COLORS = ["White", "Black", "Silver", "Grey", "Red", "Blue", "Green", "Brown", "Gold", "Beige", "Maroon", "Orange",
+                  "Yellow", "Other"]
+VEHICLE_USES = ["Private", "Commercial"]
+FILER_STATUSES = ["Filer", "Non-filer"]
+VEHICLE_TEXT_LIMITS = {"registration_no": 80, "car_company": 80, "make_model": 80, "tracker_vendor": 80, "accessories": 200,
+                       "description": 250, "engine_no": 40, "chassis_no": 40}
+VEHICLE_CHOICES = {"vehicle_color": VEHICLE_COLORS, "vehicle_use": VEHICLE_USES, "filer": FILER_STATUSES}
+MIN_MODEL_YEAR, MAX_MODEL_YEAR = 1980, 2100
+
 
 @dataclass(frozen=True)
 class Rate:
@@ -105,6 +114,31 @@ def _reject_unknown(inputs: Mapping[str, Any], allowed: set[str]) -> None:
         raise ValidationFailed(f"Unexpected details: {', '.join(extra)}")
 
 
+def _vehicle_extras(inputs: Mapping[str, Any], tracker: Any) -> dict[str, Any]:
+    """The make, year, colour and other details the IGI form asks for, each checked on its own."""
+    out: dict[str, Any] = {}
+    for key, limit in VEHICLE_TEXT_LIMITS.items():
+        if key in inputs:
+            v = str(inputs[key]).strip()
+            if not v or len(v) > limit or any(ord(c) < 32 for c in v):
+                raise ValidationFailed(f"{key} is not valid")
+            out[key] = v
+    for key, allowed in VEHICLE_CHOICES.items():
+        if key in inputs:
+            if inputs[key] not in allowed:
+                raise ValidationFailed(f"{key} must be one of: {', '.join(allowed)}")
+            out[key] = inputs[key]
+    if "model_year" in inputs:
+        year = inputs["model_year"]
+        if isinstance(year, bool) or not isinstance(year, int | str) or not str(year).isdigit() \
+                or not MIN_MODEL_YEAR <= int(year) <= MAX_MODEL_YEAR:
+            raise ValidationFailed("model_year is not valid")
+        out["model_year"] = int(year)
+    if out.get("tracker_vendor") and tracker is not True:
+        raise ValidationFailed("tracker_vendor only applies when the car has a tracker")
+    return out
+
+
 class PricingStrategy(ABC):
     name: str
     label: str            # shown when someone chooses how a product is priced
@@ -154,16 +188,20 @@ class VehicleValueStrategy(PricingStrategy):
     def describe_inputs(self, terms: Mapping[str, Any]) -> dict[str, Any]:
         return {
             "pricing_keys": ["tracker"],
-            "input_options": {"tracker": [True, False]},
+            "input_options": {"tracker": [True, False], **VEHICLE_CHOICES},
             "detail_keys": {
-                "vehicle_value": "money", "accessories_value": "money", "registration_no": "text",
-                "car_company": "car_make", "make_model": "text",
+                "car_company": "car_make", "make_model": "text", "model_year": "year", "vehicle_color": "choice",
+                "vehicle_use": "choice", "filer": "choice", "tracker_vendor": "text", "description": "long_text",
+                "accessories": "text", "accessories_value": "money", "vehicle_value": "money", "engine_no": "text",
+                "chassis_no": "text", "registration_no": "text",
             },
-            "optional_keys": ["accessories_value", "registration_no", "car_company", "make_model"],
+            # The IGI form marks the make, year, colour, filer status and invoice price as needed; the rest may be left blank.
+            "optional_keys": ["make_model", "vehicle_use", "tracker_vendor", "description", "accessories", "accessories_value",
+                              "engine_no", "chassis_no", "registration_no"],
         }
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
-        _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "registration_no", "car_company", "make_model"})
+        _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "model_year", *VEHICLE_TEXT_LIMITS, *VEHICLE_CHOICES})
         out: dict[str, Any] = {
             "vehicle_value": _decimal(inputs.get("vehicle_value"), "vehicle_value", lo=Decimal(1), hi=MAX_VEHICLE_VALUE),
             "accessories_value": _decimal(inputs.get("accessories_value", 0), "accessories_value", lo=Decimal(0), hi=MAX_VEHICLE_VALUE),
@@ -172,12 +210,7 @@ class VehicleValueStrategy(PricingStrategy):
             if not isinstance(inputs["tracker"], bool):
                 raise ValidationFailed("tracker must be true or false")
             out["tracker"] = inputs["tracker"]
-        for key in ("registration_no", "car_company", "make_model"):
-            if key in inputs:
-                v = str(inputs[key]).strip()
-                if not v or len(v) > 80 or any(ord(c) < 32 for c in v):
-                    raise ValidationFailed(f"{key} is not valid")
-                out[key] = v
+        out.update(_vehicle_extras(inputs, out.get("tracker")))
         return out
 
     def price(
