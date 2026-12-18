@@ -54,7 +54,7 @@ def test_the_catalogue_tells_the_app_everything_a_quote_needs_to_ask(s):
     motor = products["motor"]["plans"][0]["inputs"]
     assert motor["detail_keys"]["vehicle_value"] == "money" and motor["pricing_keys"] == ["tracker"]
     assert motor["input_options"]["tracker"] == [True, False]
-    assert set(motor["optional_keys"]) == {"accessories_value", "registration_no", "make_model"}
+    assert set(motor["optional_keys"]) == {"accessories_value", "registration_no", "car_company", "make_model"}
     assert products["travel"]["plans"][0]["inputs"]["optional_keys"] == []
     assert products["health-conventional"]["plans"][0]["inputs"] == {"pricing_keys": [], "input_options": {}, "detail_keys": {}, "optional_keys": []}
 
