@@ -4,12 +4,13 @@ mailbox of its own uses the default from the settings; no address at all means n
 from __future__ import annotations
 
 import base64
+import json
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from app.core.crypto import FieldCipher
-from app.domain import request_summary
+from app.domain import application_documents, request_summary
 from app.repositories.unit_of_work import UnitOfWork
 
 
@@ -27,9 +28,16 @@ class StaffAlerts:
         identity = uow.applications.identity_for_application(application["id"]) if self._cipher and to else None
         if identity and self._cipher:
             cnic = self._cipher.decrypt(bytes(identity["cnic_enc"]), "persons.cnic")
-            sealed = request_summary.sensitive_sections(cnic, application, members)
+            sap = None
+            if application.get("category") in application_documents.CATEGORIES_WITH_DOCUMENTS:
+                sealed_profile = identity["profile_enc"]
+                opened = json.loads(self._cipher.decrypt(bytes(sealed_profile), "persons.profile")) if sealed_profile else {}
+                sap = request_summary.sap_section(identity["gender"], opened)
+            sealed = request_summary.sensitive_sections(cnic, application, members, sap)
             blob = self._cipher.encrypt(request_summary.encode({"sections": sealed}), "outbox.sensitive")
             extra["sensitive"] = base64.b64encode(blob).decode()
+        if uow.applications.documents(application["id"]):
+            extra["has_documents"] = "1"
         self._send(uow, to, "staff_new_request", now, reference=application["id"],
                    employee=application["employee_name"], company=application["company_name"],
                    product=application["product_name"], plan=application["plan_name"], summary=request_summary.encode(summary), **extra)

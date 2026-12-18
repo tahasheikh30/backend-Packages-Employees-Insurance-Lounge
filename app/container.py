@@ -3,8 +3,10 @@ dependencies; nothing creates its own. Tests build a container with fakes (see t
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from app.config import Settings
 from app.core.clock import SystemClock
@@ -16,6 +18,7 @@ from app.core.saml import Saml
 from app.core.spreadsheet import ExcelReader
 from app.core.successfactors import SuccessFactorsDirectory
 from app.core.tokens import JwtCodec
+from app.domain import application_documents
 from app.domain.otp import OtpPolicy
 from app.domain.ports import Clock, EmployeeDirectory, Notifier, PasswordHasher, SamlAuthority, SpreadsheetReader, TokenCodec
 from app.repositories.unit_of_work import UnitOfWork
@@ -73,12 +76,20 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
     tokens = JwtCodec(settings.jwt_secret, settings.session_hours, clock)
     cipher, blind = FieldCipher(settings.field_encryption_key), BlindIndex(settings.blind_index_key)
-    notifier = notifier or _notifier(settings, cipher)
     otp_key = hashlib.sha256(b"otp:" + settings.jwt_secret.encode()).digest()
     policy = OtpPolicy(settings.otp_ttl_seconds, settings.otp_max_attempts, settings.otp_resend_seconds)
 
     def uow() -> UnitOfWork:
         return UnitOfWork(db)
+
+    def request_documents(application_id: str) -> tuple[int, bytes | None]:
+        """What was sent with a request, as one zip for the underwriting email. Opened only at the moment of sending."""
+        with uow() as u:
+            rows = u.applications.documents_with_content(UUID(application_id))
+        items = [(r["kind"], r["mime_type"], cipher.decrypt_bytes(bytes(r["content_enc"]), application_documents.CONTEXT)) for r in rows]
+        return len(items), application_documents.bundle(items)
+
+    notifier = notifier or _notifier(settings, cipher, request_documents)
 
     saml = saml or (Saml(settings.saml) if settings.saml else None)
     directory = directory or (SuccessFactorsDirectory(settings.successfactors, clock) if settings.successfactors else None)
@@ -110,7 +121,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     )
 
 
-def _notifier(s: Settings, cipher: FieldCipher | None = None) -> Any:
+def _notifier(s: Settings, cipher: FieldCipher | None = None, documents: Callable[[str], tuple[int, bytes | None]] | None = None) -> Any:
     if s.notifier == "console":
         return ConsoleNotifier()
-    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from, cipher)
+    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from, cipher, documents)

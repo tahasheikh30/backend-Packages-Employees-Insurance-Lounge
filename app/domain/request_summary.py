@@ -67,8 +67,27 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
     }
 
 
+_SAP_FIELDS = [("father_name", "Father / husband name"), ("cnic_issue_date", "CNIC issuance date"), ("telephone", "Telephone"),
+               ("city", "City"), ("address", "Residential address"), ("ntn", "NTN"), ("source_of_income", "Source of income"),
+               ("customer_profile", "Profile of customer")]
+
+
+def _yes_no(value: str | None) -> str:
+    return {"yes": "Yes", "no": "No"}.get(value or "", "Not on record")
+
+
+def sap_section(gender: str | None, profile: Mapping[str, str]) -> tuple[str, list[tuple[str, str]]]:
+    """The customer details the motor form shows from SAP, with a gap shown as such rather than left out."""
+    rows = [(label, profile.get(key) or "Not on record") for key, label in _SAP_FIELDS]
+    rows.insert(1, ("Gender", gender.capitalize() if gender else "Not on record"))
+    rows += [("Politically exposed person", _yes_no(profile.get("politically_exposed"))),
+             ("Related to a politically exposed person", _yes_no(profile.get("related_to_pep")))]
+    return "Customer details from SAP", rows
+
+
 def sensitive_sections(
-    cnic: str, application: Mapping[str, Any], members: Sequence[Mapping[str, Any]]
+    cnic: str, application: Mapping[str, Any], members: Sequence[Mapping[str, Any]],
+    sap: tuple[str, list[tuple[str, str]]] | None = None,
 ) -> list[tuple[str, list[tuple[str, str]]]]:
     """What stays out of the email body and goes only into the PDF: the CNIC, dates of birth, the mobile number,
     the registration number and the names of the people covered."""
@@ -85,7 +104,8 @@ def sensitive_sections(
         for m in members
         if m["relation"]
     ]
-    return [("Identity (confidential)", rows), ("Also covered, names and dates of birth", covered or [("None", "-")])]
+    return [("Identity (confidential)", rows), *([sap] if sap else []),
+            ("Also covered, names and dates of birth", covered or [("None", "-")])]
 
 
 def encode(summary: Mapping[str, Any]) -> str:

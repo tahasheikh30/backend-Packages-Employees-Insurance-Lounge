@@ -148,8 +148,17 @@ class ApplicationRepository(Repository):
 
     def identity_for_application(self, application_id: UUID) -> dict[str, Any] | None:
         """The employee's encrypted CNIC. Only for the underwriting email, which seals it again before it is queued."""
-        return self._one("SELECT p.cnic_enc FROM applications a JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id "
+        return self._one("SELECT p.cnic_enc, p.gender, p.profile_enc FROM applications a JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id "
                          "JOIN persons p ON p.id=e.person_id WHERE a.id=%s", (application_id,))
+
+    def claim_notification(self, application_id: UUID, now: Any) -> bool:
+        """Mark underwriting as told. True only the first time, so a retry never sends a second email."""
+        return self._scalar("UPDATE applications SET staff_notified_at=%s WHERE id=%s AND staff_notified_at IS NULL RETURNING id",
+                            (now, application_id)) is not None
+
+    def documents_with_content(self, application_id: UUID) -> list[dict[str, Any]]:
+        return self._all("SELECT kind, mime_type, content_enc FROM application_documents WHERE application_id=%s ORDER BY kind",
+                         (application_id,))
 
     def members_for_review(self, application_id: UUID) -> list[dict[str, Any]]:
         """Reviewers also need dates of birth. Reached only after get_for_review has checked the caller's scope."""

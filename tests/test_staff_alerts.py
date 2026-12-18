@@ -97,7 +97,9 @@ def test_a_replayed_request_does_not_email_twice(w):
     body = {"plan_id": str(w.env.plan_id("motor", "comprehensive")), "inputs": {"vehicle_value": "3200000", "tracker": True},
             "member_ids": [], "frequency": "monthly"}
     for _ in range(2):
-        assert w.client.post("/api/applications", headers=w.idem("amna", key), json=body).status_code == 201
+        r = w.client.post("/api/applications", headers=w.idem("amna", key), json=body)
+        assert r.status_code == 201
+        w.client.post(f"/api/applications/{r.json()['id']}/documents-done", headers=w.tok("amna"))
     assert len(to(w, UW, "staff_new_request")) == 1
 
 

@@ -71,6 +71,8 @@ class Flow:
     def submitted(self, who: str = "amna", kit: dict[str, Any] | None = None, **over: Any) -> str:
         r = self.apply(who, kit, **over)
         assert r.status_code == 201, r.text
+        # A vehicle request tells underwriting once its papers are sent. The tests that do not care send none.
+        self.client.post(f"/api/applications/{r.json()['id']}/documents-done", headers=self.tok(who))
         return r.json()["id"]
 
     def step(self, app_id: str, action: str, uw: str = "uw_g", **body: Any):

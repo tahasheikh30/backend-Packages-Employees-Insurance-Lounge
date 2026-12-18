@@ -133,6 +133,18 @@ async def add_application_document(
     )
 
 
+@router.post("/applications/{application_id}/documents-done")
+def finish_application_documents(
+    application_id: UUID,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.applications.finish_documents(user, application_id)
+    bg.add_task(c.notifications.deliver_due)
+    return result
+
+
 @router.get("/applications/{application_id}")
 def get_application(
     application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_READ_OWN)), c: Container = Depends(container)
