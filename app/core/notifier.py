@@ -6,7 +6,7 @@ import base64
 import logging
 import smtplib
 import ssl
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from email.message import EmailMessage
 from typing import Any
 
@@ -41,23 +41,37 @@ class ConsoleNotifier:
 
 
 class SmtpNotifier:
-    def __init__(self, host: str, port: int, user: str, password: str, sender: str, cipher: FieldCipher | None = None) -> None:
+    def __init__(self, host: str, port: int, user: str, password: str, sender: str, cipher: FieldCipher | None = None,
+                 documents: Callable[[str], tuple[int, bytes | None]] | None = None) -> None:
         self._host, self._port, self._user, self._password, self._sender = host, port, user, password, sender
         self._cipher = cipher
+        self._documents = documents       # request id -> (how many papers, a zip of them or None when too big)
 
     def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
         subject, body = render(template, payload)
-        msg = EmailMessage()
-        msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
-        msg.set_content(body)
+        pdf = archive = None
         if template == "staff_new_request" and payload.get("summary"):
             summary = request_summary.decode(payload["summary"])
             if payload.get("sensitive") and self._cipher:       # sealed in the outbox; opened here, into the PDF only
                 opened = request_summary.decode(self._cipher.decrypt(base64.b64decode(payload["sensitive"]), "outbox.sensitive"))
-                summary["sections"] = [*summary["sections"][:1], *opened["sections"][:1], *summary["sections"][1:], *opened["sections"][1:]]
+                last = [s for s in opened["sections"] if s[0].startswith("Also covered")]
+                first = [s for s in opened["sections"] if not s[0].startswith("Also covered")]
+                summary["sections"] = [*summary["sections"][:1], *first, *summary["sections"][1:], *last]
                 summary["confidential"] = True
             pdf = request_summary_pdf(summary)
-            msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"request-{str(payload['reference'])[:8]}.pdf")
+            if payload.get("has_documents") and self._documents:
+                count, archive = self._documents(str(payload["reference"]))
+                noun = "document" if count == 1 else "documents"
+                body += (f"\n\n{count} uploaded {noun} attached as a zip file." if archive
+                         else f"\n\n{count} uploaded {noun} too large to attach. Open the request in the staff portal.")
+        short = str(payload.get("reference", ""))[:8]
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
+        msg.set_content(body)
+        if pdf:
+            msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"request-{short}.pdf")
+        if archive:
+            msg.add_attachment(archive, maintype="application", subtype="zip", filename=f"request-{short}-documents.zip")
         with smtplib.SMTP(self._host, self._port, timeout=15) as smtp:
             smtp.starttls(context=ssl.create_default_context())
             if self._user:

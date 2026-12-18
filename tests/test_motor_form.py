@@ -199,3 +199,83 @@ def test_the_providers_underwriter_opens_a_document_and_it_is_recorded(w):
     assert [d["kind"] for d in detail["documents"]] == ["registration_certificate"]
     assert w.client.get(f"/api/underwriting/applications/{app_id}/documents/cnic_back", headers=w.tok("uw_g")).status_code == 404
     assert w.client.get(f"/api/underwriting/applications/{app_id}/documents/..%2Fx", headers=w.tok("uw_g")).status_code in (404, 422)
+
+
+# ---------------------------------------------------------------- the email with the papers
+def _made(w: Claims) -> str:
+    r = w.apply("amna", {"inputs": MOTOR})
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def _mails(w: Claims) -> list:
+    return [m for m in w.env.notifier.sent if m[1] == "staff_new_request"]
+
+
+def test_a_vehicle_request_emails_underwriting_only_when_the_papers_are_done_and_only_once(w):
+    app_id = _made(w)
+    assert _mails(w) == []                                                # nothing yet: the papers are still to come
+    _upload(w, "amna", app_id, "cnic_front")
+    assert _mails(w) == []
+    first = w.client.post(f"/api/applications/{app_id}/documents-done", headers=w.tok("amna"))
+    again = w.client.post(f"/api/applications/{app_id}/documents-done", headers=w.tok("amna"))
+    assert first.json() == {"notified": True} and again.json() == {"notified": False}
+    assert len(_mails(w)) == 1
+    assert w.client.post(f"/api/applications/{app_id}/documents-done", headers=w.tok("bilal")).status_code == 404
+
+
+def test_the_papers_and_the_sap_details_reach_the_pdf_and_zip_and_nothing_else(w, monkeypatch):
+    import io
+    import zipfile
+
+    from app.core.notifier import SmtpNotifier
+    from app.domain import application_documents as ad
+    from tests.test_staff_alerts import pdf_text
+
+    cipher = FieldCipher(w.env.settings.field_encryption_key)
+    f.run(w.conn, "UPDATE persons SET profile_enc=%s, gender='female' WHERE cnic_last4='5671' OR id=%s",
+          (cipher.encrypt(json.dumps({"father_name": "Raza Khan", "city": "Karachi", "politically_exposed": "no"}), "persons.profile"),
+           w.person_of("amna")))
+    app_id = _made(w)
+    _upload(w, "amna", app_id, "cnic_front", "my passport scan.png", PNG, "image/png")
+    _upload(w, "amna", app_id, "delivery_order", "do.pdf", PDF, "application/pdf")
+    w.client.post(f"/api/applications/{app_id}/documents-done", headers=w.tok("amna"))
+    (recipient, template, payload), = _mails(w)
+    assert payload["has_documents"] == "1"
+    assert "Raza" not in str(payload) and "Karachi" not in str(payload)          # sealed in the outbox like the CNIC
+
+    sent = []
+
+    class FakeSmtp:
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, **k): ...
+        def login(self, *a): ...
+        def send_message(self, msg): sent.append(msg)
+
+    monkeypatch.setattr("smtplib.SMTP", FakeSmtp)
+
+    def loader(ref: str):
+        rows = f.rows(w.conn, "SELECT kind, mime_type, content_enc FROM application_documents ORDER BY kind")
+        items = [(r[0], r[1], cipher.decrypt_bytes(bytes(r[2]), ad.CONTEXT)) for r in rows]
+        return len(items), ad.bundle(items)
+
+    SmtpNotifier("h", 25, "", "", "lounge@igi.example", cipher, loader).send(recipient, template, payload)
+    msg = sent[0]
+    parts = {p.get_content_type(): p for p in msg.walk() if p.get_filename()}
+    assert "2 uploaded documents attached as a zip file" in msg.get_body(("plain",)).get_content()
+    with zipfile.ZipFile(io.BytesIO(parts["application/zip"].get_payload(decode=True))) as z:
+        assert sorted(z.namelist()) == ["cnic_front.png", "delivery_order.pdf"] and z.read("cnic_front.png") == PNG
+    text = pdf_text(parts["application/pdf"].get_payload(decode=True))
+    assert "Customer details from SAP" in text and "Raza Khan" in text and "Karachi" in text and "Not on record" in text
+    assert "Raza" not in msg.get_body(("plain",)).get_content()
+    assert parts["application/zip"].get_filename().endswith("-documents.zip")
+
+
+def test_a_bundle_too_big_to_email_is_left_in_the_portal():
+    from app.domain import application_documents as ad
+
+    assert ad.bundle([]) is None
+    assert ad.bundle([("picture_1", "image/png", b"x" * (ad.MAX_ATTACHMENT_BYTES + 1))]) is None
+    assert ad.bundle([("picture_1", "image/png", b"x")]) is not None

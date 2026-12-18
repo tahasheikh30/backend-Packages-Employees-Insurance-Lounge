@@ -106,6 +106,7 @@
 | 7 | PATCH | `/api/admin/providers/{provider_id}` | Set a provider's underwriting and claims mailboxes | `provider.manage` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/users/{user_id}/privileges` | Read an account's privileges, each with its own scope | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
+| 7 | POST | `/api/applications/{application_id}/documents-done` | Tell underwriting the papers are sent; it then gets the request email with a PDF and a zip of the papers (once) | `application.create_own` | employee | self |  |
 | 7 | POST | `/api/applications/{application_id}/documents/{kind}` | Send a paper or picture with a vehicle request (PDF/JPEG/PNG, 10 MB, stored encrypted) | `application.create_own` | employee | self |  |
 | 7 | POST | `/api/policies/{policy_id}/renewal-request` | Ask for the policy to be renewed (emails underwriting) | `policy.renew_own` | employee | self | yes |
 | 7 | GET | `/api/securities-desk/requests` | IGI Securities account requests (open by default) | `securities.read` | securities_desk, super_admin | global |  |

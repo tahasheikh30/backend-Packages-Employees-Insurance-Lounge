@@ -148,8 +148,10 @@ class ApplicationService:
         assert review_row is not None
         if consent_text_version is not None:          # given on the purchase form, saved with the request or not at all
             record_consent(uow, actor, review_row, consent_text_version, client_ip, now)
-        self._alerts.new_request(uow, review_row, now)
-        return self._read(uow, actor, app_id)
+        if review_row["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+            uow.applications.claim_notification(app_id, now)
+            self._alerts.new_request(uow, review_row, now)
+        return self._read(uow, actor, app_id)         # a vehicle request tells underwriting once its papers are sent (finish_documents)
 
     # ------------------------------------------------------------------ reads and withdraw
     def list(self, actor: CurrentUser, *, limit: int, offset: int) -> list[dict[str, Any]]:
@@ -166,6 +168,23 @@ class ApplicationService:
             if out["category"] in docs.CATEGORIES_WITH_DOCUMENTS:
                 out["documents"] = json_safe(uow.applications.documents(application_id))
             return out
+
+    def finish_documents(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
+        """The employee is done sending papers (or sent none). Underwriting is told now, with whatever was sent. Once only."""
+        person, scope = self._owner(actor)
+        now = self._clock.now()
+        with self._uow() as uow:
+            a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
+            if a is None:
+                raise NotFound("Application not found")
+            if a["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+                raise ValidationFailed("This request does not take documents")
+            first = uow.applications.claim_notification(application_id, now)
+            if first:
+                review_row = uow.applications.get_for_review(AccessScope.everything(), None, application_id)
+                assert review_row is not None
+                self._alerts.new_request(uow, review_row, now)
+            return {"notified": first}
 
     def add_document(self, actor: CurrentUser, application_id: UUID, kind: str, *, filename: str | None,
                      declared_type: str | None, content: bytes) -> dict[str, Any]:
