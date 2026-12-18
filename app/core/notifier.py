@@ -2,6 +2,7 @@
 (the configuration refuses it in production); SmtpNotifier is the real one."""
 from __future__ import annotations
 
+import base64
 import logging
 import smtplib
 import ssl
@@ -9,6 +10,7 @@ from collections.abc import Mapping
 from email.message import EmailMessage
 from typing import Any
 
+from app.core.crypto import FieldCipher
 from app.core.pdf import request_summary_pdf
 from app.domain import request_summary
 from app.domain.email_templates import render
@@ -39,8 +41,9 @@ class ConsoleNotifier:
 
 
 class SmtpNotifier:
-    def __init__(self, host: str, port: int, user: str, password: str, sender: str) -> None:
+    def __init__(self, host: str, port: int, user: str, password: str, sender: str, cipher: FieldCipher | None = None) -> None:
         self._host, self._port, self._user, self._password, self._sender = host, port, user, password, sender
+        self._cipher = cipher
 
     def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
         subject, body = render(template, payload)
@@ -48,7 +51,12 @@ class SmtpNotifier:
         msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
         msg.set_content(body)
         if template == "staff_new_request" and payload.get("summary"):
-            pdf = request_summary_pdf(request_summary.decode(payload["summary"]))
+            summary = request_summary.decode(payload["summary"])
+            if payload.get("sensitive") and self._cipher:       # sealed in the outbox; opened here, into the PDF only
+                opened = request_summary.decode(self._cipher.decrypt(base64.b64decode(payload["sensitive"]), "outbox.sensitive"))
+                summary["sections"] = [*summary["sections"][:1], *opened["sections"][:1], *summary["sections"][1:], *opened["sections"][1:]]
+                summary["confidential"] = True
+            pdf = request_summary_pdf(summary)
             msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"request-{str(payload['reference'])[:8]}.pdf")
         with smtplib.SMTP(self._host, self._port, timeout=15) as smtp:
             smtp.starttls(context=ssl.create_default_context())

@@ -53,6 +53,21 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
     }
 
 
+def sensitive_sections(
+    cnic: str, employee_dob: date | None, members: Sequence[Mapping[str, Any]]
+) -> list[tuple[str, list[tuple[str, str]]]]:
+    """What stays out of the email body and goes only into the PDF: the CNIC and dates of birth."""
+    digits = "".join(c for c in cnic if c.isdigit())
+    shown = f"{digits[:5]}-{digits[5:12]}-{digits[12:]}" if len(digits) == 13 else digits
+    rows = [("CNIC", shown), ("Employee date of birth", employee_dob.isoformat() if employee_dob else "Not on record")]
+    covered = [
+        (m["relation"], f"{m['full_name']}: {m['date_of_birth'].isoformat() if m['date_of_birth'] else 'Not on record'}")
+        for m in members
+        if m["relation"]
+    ]
+    return [("Identity (confidential)", rows), ("Also covered, dates of birth", covered or [("None", "-")])]
+
+
 def encode(summary: Mapping[str, Any]) -> str:
     return json.dumps(summary, default=str)
 
