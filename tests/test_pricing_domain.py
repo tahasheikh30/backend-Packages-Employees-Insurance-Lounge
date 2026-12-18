@@ -77,7 +77,8 @@ def test_vehicle_inputs_are_validated():
                 {"vehicle_value": True}, {"vehicle_value": "1e400"}, {"vehicle_value": "NaN"}, {"vehicle_value": "Infinity"},
                 {"vehicle_value": 100_000_001}, {"vehicle_value": 100, "tracker": "yes"}, {"vehicle_value": 100, "tracker": 1},
                 {"vehicle_value": 100, "accessories_value": -1}, {"vehicle_value": 100, "extra": 1},
-                {"vehicle_value": 100, "registration_no": "A" * 81}, {"vehicle_value": 100, "make_model": "bad\x00"}):
+                {"vehicle_value": 100, "registration_no": "A" * 81}, {"vehicle_value": 100, "make_model": "bad\x00"},
+                {"vehicle_value": 100, "car_company": "x" * 81}, {"vehicle_value": 100, "car_company": "Toyota\x00"}):
         with pytest.raises(ValidationFailed):
             VEH.normalise(bad, {})
 

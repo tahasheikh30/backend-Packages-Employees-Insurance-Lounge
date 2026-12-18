@@ -155,12 +155,15 @@ class VehicleValueStrategy(PricingStrategy):
         return {
             "pricing_keys": ["tracker"],
             "input_options": {"tracker": [True, False]},
-            "detail_keys": {"vehicle_value": "money", "accessories_value": "money", "registration_no": "text", "make_model": "text"},
-            "optional_keys": ["accessories_value", "registration_no", "make_model"],
+            "detail_keys": {
+                "vehicle_value": "money", "accessories_value": "money", "registration_no": "text",
+                "car_company": "car_make", "make_model": "text",
+            },
+            "optional_keys": ["accessories_value", "registration_no", "car_company", "make_model"],
         }
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
-        _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "registration_no", "make_model"})
+        _reject_unknown(inputs, {"vehicle_value", "accessories_value", "tracker", "registration_no", "car_company", "make_model"})
         out: dict[str, Any] = {
             "vehicle_value": _decimal(inputs.get("vehicle_value"), "vehicle_value", lo=Decimal(1), hi=MAX_VEHICLE_VALUE),
             "accessories_value": _decimal(inputs.get("accessories_value", 0), "accessories_value", lo=Decimal(0), hi=MAX_VEHICLE_VALUE),
@@ -169,7 +172,7 @@ class VehicleValueStrategy(PricingStrategy):
             if not isinstance(inputs["tracker"], bool):
                 raise ValidationFailed("tracker must be true or false")
             out["tracker"] = inputs["tracker"]
-        for key in ("registration_no", "make_model"):
+        for key in ("registration_no", "car_company", "make_model"):
             if key in inputs:
                 v = str(inputs[key]).strip()
                 if not v or len(v) > 80 or any(ord(c) < 32 for c in v):
