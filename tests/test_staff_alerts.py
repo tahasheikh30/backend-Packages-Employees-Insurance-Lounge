@@ -35,7 +35,45 @@ def test_a_new_request_emails_underwriting(w):
 def test_the_request_email_carries_no_identity_numbers(w):
     w.submitted("amna")
     blob = str(to(w, UW, "staff_new_request")[0][2])
-    assert "cnic" not in blob.lower() and "date_of_birth" not in blob
+    assert "cnic" not in blob.lower() and "date_of_birth" not in blob and "Date of birth" not in blob
+
+
+def test_the_request_email_has_everything_underwriting_needs_and_a_pdf(w, monkeypatch):
+    import email
+    import smtplib
+
+    from app.core.notifier import SmtpNotifier
+
+    w.submitted("amna")
+    payload = to(w, UW, "staff_new_request")[0][2]
+    subject, body = render("staff_new_request", payload)
+    assert "Amna" in subject
+    for wanted in ("Employee number:", "Work email:", "Department:", "Premium:", "Payroll deduction:", "DETAILS ENTERED", "ALSO COVERED"):
+        assert wanted in body
+    assert "A PDF summary is attached" in body
+
+    sent: list = []
+
+    class Smtp:
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self, **k): ...
+        def login(self, *a): ...
+        def send_message(self, msg): sent.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", Smtp)
+    SmtpNotifier("h", 25, "", "", "lounge@igi.example").send(UW, "staff_new_request", payload)
+    msg = email.message_from_bytes(sent[0].as_bytes())
+    pdfs = [part for part in msg.walk() if part.get_content_type() == "application/pdf"]
+    assert len(pdfs) == 1 and pdfs[0].get_payload(decode=True).startswith(b"%PDF")
+
+
+def test_markup_and_formulas_in_answers_cannot_break_the_pdf():
+    from app.core.pdf import request_summary_pdf
+
+    summary = {"reference": "r", "title": "<b>x</b>", "sections": [("Details", [("Model", "<script>alert(1)</script> & =cmd|' /C calc'!A0")])]}
+    assert request_summary_pdf(summary).startswith(b"%PDF")
 
 
 def test_a_replayed_request_does_not_email_twice(w):

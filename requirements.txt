@@ -14,3 +14,4 @@ PyJWT==2.15.1
 signxml==5.4.0
 lxml==6.1.0
 httpx==0.28.1
+reportlab==5.0.1
