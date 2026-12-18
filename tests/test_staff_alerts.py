@@ -186,3 +186,20 @@ def test_the_addresses_are_validated_and_optional(name):
     assert getattr(Settings.from_env({**valid_env(), name: "Box@Igi.Example"}), name.lower()) == "box@igi.example"
     with pytest.raises(ConfigError):
         Settings.from_env({**valid_env(), name: "not-an-email"})
+
+
+def test_mobile_registration_and_family_names_are_pdf_only():
+    from datetime import date
+
+    from app.domain import request_summary as rs
+
+    app = {"id": "r1", "product_name": "Motor", "plan_name": "Comp", "employee_name": "Amna", "employee_no": "E1",
+           "company_name": "Alpha", "department": "IT", "grade": "G1", "work_email": "a@x.pk", "mobile": "0300-1234567",
+           "submitted_at": "2026-12-18 10:00", "premium_net": 1000, "premium_period": "month", "discount_percent": 5,
+           "frequency": "monthly", "consent_given": True, "employee_dob": date(1990, 1, 2),
+           "details": {"vehicle_value": "3200000", "registration_no": "ABC-123", "tracker": True}}
+    members = [{"relation": "Spouse", "full_name": "Sana Khan", "date_of_birth": date(1992, 3, 4)}]
+    shown = rs.as_text(rs.build(app, members, date(2026, 12, 18)))
+    assert "0300" not in shown and "ABC-123" not in shown and "Sana" not in shown and "Spouse: 34 years" in shown
+    sealed = rs.as_text({"sections": rs.sensitive_sections("4210112345671", app, members)})
+    assert "0300-1234567" in sealed and "ABC-123" in sealed and "Sana Khan" in sealed and "42101-1234567-1" in sealed

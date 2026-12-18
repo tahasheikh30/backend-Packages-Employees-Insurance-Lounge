@@ -22,7 +22,8 @@ def request_summary_pdf(summary: Mapping[str, Any]) -> bytes:
                         Paragraph(escape(str(summary["title"])), styles["Heading3"]),
                         Paragraph("Reference: " + escape(str(summary["reference"])), styles["Normal"])]
     if summary.get("confidential"):
-        story.append(Paragraph("<b>CONFIDENTIAL: contains the CNIC and dates of birth. Do not forward.</b>", styles["Normal"]))
+        story.append(Paragraph("<b>CONFIDENTIAL: contains the CNIC, dates of birth, mobile number and names. Do not forward.</b>",
+                  styles["Normal"]))
     story.append(Spacer(1, 6 * mm))
     for title, rows in summary["sections"]:
         story.append(Paragraph(escape(str(title)), styles["Heading2"]))

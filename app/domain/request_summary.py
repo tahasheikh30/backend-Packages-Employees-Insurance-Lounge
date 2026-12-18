@@ -1,5 +1,6 @@
 """What an underwriter needs to start on a new request without signing in: who asked, what for, what they entered and
-what it costs. It never holds the CNIC, a date of birth or anything the employee typed as free text about their health."""
+what it costs. It never holds the CNIC, a date of birth, the mobile number, a registration number, a family member's name or
+anything the employee typed as free text about their health. Those go only into the PDF (see sensitive_sections)."""
 from __future__ import annotations
 
 import json
@@ -11,10 +12,12 @@ from typing import Any
 from app.domain.people import age_on
 
 _MONEY_KEYS = {"vehicle_value", "accessories_value", "device_value"}
+_PDF_ONLY_DETAILS = {"registration_no"}
 
 
 def _label(key: str) -> str:
-    return {"imei": "IMEI", "make_model": "Car model"}.get(key, key.replace("_", " ").capitalize())
+    names = {"imei": "IMEI", "make_model": "Car model", "registration_no": "Registration number"}
+    return names.get(key, key.replace("_", " ").capitalize())
 
 
 def _value(key: str, value: Any) -> str:
@@ -38,7 +41,7 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
             ("Employee", [
                 ("Name", a["employee_name"]), ("Employee number", a["employee_no"]), ("Company", a["company_name"]),
                 ("Department", a.get("department") or "Not on record"), ("Grade", a.get("grade") or "Not on record"),
-                ("Work email", a["work_email"]), ("Mobile", a.get("mobile") or "Not on record"),
+                ("Work email", a["work_email"]),
             ]),
             ("Request", [
                 ("Product", a["product_name"]), ("Plan", a["plan_name"]), ("Submitted", str(a["submitted_at"])[:16]),
@@ -46,26 +49,33 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
                 ("Employee discount", f"{a['discount_percent']:.2f}%"), ("Payroll deduction", str(a["frequency"]).replace("_", " ")),
                 ("Payroll consent given", "Yes" if a.get("consent_given") else "No"),
             ]),
-            ("Details entered", [(_label(k), _value(k, v)) for k, v in (a["details"] or {}).items()] or [("None", "-")]),
-            ("Also covered", [(m["relation"] or "Family member", f"{m['full_name']}, {age_on(m['date_of_birth'], today)} years")
+            ("Details entered", [(_label(k), _value(k, v)) for k, v in (a["details"] or {}).items()
+                                 if k not in _PDF_ONLY_DETAILS] or [("None", "-")]),
+            ("Also covered", [(m["relation"] or "Family member", f"{age_on(m['date_of_birth'], today)} years")
                               for m in members if m["relation"]] or [("None", "-")]),
         ],
     }
 
 
 def sensitive_sections(
-    cnic: str, employee_dob: date | None, members: Sequence[Mapping[str, Any]]
+    cnic: str, application: Mapping[str, Any], members: Sequence[Mapping[str, Any]]
 ) -> list[tuple[str, list[tuple[str, str]]]]:
-    """What stays out of the email body and goes only into the PDF: the CNIC and dates of birth."""
+    """What stays out of the email body and goes only into the PDF: the CNIC, dates of birth, the mobile number,
+    the registration number and the names of the people covered."""
     digits = "".join(c for c in cnic if c.isdigit())
     shown = f"{digits[:5]}-{digits[5:12]}-{digits[12:]}" if len(digits) == 13 else digits
-    rows = [("CNIC", shown), ("Employee date of birth", employee_dob.isoformat() if employee_dob else "Not on record")]
+    dob = application.get("employee_dob")
+    rows = [("CNIC", shown), ("Employee date of birth", dob.isoformat() if dob else "Not on record"),
+            ("Mobile", application.get("mobile") or "Not on record")]
+    for key in sorted(_PDF_ONLY_DETAILS):
+        if (application.get("details") or {}).get(key):
+            rows.append((_label(key), str(application["details"][key])))
     covered = [
-        (m["relation"], f"{m['full_name']}: {m['date_of_birth'].isoformat() if m['date_of_birth'] else 'Not on record'}")
+        (m["relation"], f"{m['full_name']}, born {m['date_of_birth'].isoformat() if m['date_of_birth'] else 'not on record'}")
         for m in members
         if m["relation"]
     ]
-    return [("Identity (confidential)", rows), ("Also covered, dates of birth", covered or [("None", "-")])]
+    return [("Identity (confidential)", rows), ("Also covered, names and dates of birth", covered or [("None", "-")])]
 
 
 def encode(summary: Mapping[str, Any]) -> str:

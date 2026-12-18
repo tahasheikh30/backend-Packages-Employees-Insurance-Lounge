@@ -27,7 +27,7 @@ class StaffAlerts:
         identity = uow.applications.identity_for_application(application["id"]) if self._cipher and to else None
         if identity and self._cipher:
             cnic = self._cipher.decrypt(bytes(identity["cnic_enc"]), "persons.cnic")
-            sealed = request_summary.sensitive_sections(cnic, application["employee_dob"], members)
+            sealed = request_summary.sensitive_sections(cnic, application, members)
             blob = self._cipher.encrypt(request_summary.encode({"sections": sealed}), "outbox.sensitive")
             extra["sensitive"] = base64.b64encode(blob).decode()
         self._send(uow, to, "staff_new_request", now, reference=application["id"],
