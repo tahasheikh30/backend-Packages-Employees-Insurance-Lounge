@@ -26,7 +26,5 @@ def merged(stored: dict[str, Any] | None, patch: dict[str, Any]) -> dict[str, An
     """The stored choices with the patch applied on top of the defaults. Invalid stored values are dropped."""
     out = dict(DEFAULTS)
     for source in (stored or {}, patch):
-        for key, value in source.items():
-            if key in CHOICES and _valid(key, value):
-                out[key] = value
+        out.update({key: value for key, value in source.items() if key in CHOICES and _valid(key, value)})
     return out
