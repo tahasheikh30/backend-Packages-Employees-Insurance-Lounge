@@ -82,6 +82,7 @@ def quote(
 @router.post("/applications", status_code=201)
 def create_application(
     body: s.ApplicationIn,
+    request: Request,
     response: Response,
     bg: BackgroundTasks,
     idempotency_key: str = IdempotencyKey,
@@ -96,6 +97,8 @@ def create_application(
         member_ids=body.member_ids,
         frequency=body.frequency,
         employment_id=body.employment_id,
+        consent_text_version=body.consent_text_version,
+        client_ip=_client_ip(request),
     )
     bg.add_task(c.notifications.deliver_due)
     response.status_code = result.status_code

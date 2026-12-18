@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.access import CurrentUser
+from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Forbidden, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.people import age_on
@@ -169,5 +170,6 @@ class CatalogueService:
             "discount_percent": f"{p.discount:.2f}",
             "net": money_text(p.net),
             "lines": [{"label": label, "amount": money_text(a)} for label, a in b.lines],
+            "consent_text_version": CONSENT_TEXT_VERSION,
             "payroll_options": instalment_options(b.period, p.net),
         }
