@@ -70,7 +70,8 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         detail = "\n\n" + request_summary.as_text(request_summary.decode(p["summary"])) if p.get("summary") else ""
         return (f"New insurance request: {p['product']} for {p['employee']}",
                 f"A new {p['product']} request ({p['plan']}) is waiting for review.\n{who}Reference: {p['reference']}{detail}"
-                "\n\nA PDF summary is attached." + _STAFF_FOOTER)
+                "\n\nA PDF summary is attached. It also holds the CNIC, dates of birth, mobile number, registration number"
+                " and family names." + _STAFF_FOOTER)
     if template == "staff_renewal_request":
         return (f"Renewal requested: policy {p['policy_number']}",
                 f"A renewal was requested for {p['product']} policy {p['policy_number']} ({p['plan']}), "
