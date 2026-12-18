@@ -6,6 +6,8 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+import psycopg2
+
 from app.domain.access import AccessScope
 from app.repositories.base import Repository, scope_clause
 
@@ -39,7 +41,7 @@ class EmploymentRepository(Repository):
     def own(self, person_id: UUID) -> list[dict[str, Any]]:
         """A person's own employments (the employee views these, so no scope: it is keyed by person). Carries what the purchase form shows read-only; the CNIC is only ever the last four digits."""
         return self._all("SELECT e.id, e.company_id, c.name AS company_name, e.employee_no, e.department, e.grade, e.status, "
-                         "p.full_name, e.work_email, p.mobile, p.cnic_last4 "
+                         "p.full_name, e.work_email, p.mobile, p.cnic_last4, p.date_of_birth, p.gender, p.profile_enc "
                          "FROM employments e JOIN companies c ON c.id=e.company_id JOIN persons p ON p.id=e.person_id "
                          "WHERE e.person_id=%s ORDER BY e.status, c.name", (person_id,))
 
@@ -96,8 +98,16 @@ class EmploymentRepository(Repository):
         return self._one("SELECT id, full_name, email FROM persons WHERE cnic_bidx=%s FOR UPDATE", (bidx,))
 
     def create_person(self, *, full_name: str, email: str, mobile: str | None, dob: date | None, gender: str | None,
-                      cnic_enc: bytes, cnic_bidx: bytes, cnic_last4: str) -> UUID:
+                      cnic_enc: bytes, cnic_bidx: bytes, cnic_last4: str, profile_enc: bytes | None = None) -> UUID:
         return self._scalar(
-            "INSERT INTO persons (full_name, email, mobile, date_of_birth, gender, cnic_enc, cnic_bidx, cnic_last4) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-            (full_name, email, mobile, dob, gender, cnic_enc, cnic_bidx, cnic_last4))
+            "INSERT INTO persons (full_name, email, mobile, date_of_birth, gender, cnic_enc, cnic_bidx, cnic_last4, profile_enc) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (full_name, email, mobile, dob, gender, cnic_enc, cnic_bidx, cnic_last4,
+             psycopg2.Binary(profile_enc) if profile_enc is not None else None))
+
+    def profile_of(self, person_id: UUID) -> bytes | None:
+        raw = self._scalar("SELECT profile_enc FROM persons WHERE id=%s", (person_id,))
+        return bytes(raw) if raw is not None else None
+
+    def set_profile(self, person_id: UUID, profile_enc: bytes) -> None:
+        self._exec("UPDATE persons SET profile_enc=%s WHERE id=%s", (psycopg2.Binary(profile_enc), person_id))

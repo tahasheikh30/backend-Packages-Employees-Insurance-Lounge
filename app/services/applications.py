@@ -8,8 +8,11 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
+from app.core.crypto import FieldCipher
+from app.domain import application_documents as docs
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.application import ApplicationStatus, ensure_transition
+from app.domain.claim import inspect_document
 from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
@@ -56,9 +59,10 @@ def money_text_dec(value: Any) -> str:
 
 class ApplicationService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, catalogue: CatalogueService,
-                 alerts: StaffAlerts | None = None) -> None:
+                 alerts: StaffAlerts | None = None, cipher: FieldCipher | None = None) -> None:
         self._uow, self._clock, self._catalogue = uow, clock, catalogue
         self._alerts = alerts or StaffAlerts("", "")
+        self._cipher = cipher
 
     # ------------------------------------------------------------------ create (idempotent)
     def create(
@@ -158,7 +162,34 @@ class ApplicationService:
 
     def get(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
         with self._uow() as uow:
-            return self._read(uow, actor, application_id)
+            out = self._read(uow, actor, application_id)
+            if out["category"] in docs.CATEGORIES_WITH_DOCUMENTS:
+                out["documents"] = json_safe(uow.applications.documents(application_id))
+            return out
+
+    def add_document(self, actor: CurrentUser, application_id: UUID, kind: str, *, filename: str | None,
+                     declared_type: str | None, content: bytes) -> dict[str, Any]:
+        """A paper or picture for the employee's own vehicle request. Checked by its bytes, stored encrypted."""
+        if kind not in docs.KINDS:
+            raise ValidationFailed("Unknown document")
+        if self._cipher is None:
+            raise Forbidden("Documents cannot be stored right now")
+        person, scope = self._owner(actor)
+        info = inspect_document(filename, declared_type, content)
+        now = self._clock.now()
+        with self._uow() as uow:
+            a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
+            if a is None:
+                raise NotFound("Application not found")
+            if a["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+                raise ValidationFailed("This request does not take documents")
+            if a["status"] not in docs.UPLOAD_STATUSES:
+                raise Conflict("Documents can no longer be added to this request")
+            uow.applications.put_document(a["company_id"], application_id, kind, info,
+                                          self._cipher.encrypt_bytes(content, docs.CONTEXT), actor.id, now)
+            audit.record(uow, actor, "application.document_added", company_id=a["company_id"], entity_type="application",
+                         entity_id=application_id, kind=kind, size_bytes=info.size_bytes, mime_type=info.mime_type)
+            return json_safe({"kind": kind, "filename": info.filename, "mime_type": info.mime_type, "size_bytes": info.size_bytes})
 
     def withdraw(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
         person, scope = self._owner(actor)

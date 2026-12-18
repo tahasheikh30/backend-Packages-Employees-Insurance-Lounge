@@ -22,9 +22,19 @@ _HEADER_ALIASES = {
     "joining_date": "joining_date", "date_of_joining": "joining_date", "doj": "joining_date",
     "date_of_birth": "date_of_birth", "dob": "date_of_birth",
     "gender": "gender", "sex": "gender",
+    "father_name": "father_name", "father_husband_name": "father_name", "father_or_husband_name": "father_name",
+    "cnic_issue_date": "cnic_issue_date", "cnic_issuance_date": "cnic_issue_date",
+    "city": "city", "address": "address", "residential_address": "address",
+    "telephone": "telephone", "landline": "telephone", "ntn": "ntn", "ntn_no": "ntn",
+    "source_of_income": "source_of_income", "customer_profile": "customer_profile", "profile_of_customer": "customer_profile",
+    "politically_exposed": "politically_exposed", "pep": "politically_exposed",
+    "related_to_pep": "related_to_pep", "related_to_politically_exposed_person": "related_to_pep",
 }
+# Customer details the motor form shows read-only. Kept together, encrypted, on the person.
+PROFILE_TEXT = {"father_name": 80, "city": 60, "address": 250, "telephone": 20, "ntn": 20, "source_of_income": 60, "customer_profile": 60}
+PROFILE_YES_NO = ("politically_exposed", "related_to_pep")
 KNOWN = {"employee_no", "full_name", "cnic", "work_email", "mobile", "department", "grade",
-         "joining_date", "date_of_birth", "gender"}
+         "joining_date", "date_of_birth", "gender", "cnic_issue_date", *PROFILE_TEXT, *PROFILE_YES_NO}
 REQUIRED = ("employee_no", "full_name", "cnic", "work_email")
 MAX_EXTRA_COLUMNS = 20
 
@@ -71,6 +81,7 @@ class EmployeeInput:
     date_of_birth: date | None = None
     gender: str | None = None
     extra: dict[str, str] = field(default_factory=dict)
+    profile: dict[str, str] = field(default_factory=dict)       # father_name, cnic_issue_date, city, address, ntn and so on
 
 
 def _text(value: Any) -> str:
@@ -160,6 +171,25 @@ def validate_row(  # noqa: C901 - ten independent field checks; splitting them w
         bucket("gender").append("gender must be male or female")
         gender = None
 
+    profile: dict[str, str] = {}
+    for key, limit in PROFILE_TEXT.items():
+        value = _clean_label(_text(raw.get(key)), key, bucket(key), maxlen=limit, required=False)
+        if value:
+            profile[key] = value
+    issued = _date(raw.get("cnic_issue_date"), "cnic_issue_date", bucket("cnic_issue_date"))
+    if issued and issued > today:
+        bucket("cnic_issue_date").append("cnic_issue_date cannot be in the future")
+    elif issued:
+        profile["cnic_issue_date"] = issued.isoformat()
+    for key in PROFILE_YES_NO:
+        answer = _text(raw.get(key)).lower()
+        if answer in {"yes", "y", "true"}:
+            profile[key] = "yes"
+        elif answer in {"no", "n", "false"}:
+            profile[key] = "no"
+        elif answer:
+            bucket(key).append(f"{key} must be yes or no")
+
     extra: dict[str, str] = {}
     for key, value in raw.items():
         if key in KNOWN or not key:
@@ -173,4 +203,4 @@ def validate_row(  # noqa: C901 - ten independent field checks; splitting them w
     errors = [RowError(row_no, f, m) for f, ms in msgs.items() for m in ms]
     if errors:
         return None, errors
-    return EmployeeInput(emp or "", name or "", cnic_digits, email, mobile, dept, grade, joining, dob, gender, extra), []
+    return EmployeeInput(emp or "", name or "", cnic_digits, email, mobile, dept, grade, joining, dob, gender, extra, profile), []
