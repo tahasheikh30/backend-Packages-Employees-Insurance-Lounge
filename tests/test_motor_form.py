@@ -51,7 +51,7 @@ def test_vehicle_numbers_stay_out_of_the_email_body_and_are_in_the_pdf_only(w):
     shown = request_summary.as_text(request_summary.build(app, [], date(2026, 12, 18)))
     assert "Toyota" in shown and "2022" in shown and "Invoice price" in shown
     assert not any(v in shown for v in ("1NZ-1234567", "NZE141-1234567", "ABC-123"))
-    sealed = request_summary.as_text({"sections": request_summary.sensitive_sections("4210112345671", app, [])})
+    sealed = request_summary.as_text(request_summary.sensitive_sections("4210112345671", app, [], date(2026, 12, 18)))
     assert all(v in sealed for v in ("1NZ-1234567", "NZE141-1234567", "ABC-123"))
 
 
@@ -268,7 +268,7 @@ def test_the_papers_and_the_sap_details_reach_the_pdf_and_zip_and_nothing_else(w
     with zipfile.ZipFile(io.BytesIO(parts["application/zip"].get_payload(decode=True))) as z:
         assert sorted(z.namelist()) == ["cnic_front.png", "delivery_order.pdf"] and z.read("cnic_front.png") == PNG
     text = pdf_text(parts["application/pdf"].get_payload(decode=True))
-    assert "Customer details from SAP" in text and "Raza Khan" in text and "Karachi" in text and "Not on record" in text
+    assert "CONTACT AND CUSTOMER PROFILE" in text and "Customer details from SAP" not in text and "Raza Khan" in text and "Karachi" in text and "Not on record" in text
     assert "Raza" not in msg.get_body(("plain",)).get_content()
     assert parts["application/zip"].get_filename().endswith("-documents.zip")
 

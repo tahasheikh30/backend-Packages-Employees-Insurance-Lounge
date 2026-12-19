@@ -23,18 +23,19 @@ class StaffAlerts:
     def new_request(self, uow: UnitOfWork, application: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, application["provider_id"], "underwriting_email", self._uw_default(uow))
         members = uow.applications.members_for_review(application["id"])
-        summary = request_summary.build(application, members, now.date())
+        provider = uow.catalogue.provider(application["provider_id"])
+        summary = request_summary.build(application, members, now.date(), provider["name"] if provider else "")
         extra = {}
         identity = uow.applications.identity_for_application(application["id"]) if self._cipher and to else None
         if identity and self._cipher:
             cnic = self._cipher.decrypt(bytes(identity["cnic_enc"]), "persons.cnic")
-            sap = None
+            sap: dict[str, Any] | None = None
             if application.get("category") in application_documents.CATEGORIES_WITH_DOCUMENTS:
                 sealed_profile = identity["profile_enc"]
                 opened = json.loads(self._cipher.decrypt(bytes(sealed_profile), "persons.profile")) if sealed_profile else {}
-                sap = request_summary.sap_section(identity["gender"], opened)
-            sealed = request_summary.sensitive_sections(cnic, application, members, sap)
-            blob = self._cipher.encrypt(request_summary.encode({"sections": sealed}), "outbox.sensitive")
+                sap = {"gender": identity["gender"], "profile": opened}
+            sealed = request_summary.sensitive_sections(cnic, application, members, now.date(), sap)
+            blob = self._cipher.encrypt(request_summary.encode(sealed), "outbox.sensitive")
             extra["sensitive"] = base64.b64encode(blob).decode()
         if uow.applications.documents(application["id"]):
             extra["has_documents"] = "1"
