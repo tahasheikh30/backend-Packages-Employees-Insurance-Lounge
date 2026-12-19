@@ -52,12 +52,10 @@ class SmtpNotifier:
         pdf = archive = None
         if template == "staff_new_request" and payload.get("summary"):
             summary = request_summary.decode(payload["summary"])
+            sealed = None
             if payload.get("sensitive") and self._cipher:       # sealed in the outbox; opened here, into the PDF only
-                opened = request_summary.decode(self._cipher.decrypt(base64.b64decode(payload["sensitive"]), "outbox.sensitive"))
-                last = [s for s in opened["sections"] if s[0].startswith("Also covered")]
-                first = [s for s in opened["sections"] if not s[0].startswith("Also covered")]
-                summary["sections"] = [*summary["sections"][:1], *first, *summary["sections"][1:], *last]
-                summary["confidential"] = True
+                sealed = request_summary.decode(self._cipher.decrypt(base64.b64decode(payload["sensitive"]), "outbox.sensitive"))
+            summary = request_summary.for_pdf(summary, sealed)
             pdf = request_summary_pdf(summary)
             if payload.get("has_documents") and self._documents:
                 count, archive = self._documents(str(payload["reference"]))

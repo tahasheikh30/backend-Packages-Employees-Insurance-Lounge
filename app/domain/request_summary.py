@@ -10,10 +10,14 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from app.domain import application_documents
 from app.domain.people import age_on
 
 _MONEY_KEYS = {"vehicle_value", "accessories_value", "device_value"}
 _PDF_ONLY_DETAILS = {"registration_no", "engine_no", "chassis_no"}
+DETAILS = "Details entered"
+IDENTITY = "Identity"
+CONTACT = "Contact and customer profile"
 
 
 def _label(key: str) -> str:
@@ -41,25 +45,27 @@ def _entered(application: Mapping[str, Any]) -> Mapping[str, Any]:
     return inner if isinstance(inner, Mapping) else details
 
 
-def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], today: date) -> dict[str, Any]:
+def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], today: date, provider_name: str = "") -> dict[str, Any]:
     """Sections of label and value pairs, plain strings only, so it can travel in the outbox as JSON."""
     a = application
     return {
         "reference": str(a["id"]),
         "title": f"{a['product_name']}: {a['plan_name']}",
+        "details_title": "Vehicle details" if a.get("category") in application_documents.CATEGORIES_WITH_DOCUMENTS else "Details entered",
         "sections": [
             ("Employee", [
                 ("Name", a["employee_name"]), ("Employee number", a["employee_no"]), ("Company", a["company_name"]),
                 ("Department", a.get("department") or "Not on record"), ("Grade", a.get("grade") or "Not on record"),
                 ("Work email", a["work_email"]),
             ]),
-            ("Request", [
-                ("Product", a["product_name"]), ("Plan", a["plan_name"]), ("Submitted", str(a["submitted_at"])[:16]),
+            ("Requested plan", [
+                ("Product", a["product_name"]), ("Plan", a["plan_name"]), *([("Provider", provider_name)] if provider_name else []),
+                ("Submitted", str(a["submitted_at"])[:16]),
                 ("Premium", f"PKR {a['premium_net']:,.2f} per {a['premium_period']}"),
                 ("Employee discount", f"{a['discount_percent']:.2f}%"), ("Payroll deduction", str(a["frequency"]).replace("_", " ")),
                 ("Payroll consent given", "Yes" if a.get("consent_given") else "No"),
             ]),
-            ("Details entered", [(_label(k), _value(k, v)) for k, v in _entered(a).items()
+            (DETAILS, [(_label(k), _value(k, v)) for k, v in _entered(a).items()
                                  if k not in _PDF_ONLY_DETAILS] or [("None", "-")]),
             ("Also covered", [(m["relation"] or "Family member", f"{age_on(m['date_of_birth'], today)} years")
                               for m in members if m["relation"]] or [("None", "-")]),
@@ -67,45 +73,66 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
     }
 
 
-_SAP_FIELDS = [("father_name", "Father / husband name"), ("cnic_issue_date", "CNIC issuance date"), ("telephone", "Telephone"),
-               ("city", "City"), ("address", "Residential address"), ("ntn", "NTN"), ("source_of_income", "Source of income"),
-               ("customer_profile", "Profile of customer")]
-
-
 def _yes_no(value: str | None) -> str:
     return {"yes": "Yes", "no": "No"}.get(value or "", "Not on record")
 
 
-def sap_section(gender: str | None, profile: Mapping[str, str]) -> tuple[str, list[tuple[str, str]]]:
-    """The customer details the motor form shows from SAP, with a gap shown as such rather than left out."""
-    rows = [(label, profile.get(key) or "Not on record") for key, label in _SAP_FIELDS]
-    rows.insert(1, ("Gender", gender.capitalize() if gender else "Not on record"))
-    rows += [("Politically exposed person", _yes_no(profile.get("politically_exposed"))),
-             ("Related to a politically exposed person", _yes_no(profile.get("related_to_pep")))]
-    return "Customer details from SAP", rows
+def _gap(value: Any) -> str:
+    return str(value) if value else "Not on record"
 
 
 def sensitive_sections(
-    cnic: str, application: Mapping[str, Any], members: Sequence[Mapping[str, Any]],
-    sap: tuple[str, list[tuple[str, str]]] | None = None,
-) -> list[tuple[str, list[tuple[str, str]]]]:
-    """What stays out of the email body and goes only into the PDF: the CNIC, dates of birth, the mobile number,
-    the registration number and the names of the people covered."""
+    cnic: str, application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], today: date,
+    sap: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """What stays out of the email body and goes only into the PDF: the CNIC, dates of birth, the mobile number, the
+    customer details held in SAP (vehicle plans), the vehicle registration, engine and chassis numbers and the names of
+    the people covered. `sap` is {"gender": ..., "profile": {...}} and is None for plans that do not ask for it. A gap
+    is shown as "Not on record" rather than left out."""
     digits = "".join(c for c in cnic if c.isdigit())
     shown = f"{digits[:5]}-{digits[5:12]}-{digits[12:]}" if len(digits) == 13 else digits
     dob = application.get("employee_dob")
-    rows = [("CNIC", shown), ("Employee date of birth", dob.isoformat() if dob else "Not on record"),
-            ("Mobile", application.get("mobile") or "Not on record")]
-    for key in sorted(_PDF_ONLY_DETAILS):
-        if _entered(application).get(key):
-            rows.append((_label(key), str(_entered(application)[key])))
-    covered = [
-        (m["relation"], f"{m['full_name']}, born {m['date_of_birth'].isoformat() if m['date_of_birth'] else 'not on record'}")
-        for m in members
-        if m["relation"]
-    ]
-    return [("Identity (confidential)", rows), *([sap] if sap else []),
-            ("Also covered, names and dates of birth", covered or [("None", "-")])]
+    identity: list[tuple[str, str]] = [("CNIC", shown), ("Date of birth", dob.isoformat() if dob else "Not on record")]
+    contact: list[tuple[str, str]] = [("Mobile", _gap(application.get("mobile")))]
+    if sap is not None:
+        profile = sap.get("profile") or {}
+        gender = sap.get("gender")
+        identity += [("Gender", gender.capitalize() if gender else "Not on record"),
+                     ("CNIC issuance date", _gap(profile.get("cnic_issue_date"))),
+                     ("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
+        contact += [("Telephone", _gap(profile.get("telephone"))), ("City", _gap(profile.get("city"))),
+                    ("Residential address", _gap(profile.get("address"))),
+                    ("Source of income", _gap(profile.get("source_of_income"))),
+                    ("Profile of customer", _gap(profile.get("customer_profile"))),
+                    ("Politically exposed person (PEP)", _yes_no(profile.get("politically_exposed"))),
+                    ("Related to a PEP", _yes_no(profile.get("related_to_pep")))]
+    numbers = [(_label(k), str(_entered(application)[k])) for k in sorted(_PDF_ONLY_DETAILS) if _entered(application).get(k)]
+    return {
+        "sections": [(IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else [])],
+        "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"
+                     if m["date_of_birth"] else "Not on record",
+                     "dob": m["date_of_birth"].isoformat() if m["date_of_birth"] else "Not on record"}
+                    for m in members if m["relation"]],
+    }
+
+
+def for_pdf(summary: Mapping[str, Any], sealed: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The email summary joined with what was sealed in the outbox, ready for the PDF. Sealed rows of a section that the
+    summary also has (the vehicle numbers next to the details entered) are added to it; the rest become sections of
+    their own."""
+    merged = {**summary, "sections": [(t, list(r)) for t, r in summary["sections"]]}
+    if not sealed:
+        return merged
+    for title, rows in sealed.get("sections", []):
+        for existing_title, existing in merged["sections"]:
+            if existing_title == title:
+                existing += [r for r in rows if tuple(r) not in {tuple(e) for e in existing}]
+                break
+        else:
+            merged["sections"].append((title, list(rows)))
+    if "covered" in sealed:
+        merged["covered"] = list(sealed["covered"])
+    return merged
 
 
 def encode(summary: Mapping[str, Any]) -> str:

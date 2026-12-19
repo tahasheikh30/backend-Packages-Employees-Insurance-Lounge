@@ -81,7 +81,8 @@ def test_the_request_email_has_everything_underwriting_needs_and_a_pdf(w, monkey
     pdfs = [part for part in msg.walk() if part.get_content_type() == "application/pdf"]
     assert len(pdfs) == 1 and pdfs[0].get_payload(decode=True).startswith(b"%PDF")
     text = pdf_text(pdfs[0].get_payload(decode=True))
-    assert "CONFIDENTIAL" in text and "CNIC" in text and "Employee date of birth" in text and "Amna" in text
+    assert "CNIC" in text and "DATE OF BIRTH" in text and "Amna" in text and "Requested plan" in text and "Employee details" in text
+    assert "CONFIDENTIAL" not in text
     assert "42101-" not in "".join(p.get_payload(decode=True).decode() for p in msg.walk() if p.get_content_type() == "text/plain")
 
 
@@ -203,5 +204,60 @@ def test_mobile_registration_and_family_names_are_pdf_only():
     members = [{"relation": "Spouse", "full_name": "Sana Khan", "date_of_birth": date(1992, 3, 4)}]
     shown = rs.as_text(rs.build(app, members, date(2026, 12, 18)))
     assert "0300" not in shown and "ABC-123" not in shown and "Sana" not in shown and "Spouse: 34 years" in shown
-    sealed = rs.as_text({"sections": rs.sensitive_sections("4210112345671", app, members)})
-    assert "0300-1234567" in sealed and "ABC-123" in sealed and "Sana Khan" in sealed and "42101-1234567-1" in sealed
+    sealed = rs.sensitive_sections("4210112345671", app, members, date(2026, 12, 18))
+    text = str(sealed)
+    assert "0300-1234567" in text and "ABC-123" in text and "Sana Khan" in text and "42101-1234567-1" in text
+
+
+def test_the_pdf_holds_every_field_nothing_is_left_out():
+    """Everything the email summary and the sealed details carry, down to each label and value, is printed in the PDF."""
+    from datetime import date
+
+    from app.core.pdf import request_summary_pdf
+    from app.domain import request_summary as rs
+
+    inputs = {"car_company": "Toyota", "make_model": "Corolla", "model_year": 2022, "vehicle_color": "White", "vehicle_use": "Private",
+              "filer": "Filer", "tracker": True, "tracker_vendor": "Tracker Co", "description": "Single owner", "accessories": "Alloy rims",
+              "accessories_value": "50000", "vehicle_value": "3200000", "engine_no": "1NZ-1234567", "chassis_no": "NZE141-1234567",
+              "registration_no": "ABC-123"}
+    app = {"id": "6368bc2e-1111-2222-3333-444455556666", "product_name": "Motor Insurance", "plan_name": "Comprehensive",
+           "category": "vehicle", "employee_name": "Amna Khan", "employee_no": "E1001", "company_name": "Packages Ltd",
+           "department": "Finance", "grade": "M1", "work_email": "amna.khan@packages.example", "mobile": "0300-1234567",
+           "submitted_at": "2026-12-19 10:15:00", "premium_net": 48750, "premium_period": "year", "discount_percent": 5,
+           "frequency": "monthly", "consent_given": True, "employee_dob": date(1990, 5, 20),
+           "details": {"inputs": inputs, "lines": []}}
+    members = [{"relation": "Spouse", "full_name": "Sana Khan", "date_of_birth": date(1992, 3, 4)},
+               {"relation": "Child", "full_name": "Zain Khan", "date_of_birth": date(2018, 1, 9)}]
+    profile = {"father_name": "Raza Khan", "cnic_issue_date": "2019-03-04", "city": "Karachi", "address": "House 1, Block 2",
+               "telephone": "021-111", "ntn": "1234567-8", "source_of_income": "Salary", "customer_profile": "Low risk",
+               "politically_exposed": "no", "related_to_pep": "yes"}
+    summary = rs.build(app, members, date(2026, 12, 19), "IGI General Insurance")
+    sealed = rs.sensitive_sections("4210112345671", app, members, date(2026, 12, 19), {"gender": "female", "profile": profile})
+    merged = rs.for_pdf(summary, sealed)
+    text = " ".join(pdf_text(request_summary_pdf(merged)).split())
+    assert "CONFIDENTIAL" not in text and "Customer details from SAP" not in text
+    for title, rows in merged["sections"]:
+        if title in ("Requested plan", "Also covered"):     # laid out as a panel and a table; checked by hand below
+            continue
+        for label, value in rows:
+            assert label.upper() in text or label in ("Name", "Employee number", "Work email"), label   # these three sit in the name strip
+            for word in str(value).replace(",", " ").split():
+                if word not in ("per",):
+                    assert word.rstrip(".") in text or word.upper() in text, (label, value)
+    for person in merged["covered"]:
+        assert all(v in text for v in (person["name"], person["age"], person["dob"]))
+    for wanted in ("6368bc2e-1111-2222-3333-444455556666", "IGI General Insurance", "42101-1234567-1", "1990-05-20", "Female", "Raza Khan",
+                   "MOTOR INSURANCE", "Comprehensive", "PKR 48,750", "5.00%", "Monthly", "Given", "2026-12-19 10:15",
+                   "1NZ-1234567", "NZE141-1234567", "ABC-123", "Karachi", "House 1, Block 2", "PKR 3,200,000", "Vehicle details"):
+        assert wanted in text, wanted
+    assert "Not on record" not in text            # every field of this request has a value
+    assert not any(v in str(summary) for v in ("1NZ-1234567", "ABC-123", "Sana", "0300", "Raza"))   # still out of the email
+
+
+def test_an_old_queued_pdf_payload_with_unknown_sections_still_prints_everything():
+    from app.core.pdf import request_summary_pdf
+
+    text = pdf_text(request_summary_pdf({"reference": "r", "title": "t", "sections": [
+        ("Something new", [("Odd label", "odd value")]), ("Identity (confidential)", [("CNIC", "42101-1234567-1")])]}))
+    assert "ODD LABEL" in text
+    assert "odd value" in text and "42101-1234567-1" in text
