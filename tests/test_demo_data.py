@@ -79,3 +79,13 @@ def test_only_runs_with_the_public_demo_settings():
                 {**ok, "BLIND_INDEX_KEY": base64.b64encode(b"s" * 32).decode()}):
         with pytest.raises(SystemExit):
             demo_data.ensure_demo_environment(bad)
+
+
+def test_the_sample_employees_have_family_to_buy_for_and_it_is_added_once(conn):
+    demo_data.load(conn, HASHER)
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='amna'") == 3
+    assert f.one(conn, "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='bilal'") == 2
+    f.run(conn, "DELETE FROM dependents")           # an older demo database with no family gets it on the next run
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT count(*) FROM dependents") == 5
