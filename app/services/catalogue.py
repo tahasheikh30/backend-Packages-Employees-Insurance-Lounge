@@ -20,6 +20,7 @@ from app.domain.pricing import (
     PriceBreakdown,
     PricingStrategy,
     Rate,
+    check_trip_start,
     effective_terms,
     family_cover_allowed,
     strategy_for,
@@ -129,6 +130,7 @@ class CatalogueService:
         if member_ids and not family_cover_allowed(plan["category"], terms):
             raise ValidationFailed("This plan does not cover family members")
         inputs = strategy.normalise(raw_inputs, terms)
+        check_trip_start(inputs, today)
         person = uow.dependents.person(actor.person_id)
         assert person is not None
         ids = list(dict.fromkeys(member_ids))

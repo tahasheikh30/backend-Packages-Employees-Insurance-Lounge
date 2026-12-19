@@ -7,6 +7,7 @@ import pytest
 from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
+from tests.travel_form import trip_details
 
 
 class Setup:
@@ -56,7 +57,7 @@ def test_the_catalogue_tells_the_app_everything_a_quote_needs_to_ask(s):
     assert motor["input_options"]["tracker"] == [True, False]
     assert {"accessories_value", "registration_no", "make_model", "engine_no", "chassis_no"} <= set(motor["optional_keys"])
     assert {"car_company", "model_year", "vehicle_color", "filer", "vehicle_value"}.isdisjoint(motor["optional_keys"])
-    assert products["travel"]["plans"][0]["inputs"]["optional_keys"] == []
+    assert products["travel"]["plans"][0]["inputs"]["optional_keys"] == ["beneficiary_cnic", "medical_history"]
     assert products["health-conventional"]["plans"][0]["inputs"] == {"pricing_keys": [], "input_options": {}, "detail_keys": {}, "optional_keys": []}
 
 
@@ -67,6 +68,8 @@ def test_a_form_built_only_from_the_published_questions_always_gets_a_price(s):
             spec = plan["inputs"]
             answers = {k: spec["input_options"][k][0] for k in spec["pricing_keys"]}
             answers |= {k: {"money": "2500000", "imei": "490154203237518", "year": 2022}.get(kind, "sample") for k, kind in spec["detail_keys"].items()}
+            if product["code"] == "travel":
+                answers |= trip_details()
             answers |= {k: spec["input_options"][k][0] for k, kind in spec["detail_keys"].items() if kind == "choice"}
             r = s.quote(plan["id"], answers)
             assert r.status_code == 200, (product["code"], plan["name"], answers, r.text)
@@ -99,7 +102,7 @@ def test_instalments_add_up_exactly(s):
 
 
 def test_travel_and_term_life_and_handset_quotes(s):
-    t = s.quote(s.env.plan_id("travel", "majestic"), {"trip": "single", "traveller": "individual", "duration_days": 14}).json()
+    t = s.quote(s.env.plan_id("travel", "majestic"), {"trip": "single", "traveller": "individual", "duration_days": 14, **trip_details()}).json()
     assert (t["net"], t["period"], [o["frequency"] for o in t["payroll_options"]]) == ("5550.00", "trip", ["annual"])
     life = s.quote(s.env.plan_id("term-life", "cover-500k")).json()
     assert (life["net"], life["period"], [o["frequency"] for o in life["payroll_options"]]) == ("240.00", "month", ["monthly"])

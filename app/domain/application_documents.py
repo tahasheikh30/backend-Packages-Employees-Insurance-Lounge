@@ -6,8 +6,12 @@ import zipfile
 from collections.abc import Sequence
 
 PICTURES = tuple(f"picture_{i}" for i in range(1, 9))
-KINDS = ("delivery_order", "registration_certificate", "cnic_front", "cnic_back", *PICTURES)
-CATEGORIES_WITH_DOCUMENTS = frozenset({"vehicle"})
+KINDS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
+    "vehicle": ("delivery_order", "registration_certificate", "cnic_front", "cnic_back", *PICTURES),
+    "travel": ("passport", "cnic_front", "cnic_back"),
+}
+KINDS = tuple(dict.fromkeys(kind for kinds in KINDS_BY_CATEGORY.values() for kind in kinds))
+CATEGORIES_WITH_DOCUMENTS = frozenset(KINDS_BY_CATEGORY)
 UPLOAD_STATUSES = frozenset({"submitted", "in_review", "info_requested"})
 CONTEXT = "application_documents.content"
 

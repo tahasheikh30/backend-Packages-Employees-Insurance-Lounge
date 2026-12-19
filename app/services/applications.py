@@ -151,7 +151,7 @@ class ApplicationService:
         if review_row["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
             uow.applications.claim_notification(app_id, now)
             self._alerts.new_request(uow, review_row, now)
-        return self._read(uow, actor, app_id)         # a vehicle request tells underwriting once its papers are sent (finish_documents)
+        return self._read(uow, actor, app_id)         # a vehicle or travel request tells underwriting when its papers are sent
 
     # ------------------------------------------------------------------ reads and withdraw
     def list(self, actor: CurrentUser, *, limit: int, offset: int) -> list[dict[str, Any]]:
@@ -188,7 +188,7 @@ class ApplicationService:
 
     def add_document(self, actor: CurrentUser, application_id: UUID, kind: str, *, filename: str | None,
                      declared_type: str | None, content: bytes) -> dict[str, Any]:
-        """A paper or picture for the employee's own vehicle request. Checked by its bytes, stored encrypted."""
+        """A paper or picture for the employee's own vehicle or travel request. Checked by its bytes, stored encrypted."""
         if kind not in docs.KINDS:
             raise ValidationFailed("Unknown document")
         if self._cipher is None:
@@ -202,6 +202,8 @@ class ApplicationService:
                 raise NotFound("Application not found")
             if a["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
                 raise ValidationFailed("This request does not take documents")
+            if kind not in docs.KINDS_BY_CATEGORY[a["category"]]:
+                raise ValidationFailed("This request does not take that document")
             if a["status"] not in docs.UPLOAD_STATUSES:
                 raise Conflict("Documents can no longer be added to this request")
             uow.applications.put_document(a["company_id"], application_id, kind, info,

@@ -12,9 +12,10 @@ import pytest
 from app.domain.deduction import CONSENT_TEXT_VERSION
 from tests import factories as f
 from tests.env import Env
+from tests.travel_form import trip_details
 from tests.w4 import MOTOR, TERM, Flow
 
-TRAVEL = {"plan": ("travel", "majestic"), "inputs": {"trip": "single", "traveller": "individual", "duration_days": 7}, "frequency": "annual"}
+TRAVEL = {"plan": ("travel", "majestic"), "inputs": {"trip": "single", "traveller": "individual", "duration_days": 7, **trip_details()}, "frequency": "annual"}
 
 
 @pytest.fixture

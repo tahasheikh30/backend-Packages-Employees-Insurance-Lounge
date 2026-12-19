@@ -8,6 +8,7 @@ import pytest
 from app.domain.privileges import AccountKind, Preset
 from tests import factories as f
 from tests.env import Env
+from tests.travel_form import trip_details
 
 
 class Setup:
@@ -217,8 +218,8 @@ def test_concurrent_duplicates_create_exactly_one_application(db_url):
     ("handset/gold", {"device_model": "Phone", "imei": "490154203237518", "device_value": "50000"}, "annual", False),
     ("term-life/cover-250k", {}, "quarterly", False),
     ("term-life/cover-250k", {}, "monthly", True),
-    ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7}, "annual", True),
-    ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7}, "monthly", False),
+    ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7, **trip_details()}, "annual", True),
+    ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7, **trip_details()}, "monthly", False),
 ])
 def test_the_payroll_frequency_must_suit_the_plan_period(s, plan, inputs, freq, ok):
     product, code = plan.split("/")
