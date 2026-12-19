@@ -15,6 +15,8 @@ from app.domain.people import age_on
 
 _MONEY_KEYS = {"vehicle_value", "accessories_value", "device_value"}
 _PDF_ONLY_DETAILS = {"registration_no", "engine_no", "chassis_no"}
+# Answered by the employee on the motor form (SAP does not hold them); they go in the PDF with the customer profile.
+_PROFILE_ANSWERS = ("source_of_income", "customer_profile", "politically_exposed", "related_to_pep")
 DETAILS = "Details entered"
 IDENTITY = "Identity"
 CONTACT = "Contact and customer profile"
@@ -23,7 +25,8 @@ CONTACT = "Contact and customer profile"
 def _label(key: str) -> str:
     names = {"imei": "IMEI", "make_model": "Car model", "registration_no": "Registration number", "engine_no": "Engine number",
              "chassis_no": "Chassis number", "vehicle_value": "Invoice price", "car_company": "Car company",
-             "model_year": "Model year", "vehicle_color": "Colour", "vehicle_use": "Use of vehicle", "filer": "Filer status"}
+             "model_year": "Model year", "vehicle_color": "Colour", "vehicle_use": "Use of vehicle", "filer": "Filer status",
+             "politically_exposed": "Politically exposed person (PEP)", "related_to_pep": "Related to a PEP"}
     return names.get(key, key.replace("_", " ").capitalize())
 
 
@@ -66,7 +69,7 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
                 ("Payroll consent given", "Yes" if a.get("consent_given") else "No"),
             ]),
             (DETAILS, [(_label(k), _value(k, v)) for k, v in _entered(a).items()
-                                 if k not in _PDF_ONLY_DETAILS] or [("None", "-")]),
+                                 if k not in _PDF_ONLY_DETAILS and k not in _PROFILE_ANSWERS] or [("None", "-")]),
             ("Also covered", [(m["relation"] or "Family member", f"{age_on(m['date_of_birth'], today)} years")
                               for m in members if m["relation"]] or [("None", "-")]),
         ],
@@ -74,7 +77,12 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
 
 
 def _yes_no(value: str | None) -> str:
-    return {"yes": "Yes", "no": "No"}.get(value or "", "Not on record")
+    return {"yes": "Yes", "no": "No"}.get((value or "").lower(), "Not on record")
+
+
+def _answer(entered: Mapping[str, Any], profile: Mapping[str, Any], key: str) -> str | None:
+    """What the employee answered on the form; for older requests, whatever SAP or the HR sheet held."""
+    return entered.get(key) or profile.get(key)
 
 
 def _gap(value: Any) -> str:
@@ -96,16 +104,17 @@ def sensitive_sections(
     contact: list[tuple[str, str]] = [("Mobile", _gap(application.get("mobile")))]
     if sap is not None:
         profile = sap.get("profile") or {}
+        entered = _entered(application)
         gender = sap.get("gender")
         identity += [("Gender", gender.capitalize() if gender else "Not on record"),
                      ("CNIC issuance date", _gap(profile.get("cnic_issue_date"))),
                      ("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
         contact += [("Telephone", _gap(profile.get("telephone"))), ("City", _gap(profile.get("city"))),
                     ("Residential address", _gap(profile.get("address"))),
-                    ("Source of income", _gap(profile.get("source_of_income"))),
-                    ("Profile of customer", _gap(profile.get("customer_profile"))),
-                    ("Politically exposed person (PEP)", _yes_no(profile.get("politically_exposed"))),
-                    ("Related to a PEP", _yes_no(profile.get("related_to_pep")))]
+                    ("Source of income", _gap(_answer(entered, profile, "source_of_income"))),
+                    ("Profile of customer", _gap(_answer(entered, profile, "customer_profile"))),
+                    ("Politically exposed person (PEP)", _yes_no(_answer(entered, profile, "politically_exposed"))),
+                    ("Related to a PEP", _yes_no(_answer(entered, profile, "related_to_pep")))]
     numbers = [(_label(k), str(_entered(application)[k])) for k in sorted(_PDF_ONLY_DETAILS) if _entered(application).get(k)]
     return {
         "sections": [(IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else [])],
