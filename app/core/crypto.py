@@ -4,7 +4,6 @@
   associated data so a ciphertext copied into another column fails to decrypt.
 * BlindIndex: keyed HMAC-SHA256 of the normalised value. Lets us enforce uniqueness and look a
   person up by CNIC without ever storing it in the clear.
-* mask_id_number: what HR screens and logs may show.
 """
 from __future__ import annotations
 
@@ -63,9 +62,3 @@ class BlindIndex:
 
     def compute(self, value: str) -> bytes:
         return hmac.new(self._key, normalise_id_number(value).encode("ascii"), hashlib.sha256).digest()
-
-
-def mask_id_number(value: str) -> str:
-    """Show only the last four digits: 42101-1234567-1 becomes *********5671, never the rest."""
-    digits = normalise_id_number(value)
-    return "*" * max(len(digits) - 4, 0) + digits[-4:]

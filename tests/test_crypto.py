@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.crypto import BlindIndex, FieldCipher, mask_id_number, normalise_id_number
+from app.core.crypto import BlindIndex, FieldCipher, normalise_id_number
 from app.domain.errors import ValidationFailed
 
 KEY = b"k" * 32
@@ -62,12 +62,6 @@ def test_blind_index_depends_on_the_key():
 def test_blind_index_is_not_the_plain_hash():
     import hashlib
     assert BlindIndex(b"b" * 32).compute(CNIC) != hashlib.sha256(b"4210112345671").digest()
-
-
-def test_mask_shows_only_last_four_digits():
-    m = mask_id_number(CNIC)
-    assert m == "*********5671"
-    assert "42101" not in m
 
 
 def test_empty_identity_is_rejected():
