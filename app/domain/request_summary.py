@@ -10,11 +10,12 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.domain import application_documents
 from app.domain.people import age_on
 
 _MONEY_KEYS = {"vehicle_value", "accessories_value", "device_value"}
-_PDF_ONLY_DETAILS = {"registration_no", "engine_no", "chassis_no"}
+_PDF_ONLY_DETAILS = {"registration_no", "engine_no", "chassis_no", "passport_no", "mother_name", "beneficiary_name",
+                     "beneficiary_cnic", "beneficiary_relationship", "beneficiary_address", "medical_history"}
+_BENEFICIARY = ("beneficiary_name", "beneficiary_cnic", "beneficiary_relationship", "beneficiary_address")
 # Answered by the employee on the motor form (SAP does not hold them); they go in the PDF with the customer profile.
 _PROFILE_ANSWERS = ("source_of_income", "customer_profile", "politically_exposed", "related_to_pep")
 DETAILS = "Details entered"
@@ -26,7 +27,11 @@ def _label(key: str) -> str:
     names = {"imei": "IMEI", "make_model": "Car model", "registration_no": "Registration number", "engine_no": "Engine number",
              "chassis_no": "Chassis number", "vehicle_value": "Invoice price", "car_company": "Car company",
              "model_year": "Model year", "vehicle_color": "Colour", "vehicle_use": "Use of vehicle", "filer": "Filer status",
-             "politically_exposed": "Politically exposed person (PEP)", "related_to_pep": "Related to a PEP"}
+             "politically_exposed": "Politically exposed person (PEP)", "related_to_pep": "Related to a PEP",
+             "travel_from": "Travelling from", "duration_days": "Days", "passport_no": "Passport number", "mother_name": "Mother's name",
+             "beneficiary_cnic": "Beneficiary CNIC", "declaration_not_for_treatment": "Not travelling for medical treatment",
+             "declaration_good_health": "In good health, no heart disease, high blood pressure, kidney disease, cancer or diabetes",
+             "medical_history": "Existing ailment or medical history"}
     return names.get(key, key.replace("_", " ").capitalize())
 
 
@@ -54,7 +59,7 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
     return {
         "reference": str(a["id"]),
         "title": f"{a['product_name']}: {a['plan_name']}",
-        "details_title": "Vehicle details" if a.get("category") in application_documents.CATEGORIES_WITH_DOCUMENTS else "Details entered",
+        "details_title": {"vehicle": "Vehicle details", "travel": "Trip details"}.get(str(a.get("category")), "Details entered"),
         "sections": [
             ("Employee", [
                 ("Name", a["employee_name"]), ("Employee number", a["employee_no"]), ("Company", a["company_name"]),
@@ -102,22 +107,29 @@ def sensitive_sections(
     dob = application.get("employee_dob")
     identity: list[tuple[str, str]] = [("CNIC", shown), ("Date of birth", dob.isoformat() if dob else "Not on record")]
     contact: list[tuple[str, str]] = [("Mobile", _gap(application.get("mobile")))]
+    entered = _entered(application)
+    travel = application.get("category") == "travel"
     if sap is not None:
         profile = sap.get("profile") or {}
-        entered = _entered(application)
         gender = sap.get("gender")
-        identity += [("Gender", gender.capitalize() if gender else "Not on record"),
-                     ("CNIC issuance date", _gap(profile.get("cnic_issue_date"))),
-                     ("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
+        identity.append(("Gender", gender.capitalize() if gender else "Not on record"))
+        identity.append(("CNIC issuance date", _gap(profile.get("cnic_issue_date"))))
+        if not travel:
+            identity += [("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
         contact += [("Telephone", _gap(profile.get("telephone"))), ("City", _gap(profile.get("city"))),
-                    ("Residential address", _gap(profile.get("address"))),
-                    ("Source of income", _gap(_answer(entered, profile, "source_of_income"))),
-                    ("Profile of customer", _gap(_answer(entered, profile, "customer_profile"))),
-                    ("Politically exposed person (PEP)", _yes_no(_answer(entered, profile, "politically_exposed"))),
-                    ("Related to a PEP", _yes_no(_answer(entered, profile, "related_to_pep")))]
-    numbers = [(_label(k), str(_entered(application)[k])) for k in sorted(_PDF_ONLY_DETAILS) if _entered(application).get(k)]
+                    ("Residential address", _gap(profile.get("address")))]
+        if not travel:
+            contact += [("Source of income", _gap(_answer(entered, profile, "source_of_income"))),
+                        ("Profile of customer", _gap(_answer(entered, profile, "customer_profile"))),
+                        ("Politically exposed person (PEP)", _yes_no(_answer(entered, profile, "politically_exposed"))),
+                        ("Related to a PEP", _yes_no(_answer(entered, profile, "related_to_pep")))]
+    identity += [(_label(k), str(entered[k])) for k in ("passport_no", "mother_name") if entered.get(k)]
+    numbers = [(_label(k), str(entered[k])) for k in ("engine_no", "chassis_no", "registration_no") if entered.get(k)]
+    beneficiary = [(_label(k), str(entered[k])) for k in _BENEFICIARY if entered.get(k)]
+    history = [(_label("medical_history"), str(entered["medical_history"]))] if entered.get("medical_history") else []
     return {
-        "sections": [(IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else [])],
+        "sections": [(IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
+                     *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else [])],
         "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"
                      if m["date_of_birth"] else "Not on record",
                      "dob": m["date_of_birth"].isoformat() if m["date_of_birth"] else "Not on record"}
