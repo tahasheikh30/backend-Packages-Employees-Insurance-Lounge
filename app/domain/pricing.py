@@ -92,6 +92,11 @@ def family_cover_allowed(category: str, terms: Mapping[str, Any]) -> bool:
     return default is not None and bool(terms.get("family_cover", default))
 
 
+def buy_for_family_allowed(terms: Mapping[str, Any]) -> bool:
+    """An employee may buy the plan for a family member they pay for. On unless the underwriter turns it off."""
+    return bool(terms.get("buy_for_family", True))
+
+
 # What every travel plan asks besides the trip type, family and days (which price it): the start date and destination, the
 # passport and mother's name the IGI form wants, the beneficiary, and the declarations. SAP supplies the rest of the customer.
 TRAVEL_DETAILS = {
@@ -247,7 +252,7 @@ class VehicleValueStrategy(PricingStrategy):
     rate_shape = "tracker"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "round_to", "benefits", "exclusions"}
+        return {"period", "round_to", "buy_for_family", "benefits", "exclusions"}
 
     def describe_inputs(self, terms: Mapping[str, Any]) -> dict[str, Any]:
         return {
@@ -311,7 +316,7 @@ class CriteriaFixedStrategy(PricingStrategy):
     rate_shape = "pricing_keys"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "pricing_keys", "input_options", "detail_keys", "family_cover", "benefits", "exclusions"}
+        return {"period", "pricing_keys", "input_options", "detail_keys", "family_cover", "buy_for_family", "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         keys: list[str] = list(terms.get("pricing_keys", []))
@@ -372,7 +377,7 @@ class AgeBandStrategy(PricingStrategy):
     rate_shape = "age_band"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "age_basis", "adult_ages", "child_ages", "family_cover", "benefits", "exclusions"}
+        return {"period", "age_basis", "adult_ages", "child_ages", "family_cover", "buy_for_family", "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         _reject_unknown(inputs, {"include_self"})
@@ -478,6 +483,8 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
         raise ValidationFailed("detail_keys must map names to text or money")
     if not isinstance(terms.get("family_cover", False), bool):
         raise ValidationFailed("family_cover must be true or false")
+    if not isinstance(terms.get("buy_for_family", True), bool):
+        raise ValidationFailed("buy_for_family must be true or false")
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 

@@ -16,7 +16,7 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, "
-    "a.premium_period, a.frequency, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
+    "a.premium_period, a.frequency, a.insured_dependent_id, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
     "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
     "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
 )
@@ -54,11 +54,13 @@ class ApplicationRepository(Repository):
         period: str,
         frequency: str,
         now: Any,
+        insured_dependent_id: UUID | None = None,
     ) -> UUID:
         return self._scalar(
             "INSERT INTO applications (company_id, employment_id, plan_id, status, details, premium_gross, discount_percent, premium_net, "
-            "premium_period, frequency, submitted_at) VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-            (company_id, employment_id, plan_id, json.dumps(details, default=str), gross, discount, net, period, frequency, now),
+            "premium_period, frequency, submitted_at, insured_dependent_id) VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            (company_id, employment_id, plan_id, json.dumps(details, default=str), gross, discount, net, period, frequency, now,
+             insured_dependent_id),
         )
 
     def add_member(self, company_id: UUID, application_id: UUID, dependent_id: UUID | None) -> None:
@@ -71,7 +73,7 @@ class ApplicationRepository(Repository):
         """Who is covered. The employee themself (no dependent row) is named from their person record."""
         clause, params = scope_clause(scope, "m.company_id")
         return self._all(
-            "SELECT m.dependent_id, d.relation, COALESCE(d.full_name, p.full_name) AS full_name "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+            "SELECT m.dependent_id, d.relation, COALESCE(d.full_name, p.full_name) AS full_name, (m.dependent_id IS NOT NULL AND m.dependent_id=a.insured_dependent_id) AS insured "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             "FROM application_members m JOIN applications a ON a.id=m.application_id AND a.company_id=m.company_id "
             "JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id JOIN persons p ON p.id=e.person_id "
             f"LEFT JOIN dependents d ON d.id=m.dependent_id WHERE {clause} AND m.application_id=%s "
@@ -163,7 +165,8 @@ class ApplicationRepository(Repository):
     def members_for_review(self, application_id: UUID) -> list[dict[str, Any]]:
         """Reviewers also need dates of birth. Reached only after get_for_review has checked the caller's scope."""
         return self._all(
-            "SELECT d.relation, COALESCE(d.full_name, p.full_name) AS full_name, COALESCE(d.date_of_birth, p.date_of_birth) AS date_of_birth "
+            "SELECT d.relation, COALESCE(d.full_name, p.full_name) AS full_name, COALESCE(d.date_of_birth, p.date_of_birth) AS date_of_birth, "
+            "(m.dependent_id IS NOT NULL AND m.dependent_id=a.insured_dependent_id) AS insured "
             "FROM application_members m JOIN applications a ON a.id=m.application_id AND a.company_id=m.company_id "
             "JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id JOIN persons p ON p.id=e.person_id "
             "LEFT JOIN dependents d ON d.id=m.dependent_id WHERE m.application_id=%s ORDER BY d.relation NULLS FIRST, 2",

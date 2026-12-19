@@ -180,6 +180,7 @@ class QuoteIn(Body):
     plan_id: UUID
     inputs: dict[Name, Scalar] = Field(default_factory=dict, max_length=20)
     member_ids: list[UUID] = Field(default_factory=list, max_length=10)
+    insured_dependent_id: UUID | None = None   # None: the plan is for the employee; else a dependent they pay for
 
 
 class ApplicationIn(QuoteIn):

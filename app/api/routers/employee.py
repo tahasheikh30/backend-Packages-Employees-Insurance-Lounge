@@ -75,7 +75,7 @@ def product(
 def quote(
     body: s.QuoteIn, user: CurrentUser = Depends(require(Permission.QUOTE_CREATE_OWN)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.catalogue.quote(user, body.plan_id, dict(body.inputs), body.member_ids)
+    return c.catalogue.quote(user, body.plan_id, dict(body.inputs), body.member_ids, body.insured_dependent_id)
 
 
 # ---------------------------------------------------------------- applications
@@ -95,6 +95,7 @@ def create_application(
         plan_id=body.plan_id,
         inputs=dict(body.inputs),
         member_ids=body.member_ids,
+        insured_dependent_id=body.insured_dependent_id,
         frequency=body.frequency,
         employment_id=body.employment_id,
         consent_text_version=body.consent_text_version,

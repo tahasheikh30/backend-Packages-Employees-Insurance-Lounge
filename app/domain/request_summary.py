@@ -68,7 +68,7 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
             ]),
             ("Requested plan", [
                 ("Product", a["product_name"]), ("Plan", a["plan_name"]), *([("Provider", provider_name)] if provider_name else []),
-                ("Submitted", str(a["submitted_at"])[:16]),
+                ("Bought for", _bought_for(members)), ("Submitted", str(a["submitted_at"])[:16]),
                 ("Premium", f"PKR {a['premium_net']:,.2f} per {a['premium_period']}"),
                 ("Employee discount", f"{a['discount_percent']:.2f}%"), ("Payroll deduction", str(a["frequency"]).replace("_", " ")),
                 ("Payroll consent given", "Yes" if a.get("consent_given") else "No"),
@@ -76,9 +76,15 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
             (DETAILS, [(_label(k), _value(k, v)) for k, v in _entered(a).items()
                                  if k not in _PDF_ONLY_DETAILS and k not in _PROFILE_ANSWERS] or [("None", "-")]),
             ("Also covered", [(m["relation"] or "Family member", f"{age_on(m['date_of_birth'], today)} years")
-                              for m in members if m["relation"]] or [("None", "-")]),
+                              for m in members if m["relation"] and not m.get("insured")] or [("None", "-")]),
         ],
     }
+
+
+def _bought_for(members: Sequence[Mapping[str, Any]]) -> str:
+    """The email names only the relationship; who the person is stays in the PDF."""
+    insured = next((m for m in members if m.get("insured")), None)
+    return "Myself" if insured is None else f"A family member ({str(insured['relation']).replace('_', ' ').capitalize()})"
 
 
 def _yes_no(value: str | None) -> str:
@@ -127,13 +133,19 @@ def sensitive_sections(
     numbers = [(_label(k), str(entered[k])) for k in ("engine_no", "chassis_no", "registration_no") if entered.get(k)]
     beneficiary = [(_label(k), str(entered[k])) for k in _BENEFICIARY if entered.get(k)]
     history = [(_label("medical_history"), str(entered["medical_history"]))] if entered.get("medical_history") else []
+    insured = next((m for m in members if m.get("insured")), None)
+    person = [("Name", insured["full_name"]), ("Relationship", str(insured["relation"]).replace("_", " ").capitalize()),
+              ("Date of birth", insured["date_of_birth"].isoformat() if insured["date_of_birth"] else "Not on record"),
+              ("Age", f"{age_on(insured['date_of_birth'], today)} years" if insured["date_of_birth"] else "Not on record"),
+              ] if insured else []
     return {
-        "sections": [(IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
+        "sections": [*([("Insured person (bought by the employee for a family member)", person)] if person else []),
+                     (IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
                      *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else [])],
         "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"
                      if m["date_of_birth"] else "Not on record",
                      "dob": m["date_of_birth"].isoformat() if m["date_of_birth"] else "Not on record"}
-                    for m in members if m["relation"]],
+                    for m in members if m["relation"] and not m.get("insured")],
     }
 
 

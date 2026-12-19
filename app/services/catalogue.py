@@ -20,6 +20,7 @@ from app.domain.pricing import (
     PriceBreakdown,
     PricingStrategy,
     Rate,
+    buy_for_family_allowed,
     check_trip_start,
     effective_terms,
     family_cover_allowed,
@@ -52,6 +53,7 @@ class Priced:
     inputs: dict[str, Any]
     members: list[MemberInfo]
     dependent_ids: list[UUID]
+    insured_id: UUID | None
     breakdown: PriceBreakdown
     discount: Decimal
     net: Money
@@ -115,10 +117,19 @@ class CatalogueService:
                 effective_terms(p["category"], p["pricing_strategy"], terms)
             ),
             "family_cover": family_cover_allowed(p["category"], terms),
+            "buy_for_family": buy_for_family_allowed(terms),
         }
 
     # ------------------------------------------------------------------ pricing (shared with applications)
-    def price(self, uow: UnitOfWork, actor: CurrentUser, plan_id: UUID, raw_inputs: dict[str, Any], member_ids: Sequence[UUID]) -> Priced:
+    def price(
+        self,
+        uow: UnitOfWork,
+        actor: CurrentUser,
+        plan_id: UUID,
+        raw_inputs: dict[str, Any],
+        member_ids: Sequence[UUID],
+        insured_dependent_id: UUID | None = None,
+    ) -> Priced:
         if actor.person_id is None:
             raise Forbidden("Only employees can request a quote")
         today = self._clock.now().date()
@@ -129,6 +140,11 @@ class CatalogueService:
         terms = effective_terms(plan["category"], plan["pricing_strategy"], plan["terms"] or {})
         if member_ids and not family_cover_allowed(plan["category"], terms):
             raise ValidationFailed("This plan does not cover family members")
+        if insured_dependent_id is not None:
+            if not buy_for_family_allowed(terms):
+                raise ValidationFailed("This plan cannot be bought for a family member")
+            if member_ids:
+                raise ValidationFailed("Choose a family member to buy for, or add family cover, not both")
         inputs = strategy.normalise(raw_inputs, terms)
         check_trip_start(inputs, today)
         person = uow.dependents.person(actor.person_id)
@@ -137,13 +153,20 @@ class CatalogueService:
         deps = uow.dependents.get_many(actor.person_id, ids)
         if len(deps) != len(ids):
             raise ValidationFailed("One or more of the people you chose are not your dependents")
-        members = [MemberInfo("self", age_on(person["date_of_birth"], today) if person["date_of_birth"] else None, person["full_name"])]
+        insured = uow.dependents.get_many(actor.person_id, [insured_dependent_id]) if insured_dependent_id else []
+        if insured_dependent_id and not insured:
+            raise ValidationFailed("The family member you chose is not one of your dependents")
+        if insured:     # bought for a family member: they are the insured person and price by their own age band
+            members = [MemberInfo(insured[0]["relation"], age_on(insured[0]["date_of_birth"], today), insured[0]["full_name"])]
+        else:
+            members = [MemberInfo("self", age_on(person["date_of_birth"], today) if person["date_of_birth"] else None, person["full_name"])]
         members += [MemberInfo(d["relation"], age_on(d["date_of_birth"], today), d["full_name"]) for d in deps]
         rates = [Rate(r["method"], dict(r["criteria"]), Decimal(r["amount"])) for r in uow.catalogue.rates(plan_id)]
         breakdown = strategy.price(rates, inputs, members, terms)
         discount = uow.catalogue.discount(plan["product_id"], today)
         return Priced(
-            plan, strategy, inputs, members, [d["id"] for d in deps], breakdown, discount, breakdown.gross.apply_discount(discount)
+            plan, strategy, inputs, members, [d["id"] for d in deps], insured[0]["id"] if insured else None,
+            breakdown, discount, breakdown.gross.apply_discount(discount),
         )
 
     @staticmethod
@@ -155,9 +178,12 @@ class CatalogueService:
             and (plan["effective_to"] is None or plan["effective_to"] >= today)
         )
 
-    def quote(self, actor: CurrentUser, plan_id: UUID, raw_inputs: dict[str, Any], member_ids: Sequence[UUID]) -> dict[str, Any]:
+    def quote(
+        self, actor: CurrentUser, plan_id: UUID, raw_inputs: dict[str, Any], member_ids: Sequence[UUID],
+        insured_dependent_id: UUID | None = None,
+    ) -> dict[str, Any]:
         with self._uow() as uow:
-            p = self.price(uow, actor, plan_id, raw_inputs, member_ids)
+            p = self.price(uow, actor, plan_id, raw_inputs, member_ids, insured_dependent_id)
             return self.view(p)
 
     @staticmethod

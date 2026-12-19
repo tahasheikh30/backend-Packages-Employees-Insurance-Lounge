@@ -98,5 +98,6 @@ class PolicyService:
                 "renewal_date": end,
                 "claim_types": list(CLAIM_TYPES.get(p["product_code"], ())),
                 "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
+                "bought_for": next(({"relation": m["relation"], "full_name": m["full_name"]} for m in members if m.get("insured")), None),
             }
         )
