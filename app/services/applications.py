@@ -49,6 +49,7 @@ def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         "submitted_at": a["submitted_at"],
         "version": a["version"],
         "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
+        "bought_for": next(({"relation": m["relation"], "full_name": m["full_name"]} for m in members if m.get("insured")), None),
     })
     return out
 
@@ -77,12 +78,13 @@ class ApplicationService:
         employment_id: UUID | None,
         consent_text_version: str | None = None,
         client_ip: str | None = None,
+        insured_dependent_id: UUID | None = None,
     ) -> CreateResult:
         if actor.person_id is None:
             raise Forbidden("Only employees can request insurance")
         if consent_text_version is not None:
             actor.require(Permission.CONSENT_GIVE_OWN)
-        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id, consent_text_version)
+        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, insured_dependent_id)
         with self._uow() as uow:
             if not uow.idempotency.claim(actor.id, key, request_hash):
                 prior = uow.idempotency.existing(actor.id, key)
@@ -94,7 +96,8 @@ class ApplicationService:
                 return CreateResult(prior["status_code"], prior["response"], True)
             if consent_text_version is not None:
                 check_consent_wording(consent_text_version)
-            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip)
+            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip,
+                                 insured_dependent_id)
             uow.idempotency.store(actor.id, key, 201, body)
             return CreateResult(201, body, False)
 
@@ -109,10 +112,11 @@ class ApplicationService:
         employment_id: UUID | None,
         consent_text_version: str | None,
         client_ip: str | None,
+        insured_dependent_id: UUID | None = None,
     ) -> dict[str, Any]:
         assert actor.person_id is not None
         employment = self._employment(uow, actor.person_id, employment_id)
-        priced = self._catalogue.price(uow, actor, plan_id, inputs, member_ids)
+        priced = self._catalogue.price(uow, actor, plan_id, inputs, member_ids, insured_dependent_id)
         period = priced.breakdown.period
         if frequency not in ALLOWED_FREQUENCIES[period]:
             raise ValidationFailed(f"For this plan the payroll frequency must be: {', '.join(ALLOWED_FREQUENCIES[period])}")
@@ -129,8 +133,11 @@ class ApplicationService:
             period=period,
             frequency=frequency,
             now=now,
+            insured_dependent_id=priced.insured_id,
         )
-        if priced.inputs.get("include_self", True):
+        if priced.insured_id is not None:
+            uow.applications.add_member(employment["company_id"], app_id, priced.insured_id)
+        elif priced.inputs.get("include_self", True):
             uow.applications.add_member(employment["company_id"], app_id, None)
         for dep_id in priced.dependent_ids:
             uow.applications.add_member(employment["company_id"], app_id, dep_id)
@@ -268,7 +275,7 @@ class ApplicationService:
     @staticmethod
     def _hash(
         plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None,
-        consent_text_version: str | None,
+        consent_text_version: str | None, insured_dependent_id: UUID | None = None,
     ) -> str:
         canonical = json.dumps(
             {
@@ -276,6 +283,7 @@ class ApplicationService:
                 "plan": str(plan_id),
                 "inputs": inputs,
                 "members": sorted(str(m) for m in member_ids),
+                **({"insured": str(insured_dependent_id)} if insured_dependent_id else {}),
                 "frequency": frequency,
                 "employment": str(employment_id) if employment_id else None,
             },
