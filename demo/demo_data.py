@@ -77,6 +77,15 @@ class _Loader:
         f.run(self.conn, "UPDATE persons SET date_of_birth='1990-05-05', mobile='0300-1234567' WHERE id=%s", (pe,))
         self.account(name, "employee", pe)
 
+    def family(self, name: str, members) -> None:
+        """Sample dependents (My family), so a plan can be bought for a family member. Added only when the employee has none."""
+        pe = f.one(self.conn, "SELECT person_id FROM users WHERE username=%s", (name,))
+        if pe is None or f.one(self.conn, "SELECT count(*) FROM dependents WHERE person_id=%s", (pe,)):
+            return
+        for relation, full_name, dob in members:
+            f.run(self.conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,%s,%s,%s)",
+                  (pe, relation, full_name, dob))
+
     def staff(self, name: str, preset: str, companies=(), providers=()) -> None:
         uid = self.account(name, "staff")
         if uid is not None:
@@ -105,6 +114,8 @@ def load(conn: Any, hasher: Any) -> None:
     a, b = ld.company("pkg-ltd", "Packages Ltd"), ld.company("pkg-lanka", "Packages Lanka")
     ld.employee("amna", a, "E1001")
     ld.employee("bilal", b, "E2001")
+    ld.family("amna", [("spouse", "Sana Khan", "1992-03-14"), ("child", "Zain Khan", "2016-08-02"), ("child", "Mariam Khan", "2019-11-21")])
+    ld.family("bilal", [("spouse", "Hina Khan", "1991-07-09"), ("child", "Daniyal Khan", "2018-01-30")])
     ld.staff("uw.general", "underwriter", providers=(gen,))
     ld.staff("uw.life", "underwriter", providers=(life,))
     ld.staff("hr.alpha", "company_hr", companies=(a,))
@@ -134,7 +145,7 @@ def main() -> None:
     finally:
         conn.close()
     print("Demo data ready. Password for every account:", PW)  # noqa: T201
-    print("Employees: amna (Packages Ltd), bilal (Packages Lanka)")  # noqa: T201
+    print("Employees: amna (Packages Ltd, family: Sana, Zain, Mariam), bilal (Packages Lanka, family: Hina, Daniyal)")  # noqa: T201
     print("Staff: uw.general, uw.life (underwriters), hr.alpha (company HR), group (group admin), root (super admin), hr.both, "  # noqa: T201
           "sec.desk (IGI Securities desk)")
 
