@@ -26,9 +26,11 @@ VEHICLE_COLORS = ["White", "Black", "Silver", "Grey", "Red", "Blue", "Green", "B
                   "Yellow", "Other"]
 VEHICLE_USES = ["Private", "Commercial"]
 FILER_STATUSES = ["Filer", "Non-filer"]
+YES_NO = ["Yes", "No"]
 VEHICLE_TEXT_LIMITS = {"registration_no": 80, "car_company": 80, "make_model": 80, "tracker_vendor": 80, "accessories": 200,
-                       "description": 250, "engine_no": 40, "chassis_no": 40}
-VEHICLE_CHOICES = {"vehicle_color": VEHICLE_COLORS, "vehicle_use": VEHICLE_USES, "filer": FILER_STATUSES}
+                       "description": 250, "engine_no": 40, "chassis_no": 40, "source_of_income": 60, "customer_profile": 60}
+VEHICLE_CHOICES = {"vehicle_color": VEHICLE_COLORS, "vehicle_use": VEHICLE_USES, "filer": FILER_STATUSES,
+                   "politically_exposed": YES_NO, "related_to_pep": YES_NO}
 MIN_MODEL_YEAR, MAX_MODEL_YEAR = 1980, 2100
 
 
@@ -194,6 +196,8 @@ class VehicleValueStrategy(PricingStrategy):
                 "vehicle_use": "choice", "filer": "choice", "tracker_vendor": "text", "description": "long_text",
                 "accessories": "text", "accessories_value": "money", "vehicle_value": "money", "engine_no": "text",
                 "chassis_no": "text", "registration_no": "text",
+                # SAP does not hold these four, so the employee answers them.
+                "source_of_income": "text", "customer_profile": "text", "politically_exposed": "choice", "related_to_pep": "choice",
             },
             # The IGI form marks the make, year, colour, filer status and invoice price as needed; the rest may be left blank.
             "optional_keys": ["make_model", "vehicle_use", "tracker_vendor", "description", "accessories", "accessories_value",

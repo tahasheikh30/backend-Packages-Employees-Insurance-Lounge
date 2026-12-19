@@ -19,7 +19,8 @@ from tests.w5 import JPEG, PDF, PNG, Claims
 MOTOR = {"vehicle_value": "3200000", "tracker": True, "car_company": "Toyota", "make_model": "Corolla", "model_year": 2022,
          "vehicle_color": "White", "vehicle_use": "Private", "filer": "Filer", "tracker_vendor": "Tracker Co",
          "accessories": "Alloy rims", "accessories_value": "50000", "description": "Single owner",
-         "engine_no": "1NZ-1234567", "chassis_no": "NZE141-1234567", "registration_no": "ABC-123"}
+         "engine_no": "1NZ-1234567", "chassis_no": "NZE141-1234567", "registration_no": "ABC-123",
+         "source_of_income": "Salary", "customer_profile": "Salaried", "politically_exposed": "No", "related_to_pep": "Yes"}
 
 
 @pytest.fixture
@@ -269,7 +270,8 @@ def test_the_papers_and_the_sap_details_reach_the_pdf_and_zip_and_nothing_else(w
         assert sorted(z.namelist()) == ["cnic_front.png", "delivery_order.pdf"] and z.read("cnic_front.png") == PNG
     text = pdf_text(parts["application/pdf"].get_payload(decode=True))
     assert "CONTACT AND CUSTOMER PROFILE" in text and "Customer details from SAP" not in text and "Raza Khan" in text and "Karachi" in text and "Not on record" in text
-    assert "Raza" not in msg.get_body(("plain",)).get_content()
+    assert "SOURCE OF INCOME" in text and "Salary" in text and "Salaried" in text      # answered on the form, not from SAP
+    assert "Raza" not in msg.get_body(("plain",)).get_content() and "Salaried" not in msg.get_body(("plain",)).get_content()
     assert parts["application/zip"].get_filename().endswith("-documents.zip")
 
 
@@ -279,3 +281,16 @@ def test_a_bundle_too_big_to_email_is_left_in_the_portal():
     assert ad.bundle([]) is None
     assert ad.bundle([("picture_1", "image/png", b"x" * (ad.MAX_ATTACHMENT_BYTES + 1))]) is None
     assert ad.bundle([("picture_1", "image/png", b"x")]) is not None
+
+
+def test_the_four_customer_answers_are_asked_not_read_from_sap_and_stay_out_of_the_email_body(w):
+    from app.domain.pricing import YES_NO, VehicleValueStrategy
+
+    d = VehicleValueStrategy().describe_inputs({})
+    for key in ("source_of_income", "customer_profile", "politically_exposed", "related_to_pep"):
+        assert key in d["detail_keys"] and key not in d["optional_keys"]
+    assert d["input_options"]["politically_exposed"] == YES_NO == d["input_options"]["related_to_pep"]
+    assert w.apply("amna", {"inputs": {**MOTOR, "politically_exposed": "Maybe"}}).status_code == 422
+    w.submitted("amna", {"inputs": MOTOR})
+    payload = next(m[2] for m in w.env.notifier.sent if m[1] == "staff_new_request")
+    assert "Salaried" not in str(payload.get("summary")) and "Source of income" not in str(payload.get("summary"))
