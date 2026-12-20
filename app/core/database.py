@@ -1,11 +1,12 @@
 """Database access: a pooled implementation for the app and a savepoint implementation for tests."""
 from __future__ import annotations
 
+import contextlib
 import threading
+from collections import deque
 from typing import Any, Protocol
 
 import psycopg2
-from psycopg2.pool import ThreadedConnectionPool
 
 from app.domain.errors import ServiceBusy
 
@@ -19,20 +20,36 @@ class Database(Protocol):
 
 class PooledDatabase:
     """Hands out at most `maxconn` connections. Callers beyond that wait their turn for up to `acquire_timeout`
-    seconds (the pool itself would raise at once), then get ServiceBusy, which the API answers as 503."""
+    seconds, then get ServiceBusy, which the API answers as 503.
+
+    Connections are opened when first needed and then KEPT for the life of the process. (psycopg2's own pool closes a returned
+    connection whenever more than `minconn` are idle, so under concurrent load every request paid for a new database connection:
+    one user got 250 requests a second, four users together got 100.)"""
 
     def __init__(self, dsn: str, minconn: int = 1, maxconn: int = 10, acquire_timeout: float = 10.0) -> None:
-        self._pool = ThreadedConnectionPool(minconn, maxconn, dsn, connect_timeout=5)
+        self._dsn = dsn
+        self._idle: deque[Any] = deque()
         self._slots = threading.BoundedSemaphore(maxconn)
         self._timeout = acquire_timeout
+        for _ in range(max(1, min(minconn, maxconn))):      # opened now so a wrong address fails at start, not at the first request
+            self._idle.append(self._connect())
+
+    def _connect(self) -> Any:
+        conn = psycopg2.connect(self._dsn, connect_timeout=5)
+        conn.autocommit = False
+        return conn
 
     def acquire(self) -> Any:
         if not self._slots.acquire(timeout=self._timeout):
             raise ServiceBusy("The service is busy, please try again in a moment")
         try:
-            conn = self._pool.getconn()
-            conn.autocommit = False
-            return conn
+            while True:
+                try:
+                    conn = self._idle.pop()          # the most recently used one is the warmest
+                except IndexError:
+                    return self._connect()
+                if not conn.closed:
+                    return conn
         except BaseException:
             self._slots.release()
             raise
@@ -45,12 +62,22 @@ class PooledDatabase:
 
     def release(self, conn: Any) -> None:
         try:
-            self._pool.putconn(conn)
+            if conn.closed:
+                return
+            if conn.info.transaction_status != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+                try:
+                    conn.rollback()                    # never hand the next caller a half-finished transaction
+                except psycopg2.Error:
+                    conn.close()
+                    return
+            self._idle.append(conn)
         finally:
             self._slots.release()
 
     def close(self) -> None:
-        self._pool.closeall()
+        while self._idle:
+            with contextlib.suppress(IndexError, psycopg2.Error):
+                self._idle.pop().close()
 
 
 class SavepointDatabase:

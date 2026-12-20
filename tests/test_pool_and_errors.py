@@ -68,6 +68,45 @@ def test_a_failed_release_never_leaks_a_slot(url):
     db.close()
 
 
+def test_connections_are_kept_and_reused_not_reopened_for_every_request(url):
+    """Found by load testing: closing a connection whenever more than minconn were idle made every concurrent request open a new
+    one, and four users together got a third of what one user got."""
+    db = PooledDatabase(url, 1, 4)
+    seen = set()
+    held = [db.acquire() for _ in range(4)]
+    seen.update(id(c) for c in held)
+    for c in held:
+        db.rollback(c)
+        db.release(c)
+    for _ in range(20):
+        c = db.acquire()
+        assert id(c) in seen                              # one of the four already open, never a new one
+        db.rollback(c)
+        db.release(c)
+    db.close()
+
+
+def test_a_connection_that_died_or_was_left_mid_transaction_is_not_handed_on(url):
+    db = PooledDatabase(url, 1, 2)
+    c = db.acquire()
+    with c.cursor() as cur:
+        cur.execute("CREATE TEMP TABLE leftover (x int)")  # left open without commit or rollback
+    db.release(c)
+    again = db.acquire()
+    with again.cursor() as cur:
+        cur.execute("SELECT to_regclass('pg_temp.leftover')")
+        assert cur.fetchone()[0] is None                  # rolled back before it was reused
+    db.release(again)
+    dead = db.acquire()
+    dead.close()
+    db.release(dead)
+    fresh = db.acquire()
+    assert not fresh.closed
+    db.rollback(fresh)
+    db.release(fresh)
+    db.close()
+
+
 def test_service_busy_is_a_503_with_a_plain_message():
     assert ServiceBusy.status_code == 503 and ServiceBusy("x").code == "busy"
 
