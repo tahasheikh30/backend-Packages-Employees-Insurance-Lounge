@@ -34,7 +34,10 @@ class StaffAlerts:
                 sealed_profile = identity["profile_enc"]
                 opened = json.loads(self._cipher.decrypt(bytes(sealed_profile), "persons.profile")) if sealed_profile else {}
                 sap = {"gender": identity["gender"], "profile": opened}
-            sealed = request_summary.sensitive_sections(cnic, application, members, now.date(), sap)
+            opened_members = [{**{k: v for k, v in m.items() if k != "id_number_enc"},
+                               "id_number": self._cipher.decrypt(bytes(m["id_number_enc"]), "dependents.id_number")
+                               if m.get("id_number_enc") else None} for m in members]
+            sealed = request_summary.sensitive_sections(cnic, application, opened_members, now.date(), sap)
             blob = self._cipher.encrypt(request_summary.encode(sealed), "outbox.sensitive")
             extra["sensitive"] = base64.b64encode(blob).decode()
         if uow.applications.documents(application["id"]):

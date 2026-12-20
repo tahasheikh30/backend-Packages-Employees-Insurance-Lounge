@@ -185,6 +185,7 @@ class QuoteIn(Body):
 
 class ApplicationIn(QuoteIn):
     frequency: Literal["monthly", "quarterly", "half_yearly", "annual"]
+    insured_declaration: bool = False          # for a family purchase: the insured person knows and agrees
     employment_id: UUID | None = None
     consent_text_version: ShortText | None = None   # sent when the employee agreed to the payroll deduction on the form
 
