@@ -88,6 +88,14 @@ def _bought_for(members: Sequence[Mapping[str, Any]]) -> str:
     return "Myself" if insured is None else f"A family member ({str(insured['relation']).replace('_', ' ').capitalize()})"
 
 
+def _declaration(application: Mapping[str, Any]) -> str:
+    when = application.get("insured_declared_at")
+    if not when:
+        return "Not on record"
+    return (f"The employee confirmed on {str(when)[:10]} that they have an insurable interest in this person, "
+            "and that this person knows about the cover and agrees to it")
+
+
 def _yes_no(value: str | None) -> str:
     return {"yes": "Yes", "no": "No"}.get((value or "").lower(), "Not on record")
 
@@ -138,9 +146,11 @@ def sensitive_sections(
     person = [("Name", insured["full_name"]), ("Relationship", str(insured["relation"]).replace("_", " ").capitalize()),
               ("Date of birth", insured["date_of_birth"].isoformat() if insured["date_of_birth"] else "Not on record"),
               ("Age", f"{age_on(insured['date_of_birth'], today)} years" if insured["date_of_birth"] else "Not on record"),
+              ("CNIC / B-form number", _gap(insured.get("id_number"))),
+              ("Declaration", _declaration(application)),
               ] if insured else []
     return {
-        "sections": [*([("Insured person (bought by the employee for a family member)", person)] if person else []),
+        "sections": [*([("Insured person (the employee is buying and paying for this person)", person)] if person else []),
                      (IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
                      *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else [])],
         "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"

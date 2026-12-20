@@ -16,7 +16,7 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, a.premium_charges, "
-    "a.premium_period, a.frequency, a.insured_dependent_id, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
+    "a.premium_period, a.frequency, a.insured_dependent_id, a.insured_declared_at, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
     "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
     "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
 )
@@ -56,12 +56,14 @@ class ApplicationRepository(Repository):
         now: Any,
         insured_dependent_id: UUID | None = None,
         charges: Any = 0,
+        insured_declared_at: Any = None,
     ) -> UUID:
         return self._scalar(
             "INSERT INTO applications (company_id, employment_id, plan_id, status, details, premium_gross, discount_percent, premium_net, "
-            "premium_period, frequency, submitted_at, insured_dependent_id, premium_charges) VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            "premium_period, frequency, submitted_at, insured_dependent_id, insured_declared_at, premium_charges) "
+            "VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, employment_id, plan_id, json.dumps(details, default=str), gross, discount, net, period, frequency, now,
-             insured_dependent_id, charges),
+             insured_dependent_id, insured_declared_at, charges),
         )
 
     def add_member(self, company_id: UUID, application_id: UUID, dependent_id: UUID | None) -> None:
@@ -166,7 +168,7 @@ class ApplicationRepository(Repository):
     def members_for_review(self, application_id: UUID) -> list[dict[str, Any]]:
         """Reviewers also need dates of birth. Reached only after get_for_review has checked the caller's scope."""
         return self._all(
-            "SELECT d.relation, COALESCE(d.full_name, p.full_name) AS full_name, COALESCE(d.date_of_birth, p.date_of_birth) AS date_of_birth, "
+            "SELECT d.relation, d.id_number_enc, COALESCE(d.full_name, p.full_name) AS full_name, COALESCE(d.date_of_birth, p.date_of_birth) AS date_of_birth, "
             "(m.dependent_id IS NOT NULL AND m.dependent_id=a.insured_dependent_id) AS insured "
             "FROM application_members m JOIN applications a ON a.id=m.application_id AND a.company_id=m.company_id "
             "JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id JOIN persons p ON p.id=e.person_id "

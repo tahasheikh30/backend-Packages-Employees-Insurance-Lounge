@@ -89,6 +89,7 @@ def test_the_sample_employees_have_family_to_buy_for_and_it_is_added_once(conn):
     f.run(conn, "DELETE FROM dependents")           # an older demo database with no family gets it on the next run
     demo_data.load(conn, HASHER)
     assert f.one(conn, "SELECT count(*) FROM dependents") == 4
+    assert f.one(conn, "SELECT count(*) FROM dependents WHERE id_number_enc IS NULL") == 0     # the insurer needs it for a family purchase
 
 
 def test_sample_people_get_fixed_cnics_so_a_new_one_never_collides_with_an_older_sample(conn):
