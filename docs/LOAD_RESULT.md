@@ -1,23 +1,27 @@
 # Load check result
 
-Single uvicorn worker (as the Dockerfile ships it), bcrypt cost 12, run on a 2-core machine that also ran the load generator, so absolute numbers are pessimistic.
+Single uvicorn worker, run on a 2-core machine that also ran the load generator, so absolute numbers are pessimistic. Sign-in is
+measured with a wrong password on purpose (refused before the slow password check), so its speed here says nothing about real sign-ins
+(about 6 a second per worker, see `docs/PERFORMANCE.md`).
+
+Before the connection fix (see PERFORMANCE.md) the same machine gave `GET /api/me` 84 requests a second at 10 users and 51 at 40.
 
 ## 10 concurrent users (pilot size), bars: p95 400 ms, p99 1000 ms, no errors
 | Scenario | Requests | Req/s | Errors | p50 ms | p95 ms | p99 ms | Verdict |
 |---|---|---|---|---|---|---|---|
-| GET /api/health | 10958 | 1094 | 0 | 8 | 15 | 21 | pass |
-| GET /api/me | 604 | 60 | 0 | 163 | 225 | 266 | pass |
-| GET /api/catalogue/products | 613 | 61 | 0 | 158 | 240 | 290 | pass |
-| GET /api/companies/4f0cea38-088f-4793-bc57-73b902789b8a/employments | 544 | 54 | 0 | 189 | 240 | 262 | pass |
-| GET /api/me/employments | 594 | 59 | 0 | 171 | 241 | 266 | pass |
-| POST /api/auth/login | 64 | 6 | 0 | 1626 | 1857 | 1910 | pass |
+| GET /api/health | 11455 | 1430 | 0 | 6 | 14 | 20 | pass |
+| GET /api/me | 3927 | 490 | 0 | 20 | 29 | 35 | pass |
+| GET /api/catalogue/products | 2161 | 270 | 0 | 35 | 51 | 99 | pass |
+| GET /api/companies/1727444d-e5ff-4be2-b0fb-1a6ba628b626/employments | 2695 | 336 | 0 | 29 | 40 | 45 | pass |
+| GET /api/me/employments | 3529 | 440 | 0 | 22 | 31 | 36 | pass |
+| POST /api/auth/login | 2446 | 305 | 0 | 32 | 49 | 54 | pass |
 
-## 40 concurrent users (stress, more users than database connections), bars relaxed to p95 2000 ms, p99 4000 ms, no errors
+## 40 concurrent users (stress), bars relaxed to p95 2000 ms, p99 4000 ms, no errors
 | Scenario | Requests | Req/s | Errors | p50 ms | p95 ms | p99 ms | Verdict |
 |---|---|---|---|---|---|---|---|
-| GET /api/health | 9512 | 944 | 0 | 39 | 64 | 117 | pass |
-| GET /api/me | 532 | 51 | 0 | 745 | 1071 | 1234 | pass |
-| GET /api/catalogue/products | 487 | 46 | 0 | 813 | 1031 | 1170 | pass |
-| GET /api/companies/2c35d2df-3813-40d5-b061-51656caba018/employments | 519 | 49 | 0 | 784 | 942 | 1056 | pass |
-| GET /api/me/employments | 519 | 49 | 0 | 789 | 1020 | 1117 | pass |
-| POST /api/auth/login | 86 | 6 | 0 | 6456 | 7118 | 10380 | pass |
+| GET /api/health | 14298 | 1778 | 0 | 20 | 44 | 63 | pass |
+| GET /api/me | 3321 | 412 | 0 | 94 | 129 | 184 | pass |
+| GET /api/catalogue/products | 2116 | 261 | 0 | 147 | 212 | 246 | pass |
+| GET /api/companies/5bac6713-3b88-4eb8-96ac-f3d56506c0c0/employments | 2883 | 357 | 0 | 107 | 151 | 196 | pass |
+| GET /api/me/employments | 4092 | 507 | 0 | 74 | 109 | 128 | pass |
+| POST /api/auth/login | 2474 | 305 | 0 | 125 | 182 | 252 | pass |
