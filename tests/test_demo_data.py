@@ -98,3 +98,18 @@ def test_sample_people_get_fixed_cnics_so_a_new_one_never_collides_with_an_older
     demo_data.load(conn, HASHER)
     taha = f.one(conn, "SELECT p.cnic_bidx FROM persons p JOIN users u ON u.person_id=p.id WHERE u.username='taha'")
     assert bytes(taha) == f._bidx.compute("42101-9001001-1")
+
+
+def test_an_older_demo_database_gets_amna_renamed_to_taha_in_place(conn):
+    """Adding taha beside amna collided on employee number E1001 and on CNIC; the old person is renamed instead."""
+    demo_data.load(conn, HASHER)
+    f.run(conn, "UPDATE users SET username='amna', email='amna@example.com' WHERE username='taha'")
+    f.run(conn, "UPDATE persons SET full_name='Amna Khan' WHERE id=(SELECT person_id FROM users WHERE username='amna')")
+    pe = f.one(conn, "SELECT person_id FROM users WHERE username='amna'")
+    f.run(conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,'child','Zain Khan','2016-08-02')", (pe,))
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT count(*) FROM users WHERE username='amna'") == 0
+    assert f.one(conn, "SELECT person_id FROM users WHERE username='taha'") == pe                   # same person, not a second one
+    assert f.one(conn, "SELECT full_name FROM persons WHERE id=%s", (pe,)) == "Taha Khan"
+    assert f.one(conn, "SELECT count(*) FROM dependents WHERE person_id=%s AND full_name='Zain Khan'", (pe,)) == 0
+    assert f.one(conn, "SELECT count(*) FROM dependents WHERE person_id=%s", (pe,)) == 2
