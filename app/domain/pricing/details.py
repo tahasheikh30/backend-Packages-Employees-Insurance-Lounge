@@ -48,6 +48,11 @@ def family_cover_allowed(category: str, terms: Mapping[str, Any]) -> bool:
     return default is not None and bool(terms.get("family_cover", default))
 
 
+def is_takaful(terms: Mapping[str, Any]) -> bool:
+    """A takaful plan is a contribution into a pool, not a premium paid to an insurer: the wording changes with it."""
+    return bool(terms.get("takaful", False))
+
+
 def buy_for_family_allowed(terms: Mapping[str, Any]) -> bool:
     """An employee may buy the plan for a family member they pay for. On unless the underwriter turns it off."""
     return bool(terms.get("buy_for_family", True))

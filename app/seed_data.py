@@ -89,7 +89,8 @@ def plans_for(product: str) -> list[dict[str, Any]]:
         return out
     if product in ("health-takaful", "health-conventional"):
         return [{"code": code, "name": name, "sum_insured": Decimal(limit),
-                 "terms": {"period": "year", "age_basis": "next_birthday", "adult_ages": [18, 64], "child_ages": [2, 24]},
+                 "terms": {"period": "year", "age_basis": "next_birthday", "adult_ages": [18, 64], "child_ages": [2, 24],
+                           **({"takaful": True} if product == "health-takaful" else {})},
                  "rates": [("fixed", {"age_min": lo, "age_max": hi}, Decimal(band[col])) for band in HEALTH_BANDS for lo, hi in [band[:2]]]}
                 for code, name, limit, col in HEALTH_PLANS]
     if product == "term-life":

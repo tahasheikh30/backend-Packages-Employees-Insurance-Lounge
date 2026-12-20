@@ -17,6 +17,7 @@ from app.repositories.base import Repository, scope_clause
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, a.premium_charges, "
     "a.premium_period, a.frequency, a.insured_dependent_id, a.insured_declared_at, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
+    "COALESCE((pl.terms->>'takaful')::boolean, false) AS takaful, pl.terms->>'wakala_fee_percent' AS wakala_fee_percent, "
     "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
     "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
 )

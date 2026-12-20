@@ -39,7 +39,8 @@ PLAN, EMPLOYEE, IDENTITY, CONTACT, DETAILS, COVERED = (
     "Details entered",
     "Also covered",
 )
-_PLAN_LABELS = {"Product", "Plan", "Provider", "Submitted", "Premium", "Employee discount", "Payroll deduction", "Payroll consent given"}
+_PLAN_LABELS = {"Product", "Plan", "Provider", "Submitted", "Premium", "Contribution", "Takaful model", "Employee discount",
+                "Payroll deduction", "Payroll consent given"}
 _STRIP_LABELS = {"Name", "Employee number", "Work email"}
 
 
@@ -192,11 +193,12 @@ def _plan_panel(rows: Mapping[str, str]) -> _Hero:
     big = _style("big", fontName="Helvetica-Bold", fontSize=22, leading=26, textColor=colors.white)
     name = _style("nw", fontName="Helvetica-Bold", fontSize=14, leading=18, textColor=colors.white)
     val = _style("vw", fontName="Helvetica-Bold", fontSize=11.5, leading=15, textColor=colors.white)
-    amount, _, rest = rows.get("Premium", NOT_ON_RECORD).partition(" per ")
+    word = "Contribution" if "Contribution" in rows else "Premium"
+    amount, _, rest = rows.get(word, NOT_ON_RECORD).partition(" per ")
     left: list[Any] = [Paragraph(_t(rows.get("Product", "")).upper(), small), Paragraph(_t(rows.get("Plan", "")), name)]
     if rows.get("Provider"):
         left += [Spacer(1, 3), Paragraph(_t(rows["Provider"]), soft)]
-    premium = [Paragraph("PREMIUM", small), Paragraph(_t(amount), big)]
+    premium = [Paragraph(word.upper(), small), Paragraph(_t(amount), big)]
     if rest:
         premium.append(Paragraph(_t(f"per {rest}, deducted from payroll"), soft))
     consent = "Given" if rows.get("Payroll consent given") == "Yes" else "Not given"

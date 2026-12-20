@@ -41,6 +41,7 @@ def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         "discount_percent": f"{a['discount_percent']:.2f}",
         "premium_net": money_text_dec(a["premium_net"]),
         "premium_charges": money_text_dec(a["premium_charges"]),
+        "takaful": bool(a["takaful"]),
         "premium_payable": money_text_dec(a["premium_net"] + a["premium_charges"]),
         "premium_period": a["premium_period"],
         "frequency": a["frequency"],
@@ -159,7 +160,7 @@ class ApplicationService:
         if req.frequency not in ALLOWED_FREQUENCIES[period]:
             raise ValidationFailed(f"For this plan the payroll frequency must be: {', '.join(ALLOWED_FREQUENCIES[period])}")
         now = self._clock.now()
-        details = {"inputs": priced.inputs, "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.breakdown.lines],
+        details = {"inputs": priced.inputs, "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.lines],
                    "charges": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.charges]}
         app_id = uow.applications.create(
             company_id=employment["company_id"],

@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 from app.domain.errors import ValidationFailed
 from app.domain.pricing.charges import check_charges
-from app.domain.pricing.model import PERIODS, Rate
+from app.domain.pricing.model import PERIODS, Rate, _decimal
 from app.domain.pricing.strategies import PricingStrategy
 
 
@@ -40,6 +41,16 @@ def _check_ages(terms: Mapping[str, Any], key: str) -> None:
         raise ValidationFailed(f"{key} must be two ages, low then high")
 
 
+def _check_takaful(terms: Mapping[str, Any]) -> None:
+    if not isinstance(terms.get("takaful", False), bool):
+        raise ValidationFailed("takaful must be true or false")
+    fee = terms.get("wakala_fee_percent")
+    if fee is not None:
+        if not terms.get("takaful"):
+            raise ValidationFailed("A wakala fee applies only to a takaful plan")
+        _decimal(fee, "wakala_fee_percent", lo=Decimal(0), hi=Decimal(100))
+
+
 def _check_shapes(terms: Mapping[str, Any]) -> None:
     step = terms.get("round_to")
     if step is not None and (not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= 1000):
@@ -64,6 +75,7 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
     if not isinstance(terms.get("buy_for_family", True), bool):
         raise ValidationFailed("buy_for_family must be true or false")
     check_charges(terms)
+    _check_takaful(terms)
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 
