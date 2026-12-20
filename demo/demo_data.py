@@ -72,7 +72,10 @@ class _Loader:
     def employee(self, name: str, company, employee_no: str) -> None:
         if f.one(self.conn, "SELECT id FROM users WHERE username=%s", (name,)):
             return
-        pe = f.person(self.conn, name.title() + " Khan")
+        # A fixed CNIC per employee number. The factory's counter restarts on every run, so on a database that already holds
+        # people (the old sample "amna") a counter based CNIC collides with an existing one.
+        digits = "".join(ch for ch in employee_no if ch.isdigit()).zfill(6)
+        pe = f.person(self.conn, name.title() + " Khan", cnic=f"42101-9{digits}-1")
         emp = f.employment(self.conn, company, pe, employee_no)
         f.run(self.conn, "UPDATE employments SET department='Finance', grade='M2' WHERE id=%s", (emp,))
         f.run(self.conn, "UPDATE persons SET date_of_birth='1990-05-05', mobile='0300-1234567' WHERE id=%s", (pe,))

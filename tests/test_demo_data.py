@@ -89,3 +89,12 @@ def test_the_sample_employees_have_family_to_buy_for_and_it_is_added_once(conn):
     f.run(conn, "DELETE FROM dependents")           # an older demo database with no family gets it on the next run
     demo_data.load(conn, HASHER)
     assert f.one(conn, "SELECT count(*) FROM dependents") == 4
+
+
+def test_sample_people_get_fixed_cnics_so_a_new_one_never_collides_with_an_older_sample(conn):
+    """The factory's CNIC counter restarts on every run, so taha, added to a database that already held amna, collided with her."""
+    f.person(conn, "Amna Khan", cnic="42101-1000001-1")                  # what the old sample employee got
+    f.person(conn, "Bilal Khan", cnic="42101-1000002-1")
+    demo_data.load(conn, HASHER)
+    taha = f.one(conn, "SELECT p.cnic_bidx FROM persons p JOIN users u ON u.person_id=p.id WHERE u.username='taha'")
+    assert bytes(taha) == f._bidx.compute("42101-9001001-1")
