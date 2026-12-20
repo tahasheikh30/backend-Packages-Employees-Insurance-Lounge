@@ -113,7 +113,7 @@ class DeductionService:
 
     @staticmethod
     def _enrollment(r: dict[str, Any], today: Any) -> dict[str, Any]:
-        items = schedule(r["premium_period"], r["frequency"], Money(r["premium_net"]), first_deduction_period(today))
+        items = schedule(r["premium_period"], r["frequency"], Money(r["premium_net"] + r["premium_charges"]), first_deduction_period(today))
         return json_safe(
             {
                 "application_id": r["application_id"],
@@ -126,6 +126,7 @@ class DeductionService:
                 "policy_number": r["policy_number"],
                 "policy_status": r["policy_status"],
                 "premium_net": _money(r["premium_net"]),
+                "premium_charges": _money(r["premium_charges"]),
                 "frequency": r["frequency"],
                 "instalment_amount": _money(items[0].amount.amount) if items else "0.00",
                 "members_count": int(r["members_count"]),

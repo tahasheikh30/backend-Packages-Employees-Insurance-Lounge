@@ -42,6 +42,7 @@ def policy_view(p: dict[str, Any]) -> dict[str, Any]:
             "start_date": p["start_date"],
             "end_date": p["end_date"],
             "premium_net": _money(p["premium_net"]),
+            "premium_charges": _money(p["premium_charges"]),
             "frequency": p["frequency"],
             "product": p["product_name"],
             "plan": p["plan_name"],
@@ -85,6 +86,7 @@ class UnderwritingService:
                     "premium_gross": _money(a["premium_gross"]),
                     "discount_percent": f"{a['discount_percent']:.2f}",
                     "premium_net": _money(a["premium_net"]),
+                    "premium_charges": _money(a["premium_charges"]),
                     "premium_period": a["premium_period"],
                     "frequency": a["frequency"],
                     "details": a["details"],
@@ -187,7 +189,8 @@ class UnderwritingService:
         uow.policies.activate(policy["id"], policy["version"], number=number, start=start, end=end, issued_by=actor.id, now=now)
         if not uow.applications.set_status(application_id, ApplicationStatus.ISSUED.value, a["version"]):
             raise Conflict("The application was changed by someone else; reload and try again")
-        items = schedule(a["premium_period"], a["frequency"], Money(a["premium_net"]), first_deduction_period(now.date()))
+        payable = Money(a["premium_net"] + a["premium_charges"])
+        items = schedule(a["premium_period"], a["frequency"], payable, first_deduction_period(now.date()))
         uow.deductions.create_lines(company_id=a["company_id"], employment_id=a["employment_id"], policy_id=policy["id"], items=items)
         audit.record(
             uow, actor, "policy.issued", company_id=a["company_id"], entity_type="policy", entity_id=policy["id"], deductions=len(items)

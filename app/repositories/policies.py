@@ -13,7 +13,7 @@ from app.domain.errors import Conflict
 from app.repositories.base import Repository, scope_clause
 
 _COLS = (
-    "po.id, po.company_id, po.application_id, po.status, po.policy_number, po.start_date, po.end_date, po.premium_net, po.version, "
+    "po.id, po.company_id, po.application_id, po.status, po.policy_number, po.start_date, po.end_date, po.premium_net, a.premium_charges, po.version, "
     "po.provider_id, po.employment_id, po.issued_at, pr.code AS product_code, a.frequency, a.premium_period, pl.name AS plan_name, pr.name AS product_name, pr.category AS product_category, pr.icon AS product_icon, pv.name AS provider_name"
 )
 _FROM = (

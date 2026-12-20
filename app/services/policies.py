@@ -92,6 +92,8 @@ class PolicyService:
                 "plan": p["plan_name"],
                 "provider": p["provider_name"],
                 "premium_net": f"{Decimal(p['premium_net']):.2f}",
+                "premium_charges": f"{Decimal(p['premium_charges']):.2f}",
+                "premium_payable": f"{Decimal(p['premium_net']) + Decimal(p['premium_charges']):.2f}",
                 "frequency": p["frequency"],
                 "start_date": p["start_date"],
                 "end_date": end,

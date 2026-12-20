@@ -20,7 +20,9 @@ from app.domain.pricing import (
     PriceBreakdown,
     PricingStrategy,
     Rate,
+    apply_charges,
     buy_for_family_allowed,
+    charges_from,
     check_trip_start,
     effective_terms,
     family_cover_allowed,
@@ -57,6 +59,12 @@ class Priced:
     breakdown: PriceBreakdown
     discount: Decimal
     net: Money
+    charges: list[tuple[str, Money]]
+
+    @property
+    def payable(self) -> Money:
+        """What the employee pays: the premium after discount plus every tax and fee."""
+        return Money(self.net.amount + sum((m.amount for _, m in self.charges), Decimal(0)))
 
 
 class CatalogueService:
@@ -118,6 +126,7 @@ class CatalogueService:
             ),
             "family_cover": family_cover_allowed(p["category"], terms),
             "buy_for_family": buy_for_family_allowed(terms),
+            "charges": [dict(c) for c in terms.get("charges", [])],
         }
 
     # ------------------------------------------------------------------ pricing (shared with applications)
@@ -164,9 +173,10 @@ class CatalogueService:
         rates = [Rate(r["method"], dict(r["criteria"]), Decimal(r["amount"])) for r in uow.catalogue.rates(plan_id)]
         breakdown = strategy.price(rates, inputs, members, terms)
         discount = uow.catalogue.discount(plan["product_id"], today)
+        net = breakdown.gross.apply_discount(discount)
         return Priced(
             plan, strategy, inputs, members, [d["id"] for d in deps], insured[0]["id"] if insured else None,
-            breakdown, discount, breakdown.gross.apply_discount(discount),
+            breakdown, discount, net, apply_charges(net, charges_from(terms)),
         )
 
     @staticmethod
@@ -197,7 +207,9 @@ class CatalogueService:
             "gross": money_text(b.gross),
             "discount_percent": f"{p.discount:.2f}",
             "net": money_text(p.net),
+            "charges": [{"label": label, "amount": money_text(a)} for label, a in p.charges],
+            "payable": money_text(p.payable),
             "lines": [{"label": label, "amount": money_text(a)} for label, a in b.lines],
             "consent_text_version": CONSENT_TEXT_VERSION,
-            "payroll_options": instalment_options(b.period, p.net),
+            "payroll_options": instalment_options(b.period, p.payable),
         }
