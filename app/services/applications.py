@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -58,6 +59,37 @@ def money_text_dec(value: Any) -> str:
     return f"{value:.2f}"
 
 
+@dataclass(frozen=True)
+class ApplicationRequest:
+    """Everything an employee submits to request a plan, kept together so it travels as one value."""
+
+    plan_id: UUID
+    inputs: dict[str, Any]
+    member_ids: Sequence[UUID]
+    frequency: str
+    employment_id: UUID | None
+    consent_text_version: str | None = None
+    client_ip: str | None = None
+    insured_dependent_id: UUID | None = None      # None: bought for the employee; else a dependent they pay for
+
+    def fingerprint(self) -> str:
+        """Same request, same fingerprint: how a repeated Idempotency-Key is told from a different request under the same key."""
+        canonical = json.dumps(
+            {
+                **({"consent": self.consent_text_version} if self.consent_text_version else {}),
+                "plan": str(self.plan_id),
+                "inputs": self.inputs,
+                "members": sorted(str(m) for m in self.member_ids),
+                **({"insured": str(self.insured_dependent_id)} if self.insured_dependent_id else {}),
+                "frequency": self.frequency,
+                "employment": str(self.employment_id) if self.employment_id else None,
+            },
+            sort_keys=True,
+            default=str,
+        )
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 class ApplicationService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, catalogue: CatalogueService,
                  alerts: StaffAlerts | None = None, cipher: FieldCipher | None = None) -> None:
@@ -84,7 +116,10 @@ class ApplicationService:
             raise Forbidden("Only employees can request insurance")
         if consent_text_version is not None:
             actor.require(Permission.CONSENT_GIVE_OWN)
-        request_hash = self._hash(plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, insured_dependent_id)
+        req = ApplicationRequest(
+            plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip, insured_dependent_id
+        )
+        request_hash = req.fingerprint()
         with self._uow() as uow:
             if not uow.idempotency.claim(actor.id, key, request_hash):
                 prior = uow.idempotency.existing(actor.id, key)
@@ -96,42 +131,29 @@ class ApplicationService:
                 return CreateResult(prior["status_code"], prior["response"], True)
             if consent_text_version is not None:
                 check_consent_wording(consent_text_version)
-            body = self._create(uow, actor, plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip,
-                                 insured_dependent_id)
+            body = self._create(uow, actor, req)
             uow.idempotency.store(actor.id, key, 201, body)
             return CreateResult(201, body, False)
 
-    def _create(
-        self,
-        uow: UnitOfWork,
-        actor: CurrentUser,
-        plan_id: UUID,
-        inputs: dict[str, Any],
-        member_ids: Sequence[UUID],
-        frequency: str,
-        employment_id: UUID | None,
-        consent_text_version: str | None,
-        client_ip: str | None,
-        insured_dependent_id: UUID | None = None,
-    ) -> dict[str, Any]:
+    def _create(self, uow: UnitOfWork, actor: CurrentUser, req: ApplicationRequest) -> dict[str, Any]:
         assert actor.person_id is not None
-        employment = self._employment(uow, actor.person_id, employment_id)
-        priced = self._catalogue.price(uow, actor, plan_id, inputs, member_ids, insured_dependent_id)
+        employment = self._employment(uow, actor.person_id, req.employment_id)
+        priced = self._catalogue.price(uow, actor, req.plan_id, req.inputs, req.member_ids, req.insured_dependent_id)
         period = priced.breakdown.period
-        if frequency not in ALLOWED_FREQUENCIES[period]:
+        if req.frequency not in ALLOWED_FREQUENCIES[period]:
             raise ValidationFailed(f"For this plan the payroll frequency must be: {', '.join(ALLOWED_FREQUENCIES[period])}")
         now = self._clock.now()
         details = {"inputs": priced.inputs, "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.breakdown.lines]}
         app_id = uow.applications.create(
             company_id=employment["company_id"],
             employment_id=employment["id"],
-            plan_id=plan_id,
+            plan_id=req.plan_id,
             details=details,
             gross=priced.breakdown.gross.amount,
             discount=priced.discount,
             net=priced.net.amount,
             period=period,
-            frequency=frequency,
+            frequency=req.frequency,
             now=now,
             insured_dependent_id=priced.insured_id,
         )
@@ -153,8 +175,8 @@ class ApplicationService:
         )
         review_row = uow.applications.get_for_review(AccessScope.everything(), None, app_id)
         assert review_row is not None
-        if consent_text_version is not None:          # given on the purchase form, saved with the request or not at all
-            record_consent(uow, actor, review_row, consent_text_version, client_ip, now)
+        if req.consent_text_version is not None:          # given on the purchase form, saved with the request or not at all
+            record_consent(uow, actor, review_row, req.consent_text_version, req.client_ip, now)
         if review_row["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
             uow.applications.claim_notification(app_id, now)
             self._alerts.new_request(uow, review_row, now)
@@ -271,23 +293,3 @@ class ApplicationService:
     @staticmethod
     def _employment(uow: UnitOfWork, person_id: UUID, employment_id: UUID | None) -> dict[str, Any]:
         return pick_employment(uow, person_id, employment_id)
-
-    @staticmethod
-    def _hash(
-        plan_id: UUID, inputs: dict[str, Any], member_ids: Sequence[UUID], frequency: str, employment_id: UUID | None,
-        consent_text_version: str | None, insured_dependent_id: UUID | None = None,
-    ) -> str:
-        canonical = json.dumps(
-            {
-                **({"consent": consent_text_version} if consent_text_version else {}),
-                "plan": str(plan_id),
-                "inputs": inputs,
-                "members": sorted(str(m) for m in member_ids),
-                **({"insured": str(insured_dependent_id)} if insured_dependent_id else {}),
-                "frequency": frequency,
-                "employment": str(employment_id) if employment_id else None,
-            },
-            sort_keys=True,
-            default=str,
-        )
-        return hashlib.sha256(canonical.encode()).hexdigest()
