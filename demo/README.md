@@ -3,7 +3,7 @@
 Everything made for demonstrations and user acceptance testing lives in this folder, and nowhere else:
 
 * `demo.env`: settings with fixed, **public** encryption keys, and sign-in codes printed to the console instead of emailed.
-* `demo_data.py`: sample companies, employees and staff accounts, all with one well-known password.
+* `demo_data.py`: sample companies, employees (with family members to buy plans for) and staff accounts, all with one well-known password.
 
 **Before going live, delete this whole `demo/` folder.** Nothing else in the application needs it. See `docs/GO_LIVE.md`.
 
