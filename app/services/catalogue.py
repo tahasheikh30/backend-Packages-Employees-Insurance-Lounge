@@ -26,6 +26,7 @@ from app.domain.pricing import (
     check_trip_start,
     effective_terms,
     family_cover_allowed,
+    is_takaful,
     strategy_for,
 )
 from app.repositories.unit_of_work import UnitOfWork
@@ -48,6 +49,12 @@ def instalment_options(period: str, net: Money) -> list[dict[str, Any]]:
     return out
 
 
+def wakala_fee_of(p: Priced) -> str | None:
+    """The wakala fee the operator keeps out of a takaful contribution, shown for disclosure; it is already inside the price."""
+    pct = (p.plan["terms"] or {}).get("wakala_fee_percent")
+    return money_text(p.net.percent(pct)) if is_takaful(p.plan["terms"] or {}) and pct is not None else None
+
+
 @dataclass
 class Priced:
     plan: dict[str, Any]
@@ -60,6 +67,12 @@ class Priced:
     discount: Decimal
     net: Money
     charges: list[tuple[str, Money]]
+
+    @property
+    def lines(self) -> list[tuple[str, Money]]:
+        """The price breakdown as the employee reads it: a takaful plan has a contribution, not a premium."""
+        taka = is_takaful(self.plan["terms"] or {})
+        return [("Contribution" if taka and label == "Premium" else label, amount) for label, amount in self.breakdown.lines]
 
     @property
     def payable(self) -> Money:
@@ -127,6 +140,8 @@ class CatalogueService:
             "family_cover": family_cover_allowed(p["category"], terms),
             "buy_for_family": buy_for_family_allowed(terms),
             "charges": [dict(c) for c in terms.get("charges", [])],
+            "takaful": is_takaful(terms),
+            "wakala_fee_percent": terms.get("wakala_fee_percent"),
         }
 
     # ------------------------------------------------------------------ pricing (shared with applications)
@@ -209,7 +224,9 @@ class CatalogueService:
             "net": money_text(p.net),
             "charges": [{"label": label, "amount": money_text(a)} for label, a in p.charges],
             "payable": money_text(p.payable),
-            "lines": [{"label": label, "amount": money_text(a)} for label, a in b.lines],
+            "takaful": is_takaful(p.plan["terms"] or {}),
+            "wakala_fee": wakala_fee_of(p),
+            "lines": [{"label": label, "amount": money_text(a)} for label, a in p.lines],
             "consent_text_version": CONSENT_TEXT_VERSION,
             "payroll_options": instalment_options(b.period, p.payable),
         }

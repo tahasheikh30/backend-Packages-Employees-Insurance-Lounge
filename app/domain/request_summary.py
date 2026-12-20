@@ -69,7 +69,8 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
             ("Requested plan", [
                 ("Product", a["product_name"]), ("Plan", a["plan_name"]), *([("Provider", provider_name)] if provider_name else []),
                 ("Bought for", _bought_for(members)), ("Submitted", str(a["submitted_at"])[:16]),
-                ("Premium", f"PKR {a['premium_net']:,.2f} per {a['premium_period']}"),
+                (_money_word(a), f"PKR {a['premium_net']:,.2f} per {a['premium_period']}"),
+                *([("Takaful model", _model(a))] if a.get("takaful") else []),
                 *[(c["label"], f"PKR {c['amount']}") for c in (a.get("details") or {}).get("charges", [])],
                 ("Employee discount", f"{a['discount_percent']:.2f}%"), ("Payroll deduction", str(a["frequency"]).replace("_", " ")),
                 ("Payroll consent given", "Yes" if a.get("consent_given") else "No"),
@@ -80,6 +81,16 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
                               for m in members if m["relation"] and not m.get("insured")] or [("None", "-")]),
         ],
     }
+
+
+def _money_word(a: Mapping[str, Any]) -> str:
+    """A takaful participant pays a contribution into the pool; only a conventional policyholder pays a premium."""
+    return "Contribution" if a.get("takaful") else "Premium"
+
+
+def _model(a: Mapping[str, Any]) -> str:
+    fee = a.get("wakala_fee_percent")
+    return "Takaful (wakala)" + (f", wakala fee {Decimal(str(fee)).normalize():f}% of the contribution" if fee else "")
 
 
 def _bought_for(members: Sequence[Mapping[str, Any]]) -> str:

@@ -28,6 +28,7 @@ from app.domain.pricing.details import (
     check_trip_start,
     effective_terms,
     family_cover_allowed,
+    is_takaful,
 )
 from app.domain.pricing.model import (
     PERIODS,
@@ -68,6 +69,7 @@ __all__ = [
     "MAX_MODEL_YEAR",
     "family_cover_allowed",
     "buy_for_family_allowed",
+    "is_takaful",
     "Charge",
     "apply_charges",
     "charges_from",
