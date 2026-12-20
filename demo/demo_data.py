@@ -28,7 +28,8 @@ from tests import factories as f  # noqa: E402
 PW = "Sup3r-Secret-pw"
 DEMO_KEYS = {"FIELD_ENCRYPTION_KEY": base64.b64encode(b"k" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"b" * 32).decode()}
 COMPANIES = {"pkg-ltd", "pkg-lanka"}
-ACCOUNTS = {"amna", "bilal", "uw.general", "uw.life", "hr.alpha", "group", "sec.desk", "root", "hr.both"}
+# "amna" is the old sample name, still accepted so an older demo database loads.
+ACCOUNTS = {"taha", "amna", "bilal", "uw.general", "uw.life", "hr.alpha", "group", "sec.desk", "root", "hr.both"}
 FORMAT = '{"columns":[{"field":"employee_no"},{"field":"amount"}]}'
 
 
@@ -112,9 +113,9 @@ def load(conn: Any, hasher: Any) -> None:
     gen, life = _check_demo_database(conn)
     ld = _Loader(conn, hasher)
     a, b = ld.company("pkg-ltd", "Packages Ltd"), ld.company("pkg-lanka", "Packages Lanka")
-    ld.employee("amna", a, "E1001")
+    ld.employee("taha", a, "E1001")
     ld.employee("bilal", b, "E2001")
-    ld.family("amna", [("spouse", "Sana Khan", "1992-03-14"), ("child", "Zain Khan", "2016-08-02"), ("child", "Mariam Khan", "2019-11-21")])
+    ld.family("taha", [("spouse", "Sana Khan", "1992-03-14"), ("child", "Mariam Khan", "2019-11-21")])
     ld.family("bilal", [("spouse", "Hina Khan", "1991-07-09"), ("child", "Daniyal Khan", "2018-01-30")])
     ld.staff("uw.general", "underwriter", providers=(gen,))
     ld.staff("uw.life", "underwriter", providers=(life,))
@@ -145,7 +146,7 @@ def main() -> None:
     finally:
         conn.close()
     print("Demo data ready. Password for every account:", PW)  # noqa: T201
-    print("Employees: amna (Packages Ltd, family: Sana, Zain, Mariam), bilal (Packages Lanka, family: Hina, Daniyal)")  # noqa: T201
+    print("Employees: taha (Packages Ltd, family: Sana, Mariam), bilal (Packages Lanka, family: Hina, Daniyal)")  # noqa: T201
     print("Staff: uw.general, uw.life (underwriters), hr.alpha (company HR), group (group admin), root (super admin), hr.both, "  # noqa: T201
           "sec.desk (IGI Securities desk)")
 

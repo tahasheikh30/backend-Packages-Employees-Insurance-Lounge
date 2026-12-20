@@ -27,7 +27,7 @@ def counts(conn):
 def test_loads_the_sample_people_and_accounts(conn):
     demo_data.load(conn, HASHER)
     names = {r[0] for r in f.rows(conn, "SELECT username FROM users")}
-    assert {"amna", "bilal", "root", "sec.desk", "uw.general", "hr.both"} <= names
+    assert {"taha", "bilal", "root", "sec.desk", "uw.general", "hr.both"} <= names
     assert f.one(conn, "SELECT count(*) FROM companies") == 2
 
 
@@ -84,8 +84,8 @@ def test_only_runs_with_the_public_demo_settings():
 def test_the_sample_employees_have_family_to_buy_for_and_it_is_added_once(conn):
     demo_data.load(conn, HASHER)
     demo_data.load(conn, HASHER)
-    assert f.one(conn, "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='amna'") == 3
+    assert f.one(conn, "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='taha'") == 2
     assert f.one(conn, "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='bilal'") == 2
     f.run(conn, "DELETE FROM dependents")           # an older demo database with no family gets it on the next run
     demo_data.load(conn, HASHER)
-    assert f.one(conn, "SELECT count(*) FROM dependents") == 5
+    assert f.one(conn, "SELECT count(*) FROM dependents") == 4
