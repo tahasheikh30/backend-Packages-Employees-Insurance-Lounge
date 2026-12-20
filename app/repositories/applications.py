@@ -15,7 +15,7 @@ from app.domain.claim import DocumentInfo
 from app.repositories.base import Repository, scope_clause
 
 _COLS = (
-    "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, "
+    "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, a.premium_charges, "
     "a.premium_period, a.frequency, a.insured_dependent_id, a.insured_declared_at, a.review_note, a.reply_note, a.submitted_at, a.version, a.created_at, a.updated_at, "
     "pl.name AS plan_name, pl.code AS plan_code, pr.name AS product_name, pr.code AS product_code, pr.category, "
     "EXISTS (SELECT 1 FROM deduction_consents dc WHERE dc.application_id=a.id) AS consent_given"
@@ -55,13 +55,15 @@ class ApplicationRepository(Repository):
         frequency: str,
         now: Any,
         insured_dependent_id: UUID | None = None,
+        charges: Any = 0,
         insured_declared_at: Any = None,
     ) -> UUID:
         return self._scalar(
             "INSERT INTO applications (company_id, employment_id, plan_id, status, details, premium_gross, discount_percent, premium_net, "
-            "premium_period, frequency, submitted_at, insured_dependent_id, insured_declared_at) VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+            "premium_period, frequency, submitted_at, insured_dependent_id, insured_declared_at, premium_charges) "
+            "VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, employment_id, plan_id, json.dumps(details, default=str), gross, discount, net, period, frequency, now,
-             insured_dependent_id, insured_declared_at),
+             insured_dependent_id, insured_declared_at, charges),
         )
 
     def add_member(self, company_id: UUID, application_id: UUID, dependent_id: UUID | None) -> None:
@@ -198,7 +200,7 @@ class ApplicationRepository(Repository):
         total = self._scalar(f"SELECT count(*) {base}", params)  # nosec B608 - fixed fragments only, values bound
         rows = self._all(
             "SELECT a.id AS application_id, p.full_name AS employee_name, e.employee_no, e.department, pr.name AS product, pl.name AS plan, "  # nosec B608
-            "a.status AS application_status, a.premium_net, a.premium_period, a.frequency, a.submitted_at, pol.policy_number, "
+            "a.status AS application_status, a.premium_net, a.premium_charges, a.premium_period, a.frequency, a.submitted_at, pol.policy_number, "
             "pol.status AS policy_status, (SELECT count(*) FROM application_members m WHERE m.application_id=a.id) AS members_count "
             f"{base} ORDER BY a.submitted_at, a.id LIMIT %s OFFSET %s",
             params + [limit, offset],

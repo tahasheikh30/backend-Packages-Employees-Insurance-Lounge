@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from app.domain.errors import ValidationFailed
+from app.domain.pricing.charges import check_charges
 from app.domain.pricing.model import PERIODS, Rate
 from app.domain.pricing.strategies import PricingStrategy
 
@@ -62,6 +63,7 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
         raise ValidationFailed("family_cover must be true or false")
     if not isinstance(terms.get("buy_for_family", True), bool):
         raise ValidationFailed("buy_for_family must be true or false")
+    check_charges(terms)
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 

@@ -8,6 +8,7 @@ The package is split by job: `model` (vocabulary), `details` (what each product 
 `strategies` (the maths) and `terms` (checks when an underwriter saves). Import from here; the split is internal.
 """
 
+from app.domain.pricing.charges import Charge, apply_charges, charges_from, check_charges
 from app.domain.pricing.details import (
     CRITERIA_FIXED,
     FAMILY_COVER_DEFAULTS,
@@ -67,6 +68,10 @@ __all__ = [
     "MAX_MODEL_YEAR",
     "family_cover_allowed",
     "buy_for_family_allowed",
+    "Charge",
+    "apply_charges",
+    "charges_from",
+    "check_charges",
     "TRAVEL_DETAILS",
     "TRAVEL_OPTIONAL",
     "MAX_TRIP_LEAD_DAYS",

@@ -63,7 +63,7 @@ class VehicleValueStrategy(PricingStrategy):
     rate_shape = "tracker"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "round_to", "buy_for_family", "benefits", "exclusions"}
+        return {"period", "round_to", "buy_for_family", "charges", "benefits", "exclusions"}
 
     def describe_inputs(self, terms: Mapping[str, Any]) -> dict[str, Any]:
         return {
@@ -127,7 +127,8 @@ class CriteriaFixedStrategy(PricingStrategy):
     rate_shape = "pricing_keys"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "pricing_keys", "input_options", "detail_keys", "family_cover", "buy_for_family", "benefits", "exclusions"}
+        return {"period", "pricing_keys", "input_options", "detail_keys", "family_cover", "buy_for_family", "charges",
+                "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         keys: list[str] = list(terms.get("pricing_keys", []))
@@ -188,7 +189,7 @@ class AgeBandStrategy(PricingStrategy):
     rate_shape = "age_band"
 
     def allowed_term_keys(self) -> set[str]:
-        return {"period", "age_basis", "adult_ages", "child_ages", "family_cover", "buy_for_family", "benefits", "exclusions"}
+        return {"period", "age_basis", "adult_ages", "child_ages", "family_cover", "buy_for_family", "charges", "benefits", "exclusions"}
 
     def normalise(self, inputs: Mapping[str, Any], terms: Mapping[str, Any]) -> dict[str, Any]:
         _reject_unknown(inputs, {"include_self"})
