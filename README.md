@@ -7,7 +7,7 @@ Intelligence backend.
 **Delivered:** week 1 (foundation: configuration, domain rules, schema, API contract, test harness) and week 2
 (sign-in with email OTP, sessions, lockout, password change and reset, unit of work and scoped repositories, employee
 master with Excel upload, user/grant/company administration, audit writer, notification outbox, rate and body limits).
-See `docs/`.
+See `docs/`, and start with `docs/ARCHITECTURE.md`.
 
 ## Run the tests
 ```bash

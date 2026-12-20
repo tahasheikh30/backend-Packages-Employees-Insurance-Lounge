@@ -111,3 +111,15 @@ def test_a_policy_for_a_family_member_says_so_on_the_card(w):
     app_id = w.submitted("amna", HEALTH, insured_dependent_id=str(child))
     r = w.client.get(f"/api/applications/{app_id}", headers=w.tok("amna"))
     assert r.json()["bought_for"]["full_name"] == "Sana Raza"
+
+
+def test_a_request_has_one_fingerprint_that_changes_with_who_it_is_for():
+    from uuid import uuid4
+
+    from app.services.applications import ApplicationRequest
+
+    plan, dep = uuid4(), uuid4()
+    mine = ApplicationRequest(plan, {"a": 1}, [], "monthly", None)
+    assert mine.fingerprint() == ApplicationRequest(plan, {"a": 1}, [], "monthly", None, client_ip="1.2.3.4").fingerprint()  # the address is not part of it
+    assert mine.fingerprint() != ApplicationRequest(plan, {"a": 1}, [], "monthly", None, insured_dependent_id=dep).fingerprint()
+    assert mine.fingerprint() != ApplicationRequest(plan, {"a": 2}, [], "monthly", None).fingerprint()

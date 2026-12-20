@@ -49,6 +49,11 @@ type = "layers"
 layers = ["app.api", "app.services", "app.repositories", "app.domain"]
 
 [[tool.importlinter.contracts]]
+name = "Pricing modules point one way: terms > strategies > details > model"
+type = "layers"
+layers = ["app.domain.pricing.terms", "app.domain.pricing.strategies", "app.domain.pricing.details", "app.domain.pricing.model"]
+
+[[tool.importlinter.contracts]]
 name = "Domain is pure"
 type = "forbidden"
 source_modules = ["app.domain"]

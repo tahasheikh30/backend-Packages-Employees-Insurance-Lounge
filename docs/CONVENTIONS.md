@@ -32,7 +32,7 @@ These rules are enforced by tests and CI, not by good intentions.
 
 ## Adding a product
 Normally data only: a product row (with its pricing strategy), plans, rate tables and the discount, through the underwriting API
-(see `docs/CATALOGUE.md`). A new way of pricing is one new `PricingStrategy` class in `app/domain/pricing.py`, registered in
+(see `docs/CATALOGUE.md`). A new way of pricing is one new `PricingStrategy` class in `app/domain/pricing/strategies.py`, registered in
 `STRATEGIES`, with tests for: valid answers, every invalid answer, boundaries, rate-table validation, and the plan terms it allows.
 
 ## Adding a table
