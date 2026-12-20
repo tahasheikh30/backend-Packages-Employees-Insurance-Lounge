@@ -71,6 +71,7 @@ class ApplicationRequest:
     consent_text_version: str | None = None
     client_ip: str | None = None
     insured_dependent_id: UUID | None = None      # None: bought for the employee; else a dependent they pay for
+    insured_declaration: bool = False             # the employee confirms the insured person knows and agrees
 
     def fingerprint(self) -> str:
         """Same request, same fingerprint: how a repeated Idempotency-Key is told from a different request under the same key."""
@@ -111,13 +112,15 @@ class ApplicationService:
         consent_text_version: str | None = None,
         client_ip: str | None = None,
         insured_dependent_id: UUID | None = None,
+        insured_declaration: bool = False,
     ) -> CreateResult:
         if actor.person_id is None:
             raise Forbidden("Only employees can request insurance")
         if consent_text_version is not None:
             actor.require(Permission.CONSENT_GIVE_OWN)
         req = ApplicationRequest(
-            plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip, insured_dependent_id
+            plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip, insured_dependent_id,
+            insured_declaration,
         )
         request_hash = req.fingerprint()
         with self._uow() as uow:
@@ -135,9 +138,20 @@ class ApplicationService:
             uow.idempotency.store(actor.id, key, 201, body)
             return CreateResult(201, body, False)
 
+    @staticmethod
+    def _check_family_purchase(uow: UnitOfWork, person_id: UUID, req: ApplicationRequest) -> None:
+        """An insurer needs to know who is insured: their ID number, and the buyer's word that the person agrees."""
+        if not req.insured_declaration:
+            raise ValidationFailed("Confirm that the person you are buying for knows about this cover and agrees to it")
+        dep = uow.dependents.get(person_id, req.insured_dependent_id)  # type: ignore[arg-type]
+        if dep is not None and not dep["id_number_last4"]:
+            raise ValidationFailed(f"Add {dep['full_name']}'s CNIC or B-form number under My family before buying for them")
+
     def _create(self, uow: UnitOfWork, actor: CurrentUser, req: ApplicationRequest) -> dict[str, Any]:
         assert actor.person_id is not None
         employment = self._employment(uow, actor.person_id, req.employment_id)
+        if req.insured_dependent_id is not None:
+            self._check_family_purchase(uow, actor.person_id, req)
         priced = self._catalogue.price(uow, actor, req.plan_id, req.inputs, req.member_ids, req.insured_dependent_id)
         period = priced.breakdown.period
         if req.frequency not in ALLOWED_FREQUENCIES[period]:
@@ -156,6 +170,7 @@ class ApplicationService:
             frequency=req.frequency,
             now=now,
             insured_dependent_id=priced.insured_id,
+            insured_declared_at=now if priced.insured_id is not None else None,
         )
         if priced.insured_id is not None:
             uow.applications.add_member(employment["company_id"], app_id, priced.insured_id)
