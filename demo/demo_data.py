@@ -28,7 +28,7 @@ from tests import factories as f  # noqa: E402
 PW = "Sup3r-Secret-pw"
 DEMO_KEYS = {"FIELD_ENCRYPTION_KEY": base64.b64encode(b"k" * 32).decode(), "BLIND_INDEX_KEY": base64.b64encode(b"b" * 32).decode()}
 COMPANIES = {"pkg-ltd", "pkg-lanka"}
-# "amna" is the old sample name, still accepted so an older demo database loads.
+# "amna" is the old name of the sample employee taha; it is renamed on load, so it must be accepted until then.
 ACCOUNTS = {"taha", "amna", "bilal", "uw.general", "uw.life", "hr.alpha", "group", "sec.desk", "root", "hr.both"}
 FORMAT = '{"columns":[{"field":"employee_no"},{"field":"amount"}]}'
 
@@ -81,6 +81,22 @@ class _Loader:
         f.run(self.conn, "UPDATE persons SET date_of_birth='1990-05-05', mobile='0300-1234567' WHERE id=%s", (pe,))
         self.account(name, "employee", pe)
 
+    def rename_legacy_employee(self, old: str, new: str) -> None:
+        """An older demo database has the sample employee under their old name. Rename that person in place (same employee
+        number, requests and family), instead of adding a second person who would collide on employee number and CNIC."""
+        exists = "SELECT id FROM users WHERE username=%s"
+        if f.one(self.conn, exists, (new,)) or not f.one(self.conn, exists, (old,)):
+            return
+        f.run(self.conn, "UPDATE persons SET full_name=%s WHERE id=(SELECT person_id FROM users WHERE username=%s)",
+              (new.title() + " Khan", old))
+        f.run(self.conn, "UPDATE users SET username=%s, email=%s WHERE username=%s", (new, f"{new}@example.com", old))
+
+    def drop_unused_dependent(self, owner: str, full_name: str) -> None:
+        """Remove a sample family member that was removed from the sample set, unless a request already refers to them."""
+        f.run(self.conn, "DELETE FROM dependents d USING users u WHERE u.username=%s AND d.person_id=u.person_id AND d.full_name=%s "
+                         "AND NOT EXISTS (SELECT 1 FROM application_members m WHERE m.dependent_id=d.id) "
+                         "AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.insured_dependent_id=d.id)", (owner, full_name))
+
     def family(self, name: str, members) -> None:
         """Sample dependents (My family), so a plan can be bought for a family member. Added only when the employee has none."""
         pe = f.one(self.conn, "SELECT person_id FROM users WHERE username=%s", (name,))
@@ -116,6 +132,8 @@ def load(conn: Any, hasher: Any) -> None:
     gen, life = _check_demo_database(conn)
     ld = _Loader(conn, hasher)
     a, b = ld.company("pkg-ltd", "Packages Ltd"), ld.company("pkg-lanka", "Packages Lanka")
+    ld.rename_legacy_employee("amna", "taha")
+    ld.drop_unused_dependent("taha", "Zain Khan")
     ld.employee("taha", a, "E1001")
     ld.employee("bilal", b, "E2001")
     ld.family("taha", [("spouse", "Sana Khan", "1992-03-14"), ("child", "Mariam Khan", "2019-11-21")])
