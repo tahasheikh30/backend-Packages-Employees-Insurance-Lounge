@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -87,3 +87,35 @@ class PolicyRepository(Repository):
             f"WHERE {clause} AND e.person_id=%s AND po.id=%s",
             params + [person_id, policy_id],
         )
+
+    # ------------------------------------------------------------------ lifecycle (the daily run)
+    def ended(self, today: date) -> list[dict[str, Any]]:
+        """Active policies whose last day has passed, locked for the run."""
+        return self._all(
+            "SELECT po.id, po.company_id, po.policy_number, po.end_date, po.version, e.work_email, pr.name AS product_name "
+            "FROM policies po JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
+            "JOIN plans pl ON pl.id=po.plan_id JOIN products pr ON pr.id=pl.product_id "
+            "WHERE po.status='active' AND po.end_date < %s ORDER BY po.end_date, po.id FOR UPDATE OF po", (today,))
+
+    def expire(self, policy_id: UUID, version: int) -> bool:
+        return self._exec("UPDATE policies SET status='expired', version=version+1 WHERE id=%s AND version=%s AND status='active'",
+                          (policy_id, version)) == 1
+
+    def cancel_deductions_after(self, policy_id: UUID, end: date) -> int:
+        """Instalments not yet taken that fall after the policy's last day are not owed."""
+        return self._exec("UPDATE deduction_lines SET status='cancelled', version=version+1 "
+                          "WHERE policy_id=%s AND status='scheduled' AND period > %s", (policy_id, end))
+
+    def ending_within(self, today: date, days: int) -> list[dict[str, Any]]:
+        rows = self._all(
+            "SELECT po.id, po.company_id, po.policy_number, po.end_date, e.work_email, pr.name AS product_name, pl.name AS plan_name, "
+            "COALESCE((SELECT array_agg(r.days) FROM policy_reminders r WHERE r.policy_id=po.id), '{}') AS sent "
+            "FROM policies po JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
+            "JOIN plans pl ON pl.id=po.plan_id JOIN products pr ON pr.id=pl.product_id "
+            "WHERE po.status='active' AND po.end_date >= %s AND po.end_date <= %s ORDER BY po.end_date, po.id",
+            (today, today + timedelta(days=days)))
+        return rows
+
+    def mark_reminded(self, company_id: UUID, policy_id: UUID, days: int, now: Any) -> bool:
+        return self._exec("INSERT INTO policy_reminders (company_id, policy_id, days, sent_at) VALUES (%s,%s,%s,%s) "
+                          "ON CONFLICT DO NOTHING", (company_id, policy_id, days, now)) == 1

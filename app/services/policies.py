@@ -12,7 +12,7 @@ from uuid import UUID
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.claim import CLAIM_TYPES
 from app.domain.errors import Conflict, Forbidden, NotFound
-from app.domain.policy import PolicyStatus
+from app.domain.policy import renewable
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
@@ -39,9 +39,9 @@ class PolicyService:
         policy = uow.policies.get_for_person(actor.own_scope(), person, policy_id)
         if policy is None:
             raise NotFound("Policy not found")  # also the answer for someone else's policy
-        if policy["status"] != PolicyStatus.ACTIVE.value:
-            raise Conflict("Only an active policy can be renewed")
         now = self._clock.now()
+        if not renewable(policy["status"], policy["end_date"], now.date()):
+            raise Conflict("Only an active policy, or one that ended in the last 30 days, can be renewed")
         who = uow.applications.get_for_review(AccessScope.everything(), None, policy["application_id"])
         assert who is not None
         self._alerts.renewal_request(uow, policy, who, now)
