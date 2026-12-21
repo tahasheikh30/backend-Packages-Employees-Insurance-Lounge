@@ -24,6 +24,7 @@ from app.domain.pricing import (
     buy_for_family_allowed,
     charges_from,
     check_trip_start,
+    describe,
     effective_terms,
     family_cover_allowed,
     is_takaful,
@@ -141,6 +142,7 @@ class CatalogueService:
             "buy_for_family": buy_for_family_allowed(terms),
             "charges": [dict(c) for c in terms.get("charges", [])],
             "takaful": is_takaful(terms),
+            "form": describe(terms),
             "wakala_fee_percent": terms.get("wakala_fee_percent"),
         }
 

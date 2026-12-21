@@ -7,6 +7,7 @@ from typing import Any
 
 from app.domain.errors import ValidationFailed
 from app.domain.pricing.charges import check_charges
+from app.domain.pricing.form import check_form
 from app.domain.pricing.model import PERIODS, Rate, _decimal
 from app.domain.pricing.strategies import PricingStrategy
 
@@ -76,6 +77,7 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
         raise ValidationFailed("buy_for_family must be true or false")
     check_charges(terms)
     _check_takaful(terms)
+    check_form(terms)
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 

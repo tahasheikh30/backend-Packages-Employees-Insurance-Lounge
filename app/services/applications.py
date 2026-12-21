@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -17,6 +17,7 @@ from app.domain.claim import inspect_document
 from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
+from app.domain.pricing import normalise_answers
 from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
@@ -75,6 +76,7 @@ class ApplicationRequest:
     client_ip: str | None = None
     insured_dependent_id: UUID | None = None      # None: bought for the employee; else a dependent they pay for
     insured_declaration: bool = False             # the employee confirms the insured person knows and agrees
+    answers: dict[str, Any] = field(default_factory=dict)   # answers to the plan's own questions
 
     def fingerprint(self) -> str:
         """Same request, same fingerprint: how a repeated Idempotency-Key is told from a different request under the same key."""
@@ -85,6 +87,7 @@ class ApplicationRequest:
                 "inputs": self.inputs,
                 "members": sorted(str(m) for m in self.member_ids),
                 **({"insured": str(self.insured_dependent_id)} if self.insured_dependent_id else {}),
+                **({"answers": self.answers} if self.answers else {}),
                 "frequency": self.frequency,
                 "employment": str(self.employment_id) if self.employment_id else None,
             },
@@ -116,6 +119,7 @@ class ApplicationService:
         client_ip: str | None = None,
         insured_dependent_id: UUID | None = None,
         insured_declaration: bool = False,
+        answers: dict[str, Any] | None = None,
     ) -> CreateResult:
         if actor.person_id is None:
             raise Forbidden("Only employees can request insurance")
@@ -123,7 +127,7 @@ class ApplicationService:
             actor.require(Permission.CONSENT_GIVE_OWN)
         req = ApplicationRequest(
             plan_id, inputs, member_ids, frequency, employment_id, consent_text_version, client_ip, insured_dependent_id,
-            insured_declaration,
+            insured_declaration, dict(answers or {}),
         )
         request_hash = req.fingerprint()
         with self._uow() as uow:
@@ -160,7 +164,9 @@ class ApplicationService:
         if req.frequency not in ALLOWED_FREQUENCIES[period]:
             raise ValidationFailed(f"For this plan the payroll frequency must be: {', '.join(ALLOWED_FREQUENCIES[period])}")
         now = self._clock.now()
-        details = {"inputs": priced.inputs, "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.lines],
+        answers = normalise_answers(priced.plan["terms"] or {}, req.answers)
+        details = {"inputs": priced.inputs, "answers": answers,
+                   "lines": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.lines],
                    "charges": [{"label": lbl, "amount": money_text(a)} for lbl, a in priced.charges]}
         app_id = uow.applications.create(
             company_id=employment["company_id"],
