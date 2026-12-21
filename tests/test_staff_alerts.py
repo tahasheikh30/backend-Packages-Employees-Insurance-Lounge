@@ -130,7 +130,7 @@ def test_a_replayed_renewal_request_emails_once(w):
 def test_renewal_is_refused_for_someone_elses_or_an_inactive_policy(w):
     pid = w.policy("amna")
     assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("carla")).status_code == 404
-    w.conn.cursor().execute("UPDATE policies SET status='cancelled' WHERE id=%s", (pid,))
+    w.conn.cursor().execute("UPDATE policies SET status='cancelled', cancelled_at=now(), cancel_effective_date=start_date, cancel_refund=0 WHERE id=%s", (pid,))
     assert w.client.post(f"/api/policies/{pid}/renewal-request", headers=w.idem("amna")).status_code == 409
     assert not to(w, UW, "staff_renewal_request")
 

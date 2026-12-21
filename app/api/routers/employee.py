@@ -207,6 +207,21 @@ def list_policies(
     return c.policies.list(user)
 
 
+@router.post("/policies/{policy_id}/cancellation-request", status_code=201)
+def request_cancellation(
+    policy_id: UUID,
+    body: s.CancellationRequestIn,
+    response: Response,
+    bg: BackgroundTasks,
+    idempotency_key: str = IdempotencyKey,
+    user: CurrentUser = Depends(require(Permission.POLICY_CANCEL_OWN)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.policies.request_cancellation(user, policy_id, body.reason, key=idempotency_key)
+    bg.add_task(c.notifications.deliver_due)
+    return _replay(response, result)
+
+
 @router.post("/policies/{policy_id}/renewal-request", status_code=201)
 def request_renewal(
     policy_id: UUID,

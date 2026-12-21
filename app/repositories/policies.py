@@ -14,7 +14,9 @@ from app.repositories.base import Repository, scope_clause
 
 _COLS = (
     "po.id, po.company_id, po.application_id, po.status, po.policy_number, po.start_date, po.end_date, po.premium_net, a.premium_charges, po.version, "
-    "po.provider_id, po.employment_id, po.issued_at, pr.code AS product_code, a.frequency, a.premium_period, COALESCE((pl.terms->>'takaful')::boolean, false) AS takaful, pl.name AS plan_name, pr.name AS product_name, pr.category AS product_category, pr.icon AS product_icon, pv.name AS provider_name"
+    "po.provider_id, po.employment_id, po.issued_at, pr.code AS product_code, a.frequency, a.premium_period, COALESCE((pl.terms->>'takaful')::boolean, false) AS takaful, pl.name AS plan_name, pr.name AS product_name, pr.category AS product_category, pr.icon AS product_icon, pv.name AS provider_name, "
+    "po.cancellation_requested_at, po.cancellation_reason, po.cancelled_at, po.cancel_effective_date, po.cancel_basis, "
+    "po.cancel_earned, po.cancel_refund, po.cancel_shortfall, po.cancel_note"
 )
 _FROM = (
     "FROM policies po JOIN applications a ON a.id=po.application_id AND a.company_id=po.company_id "
@@ -119,3 +121,47 @@ class PolicyRepository(Repository):
     def mark_reminded(self, company_id: UUID, policy_id: UUID, days: int, now: Any) -> bool:
         return self._exec("INSERT INTO policy_reminders (company_id, policy_id, days, sent_at) VALUES (%s,%s,%s,%s) "
                           "ON CONFLICT DO NOTHING", (company_id, policy_id, days, now)) == 1
+
+    # ------------------------------------------------------------------ cancellation
+    def request_cancellation(self, policy_id: UUID, reason: str, now: Any) -> None:
+        self._exec("UPDATE policies SET cancellation_requested_at=%s, cancellation_reason=%s WHERE id=%s AND status='active'",
+                   (now, reason, policy_id))
+
+    def instalment_totals(self, policy_id: UUID) -> dict[str, Any]:
+        """What the policy costs for its term (instalments not cancelled), what payroll has taken, and what is in flight."""
+        row = self._one(
+            "SELECT COALESCE(SUM(amount) FILTER (WHERE status <> 'cancelled'), 0) AS term, "
+            "COALESCE(SUM(amount) FILTER (WHERE status = 'deducted'), 0) AS collected, "
+            "COUNT(*) FILTER (WHERE status IN ('approved')) AS in_flight FROM deduction_lines WHERE policy_id=%s", (policy_id,))
+        assert row is not None
+        return row
+
+    def claims_made(self, policy_id: UUID) -> int:
+        return int(self._scalar("SELECT count(*) FROM claims WHERE policy_id=%s", (policy_id,)))
+
+    def cancel_scheduled_instalments(self, policy_id: UUID) -> int:
+        return self._exec("UPDATE deduction_lines SET status='cancelled', version=version+1 "
+                          "WHERE policy_id=%s AND status='scheduled'", (policy_id,))
+
+    def cancel(self, policy_id: UUID, version: int, *, by: UUID, now: Any, effective: date, basis: str, earned: Any, refund: Any,
+               shortfall: Any, note: str | None) -> bool:
+        return self._exec(
+            "UPDATE policies SET status='cancelled', version=version+1, cancelled_at=%s, cancelled_by=%s, cancel_effective_date=%s, "
+            "cancel_basis=%s, cancel_earned=%s, cancel_refund=%s, cancel_shortfall=%s, cancel_note=%s "
+            "WHERE id=%s AND version=%s AND status='active'",
+            (now, by, effective, basis, earned, refund, shortfall, note, policy_id, version)) == 1
+
+    def cancellation_requests(self, provider_ids: set[UUID] | None, limit: int) -> list[dict[str, Any]]:
+        where, params = ["po.status='active'", "po.cancellation_requested_at IS NOT NULL"], []
+        if provider_ids is not None:
+            where.append("po.provider_id = ANY(%s::uuid[])")
+            params.append(list(provider_ids))
+        return self._all(
+            f"SELECT {_COLS}, pe.full_name AS employee_name, e.employee_no, co.name AS company_name {_FROM} "  # nosec B608 - fixed fragments only
+            "JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id JOIN persons pe ON pe.id=e.person_id "
+            f"JOIN companies co ON co.id=po.company_id WHERE {' AND '.join(where)} ORDER BY po.cancellation_requested_at, po.id LIMIT %s",
+            params + [limit])
+
+    def employee_email(self, policy_id: UUID) -> str | None:
+        return self._scalar("SELECT e.work_email FROM policies po JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
+                            "WHERE po.id=%s", (policy_id,))

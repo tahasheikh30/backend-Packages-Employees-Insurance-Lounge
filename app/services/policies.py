@@ -12,7 +12,7 @@ from uuid import UUID
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.claim import CLAIM_TYPES
 from app.domain.errors import Conflict, Forbidden, NotFound
-from app.domain.policy import renewable
+from app.domain.policy import PolicyStatus, renewable
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
 from app.domain.serialization import json_safe
@@ -26,6 +26,31 @@ class PolicyService:
     def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, alerts: StaffAlerts | None = None) -> None:
         self._uow, self._clock = uow, clock
         self._alerts = alerts or StaffAlerts("", "")
+
+    def request_cancellation(self, actor: CurrentUser, policy_id: UUID, reason: str, *, key: str) -> CreateResult:
+        """The employee asks to cancel. The policy stays in force until underwriting confirms a date: they may need the insurer's
+        own steps, and the refund depends on that date."""
+        person = self._person(actor, Permission.POLICY_CANCEL_OWN)
+        request_hash = hashlib.sha256(f"cancellation:{policy_id}:{reason}".encode()).hexdigest()
+        with self._uow() as uow:
+            return run_once(uow, actor, key, request_hash, lambda: self._cancellation(uow, actor, person, policy_id, reason))
+
+    def _cancellation(self, uow: UnitOfWork, actor: CurrentUser, person: UUID, policy_id: UUID, reason: str) -> dict[str, Any]:
+        policy = uow.policies.get_for_person(actor.own_scope(), person, policy_id)
+        if policy is None:
+            raise NotFound("Policy not found")
+        if policy["status"] != PolicyStatus.ACTIVE.value:
+            raise Conflict("Only an active policy can be cancelled")
+        if policy["cancellation_requested_at"] is not None:
+            raise Conflict("You have already asked to cancel this policy; underwriting will confirm the date")
+        now = self._clock.now()
+        who = uow.applications.get_for_review(AccessScope.everything(), None, policy["application_id"])
+        assert who is not None
+        uow.policies.request_cancellation(policy_id, reason, now)
+        self._alerts.cancellation_request(uow, policy, who, now)
+        audit.record(uow, actor, "policy.cancellation_requested", company_id=policy["company_id"], entity_type="policy",
+                     entity_id=policy_id)
+        return {"policy_id": policy_id, "requested": True}
 
     def request_renewal(self, actor: CurrentUser, policy_id: UUID, *, key: str) -> CreateResult:
         """The employee asks for their policy to be renewed. Nothing changes on the policy: underwriting is told and takes it
@@ -99,6 +124,10 @@ class PolicyService:
                 "start_date": p["start_date"],
                 "end_date": end,
                 "renewal_date": end,
+                "cancellation_requested": p["cancellation_requested_at"] is not None and p["status"] == "active",
+                "cancellation": None if p["status"] != "cancelled" else {
+                    "effective_date": p["cancel_effective_date"], "basis": p["cancel_basis"],
+                    "refund": f"{Decimal(p['cancel_refund']):.2f}", "note": p["cancel_note"]},
                 "claim_types": list(CLAIM_TYPES.get(p["product_code"], ())),
                 "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
                 "bought_for": next(({"relation": m["relation"], "full_name": m["full_name"]} for m in members if m.get("insured")), None),
