@@ -97,6 +97,7 @@ def create_application(
         member_ids=body.member_ids,
         insured_dependent_id=body.insured_dependent_id,
         insured_declaration=body.insured_declaration,
+        answers=body.answers,
         frequency=body.frequency,
         employment_id=body.employment_id,
         consent_text_version=body.consent_text_version,

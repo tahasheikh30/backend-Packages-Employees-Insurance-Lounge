@@ -30,6 +30,7 @@ from app.domain.pricing.details import (
     family_cover_allowed,
     is_takaful,
 )
+from app.domain.pricing.form import check_form, describe, normalise_answers
 from app.domain.pricing.model import (
     PERIODS,
     MemberInfo,
@@ -69,6 +70,9 @@ __all__ = [
     "MAX_MODEL_YEAR",
     "family_cover_allowed",
     "buy_for_family_allowed",
+    "check_form",
+    "describe",
+    "normalise_answers",
     "is_takaful",
     "Charge",
     "apply_charges",

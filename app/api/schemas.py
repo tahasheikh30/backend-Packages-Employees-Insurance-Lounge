@@ -13,6 +13,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    StrictFloat,
     StrictInt,
     StrictStr,
     StringConstraints,
@@ -159,6 +160,7 @@ class CompanyPatch(Body):
 
 
 # ---------------------------------------------------------------- week 3: dependents, quotes, applications, plans
+Answer = StrictBool | StrictInt | StrictFloat | Annotated[StrictStr, StringConstraints(max_length=500), AfterValidator(_no_control)]
 Scalar = StrictBool | StrictInt | Annotated[StrictStr, StringConstraints(max_length=100), AfterValidator(_no_control)]
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")]
 
@@ -186,6 +188,7 @@ class QuoteIn(Body):
 class ApplicationIn(QuoteIn):
     frequency: Literal["monthly", "quarterly", "half_yearly", "annual"]
     insured_declaration: bool = False          # for a family purchase: the insured person knows and agrees
+    answers: dict[Name, Answer] = Field(default_factory=dict, max_length=20)   # answers to the plan's own questions
     employment_id: UUID | None = None
     consent_text_version: ShortText | None = None   # sent when the employee agreed to the payroll deduction on the form
 

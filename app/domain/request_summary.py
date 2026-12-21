@@ -153,6 +153,7 @@ def sensitive_sections(
     numbers = [(_label(k), str(entered[k])) for k in ("engine_no", "chassis_no", "registration_no") if entered.get(k)]
     beneficiary = [(_label(k), str(entered[k])) for k in _BENEFICIARY if entered.get(k)]
     history = [(_label("medical_history"), str(entered["medical_history"]))] if entered.get("medical_history") else []
+    answers = [(a["label"], a["value"]) for a in (application.get("details") or {}).get("answers", [])]
     insured = next((m for m in members if m.get("insured")), None)
     person = [("Name", insured["full_name"]), ("Relationship", str(insured["relation"]).replace("_", " ").capitalize()),
               ("Date of birth", insured["date_of_birth"].isoformat() if insured["date_of_birth"] else "Not on record"),
@@ -163,7 +164,8 @@ def sensitive_sections(
     return {
         "sections": [*([("Insured person (the employee is buying and paying for this person)", person)] if person else []),
                      (IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
-                     *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else [])],
+                     *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else []),
+                     *([("Plan questions", answers)] if answers else [])],
         "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"
                      if m["date_of_birth"] else "Not on record",
                      "dob": m["date_of_birth"].isoformat() if m["date_of_birth"] else "Not on record"}
