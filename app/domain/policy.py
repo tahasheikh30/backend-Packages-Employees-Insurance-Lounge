@@ -54,3 +54,24 @@ def validate_term(start: date, end: date) -> None:
         raise ValidationFailed("The policy cannot end before it starts")
     if (end - start).days > MAX_TERM_DAYS:
         raise ValidationFailed("A policy term cannot be longer than three years")
+
+
+REMINDER_DAYS = (60, 30, 7)   # an active policy is reminded when it has this many days (or fewer) left
+
+
+def reminder_due(days_left: int, already_sent: set[int]) -> int | None:
+    """The reminder to send now, if any: the tightest band the policy is in, once. A run that was missed does not send the
+    earlier bands as well, only the one that matches today."""
+    if days_left < 0:
+        return None
+    band = min((d for d in REMINDER_DAYS if days_left <= d), default=None)
+    return None if band is None or band in already_sent else band
+
+
+RENEWAL_GRACE_DAYS = 30   # underwriting still takes a renewal request this long after a policy ends; the cover does not continue
+
+
+def renewable(status: str, end: date | None, today: date) -> bool:
+    if status == PolicyStatus.ACTIVE.value:
+        return True
+    return status == PolicyStatus.EXPIRED.value and end is not None and (today - end).days <= RENEWAL_GRACE_DAYS

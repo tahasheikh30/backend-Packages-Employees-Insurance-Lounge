@@ -10,7 +10,7 @@ from tests.helpers import db_error
 # Every table must be classified. A new table fails this test until someone decides which kind it is.
 TENANT = {  # carry company_id NOT NULL
     "employments", "employee_upload_batches", "applications", "application_members",
-    "policies", "deduction_consents", "deduction_lines", "payroll_export_formats", "payroll_exports",
+    "policies", "policy_reminders", "deduction_consents", "deduction_lines", "payroll_export_formats", "payroll_exports",
     "claims", "claim_documents", "application_documents", "securities_requests", "securities_documents",
 }
 GLOBAL = {  # identity, catalogue and system data, not owned by one company

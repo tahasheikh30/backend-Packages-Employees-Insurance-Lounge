@@ -87,7 +87,16 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
 
 
 def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
-    """Claims and securities emails. Nothing the employee wrote (the claim description, a picture) is ever put in an email."""
+    """Policy, claims and securities emails. Nothing the employee wrote (claim description, pictures) goes in an email."""
+    if template == "policy_renewal_due":
+        return (f"Your {p['product']} policy ends in {p['days_left']} days",
+                f"Your {p['product']} policy {p['policy_number']} ({p['plan']}) ends on {p['end_date']}.\n"
+                "To keep your cover without a gap, open the policy in your wallet in the Insurance Lounge and ask for a renewal." + _FOOTER)
+    if template == "policy_expired":
+        return (f"Your {p['product']} policy has ended",
+                f"Your {p['product']} policy {p['policy_number']} ended on {p['end_date']} and is no longer in force. "
+                "Any instalments still to come after that date will not be deducted from your salary.\n"
+                "You can request a new policy from the Insurance Lounge." + _FOOTER)
     if template == "claim_intimated":
         return ("We have received your claim",
                 f"Your {p['product']} claim has been received. Your reference is {p['reference']}.\n"
