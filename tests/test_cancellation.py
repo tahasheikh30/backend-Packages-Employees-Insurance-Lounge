@@ -22,12 +22,17 @@ def _settle(effective, collected, claims=False, issued=D, premium="1200.00"):
 
 
 def test_within_the_free_look_everything_collected_is_returned():
-    s = _settle(D + timedelta(days=14), "200.00")
+    s = _settle(D + timedelta(days=7), "200.00")
     assert (s.basis, s.earned, s.refund, s.shortfall) == (FREE_LOOK, 0, Decimal("200.00"), 0)
 
 
 def test_a_claim_ends_the_free_look():
-    assert _settle(D + timedelta(days=10), "200.00", claims=True).basis == PRO_RATA
+    assert _settle(D + timedelta(days=5), "200.00", claims=True).basis == PRO_RATA
+
+
+def test_the_free_look_is_seven_days_from_issue():
+    assert _settle(D + timedelta(days=7), "200.00").basis == FREE_LOOK
+    assert _settle(D + timedelta(days=8), "200.00").basis == PRO_RATA
 
 
 def test_after_the_free_look_the_insurer_keeps_the_days_covered():

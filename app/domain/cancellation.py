@@ -13,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from app.domain.errors import Conflict, ValidationFailed
 
-FREE_LOOK_DAYS = 14
+FREE_LOOK_DAYS = 7
 _PAISA = Decimal("0.01")
 
 FREE_LOOK = "free_look"
