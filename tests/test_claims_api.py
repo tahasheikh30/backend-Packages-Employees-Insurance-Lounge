@@ -90,7 +90,9 @@ def test_an_unknown_policy_is_a_404(w):
 @pytest.mark.parametrize("status", ["expired", "cancelled"])
 def test_only_an_active_policy_can_be_claimed_on(w, status):
     pid = w.policy("amna")
-    f.run(w.conn, "UPDATE policies SET status=%s WHERE id=%s", (status, pid))
+    f.run(w.conn, "UPDATE policies SET status=%s, cancelled_at=CASE WHEN %s='cancelled' THEN now() END, "
+          "cancel_effective_date=CASE WHEN %s='cancelled' THEN start_date END, cancel_refund=CASE WHEN %s='cancelled' THEN 0 END WHERE id=%s",
+          (status, status, status, status, pid))
     r = w.claim("amna", pid)
     assert r.status_code == 409 and w.count("SELECT count(*) FROM claims") == 0
 

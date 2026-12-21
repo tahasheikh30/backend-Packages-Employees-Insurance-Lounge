@@ -52,6 +52,12 @@ class StaffAlerts:
                    employee=who["employee_name"], company=who["company_name"], product=policy["product_name"],
                    plan=policy["plan_name"], end_date=policy["end_date"].isoformat())
 
+    def cancellation_request(self, uow: UnitOfWork, policy: dict[str, Any], who: dict[str, Any], now: datetime) -> None:
+        to = self._mailbox(uow, who["provider_id"], "underwriting_email", self._uw_default(uow))
+        self._send(uow, to, "staff_cancellation_request", now, policy_number=policy["policy_number"],
+                   employee=who["employee_name"], company=who["company_name"], product=policy["product_name"],
+                   plan=policy["plan_name"])
+
     def claim_submitted(self, uow: UnitOfWork, claim: dict[str, Any], now: datetime) -> None:
         to = self._mailbox(uow, claim["routed_provider_id"], "claims_email", self._saved(uow, "default_claims_email", self._default_claims))
         self._send(uow, to, "staff_claim_submitted", now, reference=claim["reference"],

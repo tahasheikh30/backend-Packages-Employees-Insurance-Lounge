@@ -292,6 +292,16 @@ class IssueIn(Body):
     end_date: date
 
 
+class CancellationRequestIn(Body):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300), AfterValidator(_no_control)]
+
+
+class PolicyCancelIn(Body):
+    version: StrictInt = Field(ge=1)
+    effective_date: date | None = None      # from when cover stops; default: the day the employee asked, else today
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300), AfterValidator(_no_control)] | None = None
+
+
 class PolicyAmend(Body):
     version: StrictInt = Field(ge=1)
     policy_number: ShortText | None = None

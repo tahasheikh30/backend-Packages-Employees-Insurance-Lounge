@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -201,6 +202,32 @@ def amend_policy(
     return c.underwriting.amend_policy(
         user, policy_id, version=body.version, policy_number=body.policy_number, start_date=body.start_date, end_date=body.end_date
     )
+
+
+@router.get("/cancellation-requests")
+def cancellation_requests(
+    limit: int = Query(default=50, ge=1, le=200), user: CurrentUser = Depends(require(Permission.POLICY_ISSUE)),
+    c: Container = Depends(container),
+) -> list[dict[str, Any]]:
+    return c.cancellations.requests(user, limit=limit)
+
+
+@router.get("/policies/{policy_id}/cancel-preview")
+def cancel_preview(
+    policy_id: UUID, effective_date: date | None = Query(default=None), user: CurrentUser = Depends(require(Permission.POLICY_ISSUE)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    return c.cancellations.preview(user, policy_id, effective_date)
+
+
+@router.post("/policies/{policy_id}/cancel")
+def cancel_policy(
+    policy_id: UUID, body: s.PolicyCancelIn, bg: BackgroundTasks, user: CurrentUser = Depends(require(Permission.POLICY_ISSUE)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    result = c.cancellations.cancel(user, policy_id, version=body.version, effective=body.effective_date, note=body.note)
+    bg.add_task(c.notifications.deliver_due)
+    return result
 
 
 # ---------------------------------------------------------------- claims routed to the provider (week 5)

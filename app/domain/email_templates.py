@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Any
 
 from app.domain import request_summary
@@ -63,7 +64,8 @@ _STAFF_FOOTER = "\n\nSign in to the Insurance Lounge to review it. This is an au
 def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
     """Alerts to the underwriting and claims mailboxes. They name the case and who it is for, never what the employee wrote
     (claim description, medical details), identity numbers or bank details."""
-    if template not in {"staff_new_request", "staff_renewal_request", "staff_claim_submitted", "staff_securities_request"}:
+    if template not in {"staff_new_request", "staff_renewal_request", "staff_cancellation_request", "staff_claim_submitted",
+                        "staff_securities_request"}:
         return None
     who = f"Employee: {p['employee']}\nCompany: {p['company']}\n"
     if template == "staff_new_request":
@@ -76,6 +78,10 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         return (f"Renewal requested: policy {p['policy_number']}",
                 f"A renewal was requested for {p['product']} policy {p['policy_number']} ({p['plan']}), "
                 f"which ends on {p['end_date']}.\n{who}" + _STAFF_FOOTER)
+    if template == "staff_cancellation_request":
+        return (f"Cancellation requested: policy {p['policy_number']}",
+                f"An employee has asked to cancel {p['product']} policy {p['policy_number']} ({p['plan']}).\n{who}"
+                "The reason is in the staff portal under Cancellations." + _STAFF_FOOTER)
     if template == "staff_securities_request":
         return ("New IGI Securities account request",
                 f"An employee has asked to open an IGI Securities account.\nEmployee: {p['employee']} ({p['employee_no']})\n"
@@ -92,6 +98,15 @@ def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
         return (f"Your {p['product']} policy ends in {p['days_left']} days",
                 f"Your {p['product']} policy {p['policy_number']} ({p['plan']}) ends on {p['end_date']}.\n"
                 "To keep your cover without a gap, open the policy in your wallet in the Insurance Lounge and ask for a renewal." + _FOOTER)
+    if template == "policy_cancelled":
+        basis = ("Because you cancelled within the free-look period, the whole amount deducted is returned."
+                 if p["basis"] == "free_look"
+                 else "The insurer keeps the premium for the days you were covered; the rest of what was deducted is returned.")
+        refund = (f"Refund due to you: PKR {p['refund']}. Finance will arrange it." if Decimal(p["refund"]) > 0
+                  else "No refund is due: what was deducted does not exceed the premium for the days you were covered.")
+        return (f"Your {p['product']} policy has been cancelled",
+                f"Your {p['product']} policy {p['policy_number']} was cancelled with effect from {p['effective_date']}. "
+                f"Remaining instalments will not be deducted.\n{basis}\n{refund}" + _FOOTER)
     if template == "policy_expired":
         return (f"Your {p['product']} policy has ended",
                 f"Your {p['product']} policy {p['policy_number']} ended on {p['end_date']} and is no longer in force. "

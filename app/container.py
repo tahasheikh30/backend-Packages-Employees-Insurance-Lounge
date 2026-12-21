@@ -35,6 +35,7 @@ from app.services.notifications import NotificationService
 from app.services.payroll import PayrollService
 from app.services.plans import PlanService
 from app.services.policies import PolicyService
+from app.services.policy_cancellation import PolicyCancellationService
 from app.services.policy_lifecycle import PolicyLifecycleService
 from app.services.securities import SecuritiesService
 from app.services.sso import SsoService
@@ -61,6 +62,7 @@ class Container:
     underwriting: UnderwritingService
     policies: PolicyService
     policy_lifecycle: PolicyLifecycleService
+    cancellations: PolicyCancellationService
     deductions: DeductionService
     payroll: PayrollService
     claims: ClaimService
@@ -115,6 +117,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         underwriting=UnderwritingService(uow, clock, cipher),
         policies=PolicyService(uow, clock, alerts),
         policy_lifecycle=PolicyLifecycleService(uow, clock),
+        cancellations=PolicyCancellationService(uow, clock),
         deductions=DeductionService(uow, clock),
         payroll=PayrollService(uow, clock),
         claims=ClaimService(uow, clock, alerts),
