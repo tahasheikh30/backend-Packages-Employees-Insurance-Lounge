@@ -32,7 +32,7 @@ def test_an_employee_reports_a_claim_on_their_active_policy(w):
 def test_the_claim_is_routed_to_the_provider_that_issued_the_policy(w):
     motor, term = w.policy("amna"), w.life_policy("carla")
     a = w.claim("amna", motor).json()["id"]
-    b = w.claim("carla", term, claim_type="Death claim by nominee").json()["id"]
+    b = w.death(term).json()["id"]
     routed = {str(r[0]): r[1] for r in f.rows(w.conn, "SELECT id, routed_provider_id FROM claims")}
     assert routed[a] == w.general and routed[b] == w.life
     assert w.count("SELECT count(*) FROM claims WHERE company_id=%s", (w.a,)) == 2

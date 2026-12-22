@@ -94,6 +94,8 @@ def plans_for(product: str) -> list[dict[str, Any]]:
                  "rates": [("fixed", {"age_min": lo, "age_max": hi}, Decimal(band[col])) for band in HEALTH_BANDS for lo, hi in [band[:2]]]}
                 for code, name, limit, col in HEALTH_PLANS]
     if product == "term-life":
-        return [{"code": code, "name": name, "sum_insured": Decimal(cover), "terms": {"period": "month"}, "rates": [("fixed", {}, Decimal(m))]}
+        return [{"code": code, "name": name, "sum_insured": Decimal(cover), "terms": {"period": "month", "detail_keys": {"beneficiary_name": "text", "beneficiary_relationship": "text", "beneficiary_cnic": "text"},
+                           "optional_keys": ["beneficiary_cnic"]},
+                 "rates": [("fixed", {}, Decimal(m))]}
                 for code, name, cover, m in TERM_LIFE]
     return []

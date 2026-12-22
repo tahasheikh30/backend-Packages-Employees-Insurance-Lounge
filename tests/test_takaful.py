@@ -11,6 +11,7 @@ from tests import factories as f
 from tests.env import Env
 from tests.test_buy_for_family import UW
 from tests.test_staff_alerts import pdf_text  # noqa: F401  (kept for the PDF check below)
+from tests.w4 import NOMINEE
 from tests.w5 import Claims
 
 TAKAFUL = {"plan": ("health-takaful", "silver"), "inputs": {}, "frequency": "monthly"}
@@ -46,7 +47,7 @@ def test_the_seeded_takaful_plan_is_takaful_and_the_conventional_one_is_not(w):
 
 def test_a_single_price_line_is_labelled_a_contribution_only_for_takaful(w):
     plan = w.env.plan_id("term-life", "cover-250k")
-    body = {"plan_id": str(plan), "inputs": {}}
+    body = {"plan_id": str(plan), "inputs": NOMINEE}
     assert [x["label"] for x in w.client.post("/api/quotes", headers=w.tok("amna"), json=body).json()["lines"]] == ["Premium"]
     f.run(w.conn, "UPDATE plans SET terms = terms || '{\"takaful\": true}'::jsonb WHERE id=%s", (plan,))
     assert [x["label"] for x in w.client.post("/api/quotes", headers=w.tok("amna"), json=body).json()["lines"]] == ["Contribution"]

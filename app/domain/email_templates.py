@@ -119,7 +119,8 @@ def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
     if template == "claim_status_changed":
         label = _CLAIM_STATUS.get(p["status"], p["status"])
         note = f"\n\nNote from the claims team:\n{p['note']}" if p.get("note") else ""
-        body = f"Your {p['product']} claim {p['reference']} is now: {label}.{note}"
+        money = f"\n\nAmount: PKR {Decimal(p['amount']):,.2f}" if p.get("amount") else ""
+        body = f"Your {p['product']} claim {p['reference']} is now: {label}.{money}{note}"
         return (f"Your claim {p['reference']} is now {label}", body + _FOOTER)
     if template == "securities_status_changed":
         label = _SECURITIES_STATUS.get(p["status"], p["status"])

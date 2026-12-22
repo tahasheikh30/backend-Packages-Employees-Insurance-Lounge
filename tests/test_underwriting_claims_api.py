@@ -21,7 +21,7 @@ def queue(w: Claims, who="uw_g", **params):
 
 def two_providers(w: Claims) -> tuple[str, str]:
     motor = w.filed("amna", w.policy("amna"))
-    life = w.filed("carla", w.life_policy("carla"), claim_type="Death claim by nominee")
+    life = w.death(w.life_policy("carla")).json()["id"]
     return motor, life
 
 
@@ -97,6 +97,7 @@ def test_an_underwriter_with_no_provider_grants_sees_nothing(w):
 # ================================================================ the moves
 def test_a_claim_goes_through_review_to_settlement_and_closure(w):
     cid = w.filed("amna")
+    w.complete("amna", cid)
     for status in ("under_review", "approved", "settled", "closed"):
         r = w.move(cid, status)
         assert r.status_code == 200 and r.json()["status"] == status and r.json()["id"] == cid
@@ -141,6 +142,7 @@ def test_an_employee_can_send_the_documents_and_the_claim_goes_back_into_review(
                                   ["under_review", "approved", "rejected"], ["rejected", "approved"], ["rejected", "rejected"]])
 def test_an_illegal_move_is_a_conflict_and_changes_nothing(w, path):
     cid = w.filed("amna")
+    w.complete("amna", cid)
     for step in path[:-1]:
         assert w.move(cid, step, note="reason given").status_code == 200
     before = f.one(w.conn, "SELECT version FROM claims WHERE id=%s", (cid,))

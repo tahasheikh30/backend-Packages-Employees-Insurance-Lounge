@@ -13,7 +13,8 @@ from tests import factories as f
 from tests.env import Account, Env
 
 MOTOR = {"plan": ("motor", "comprehensive"), "inputs": {"vehicle_value": "3200000", "tracker": True}, "frequency": "monthly"}
-TERM = {"plan": ("term-life", "cover-250k"), "inputs": {}, "frequency": "monthly"}
+NOMINEE = {"beneficiary_name": "Sana Raza", "beneficiary_relationship": "Spouse", "beneficiary_cnic": "42101-5550001-3"}
+TERM = {"plan": ("term-life", "cover-250k"), "inputs": NOMINEE, "frequency": "monthly"}
 
 
 class Flow:

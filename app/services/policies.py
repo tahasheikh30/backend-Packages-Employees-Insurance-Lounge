@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.access import AccessScope, CurrentUser
-from app.domain.claim import CLAIM_TYPES
+from app.domain.claim import CLAIM_TYPES, claim_forms
 from app.domain.errors import Conflict, Forbidden, NotFound
 from app.domain.policy import PolicyStatus, renewable
 from app.domain.ports import Clock
@@ -129,6 +129,7 @@ class PolicyService:
                     "effective_date": p["cancel_effective_date"], "basis": p["cancel_basis"],
                     "refund": f"{Decimal(p['cancel_refund']):.2f}", "note": p["cancel_note"]},
                 "claim_types": list(CLAIM_TYPES.get(p["product_code"], ())),
+                "claim_forms": claim_forms(p["product_code"]),
                 "members": [{"relation": m["relation"] or "self", "full_name": m["full_name"]} for m in members],
                 "bought_for": next(({"relation": m["relation"], "full_name": m["full_name"]} for m in members if m.get("insured")), None),
             }
