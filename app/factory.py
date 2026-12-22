@@ -38,6 +38,24 @@ def create_app(settings: Settings, container: Container | None = None) -> FastAP
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/api/ready")
+    def ready(request: Request) -> JSONResponse:
+        """For load balancers and the container health check: 200 only when the database answers."""
+        c: Container | None = request.app.state.container
+        if c is None:
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        conn = None
+        try:
+            conn = c.db.acquire()
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            return JSONResponse({"status": "ok"})
+        except Exception:    # noqa: BLE001 - any failure means "not ready"; the detail stays out of the response
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        finally:
+            if conn is not None:
+                c.db.release(conn)
+
     app.include_router(auth.router)
     app.include_router(sso.router)
     app.include_router(hr.router)

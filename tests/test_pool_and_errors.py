@@ -125,3 +125,42 @@ def test_unexpected_errors_are_logged_without_the_request_and_still_answer_a_bar
     text = " ".join(rec.getMessage() for rec in caplog.records)
     assert "RuntimeError" in text and "/boom" in text
     assert "secret-token" not in text and "4111" not in text         # no query string, no exception message
+
+
+def test_a_connection_the_server_dropped_while_idle_is_replaced_not_handed_out(url):
+    import psycopg2
+    db = PooledDatabase(url, 1, 2)
+    try:
+        conn = db.acquire()
+        pid = conn.info.backend_pid
+        db.release(conn)
+        admin = psycopg2.connect(url)
+        admin.autocommit = True
+        with admin.cursor() as cur:
+            cur.execute("SELECT pg_terminate_backend(%s)", (pid,))
+        admin.close()
+        db._idle[0] = (db._idle[0][0], 0.0)                  # it has been idle long enough to be tested before reuse
+        c = db.acquire()
+        with c.cursor() as cur:
+            cur.execute("SELECT 1")
+            assert cur.fetchone() == (1,)
+        assert c.info.backend_pid != pid
+        db.release(c)
+    finally:
+        db.close()
+
+
+def test_a_runaway_query_is_cancelled_by_the_statement_timeout(url):
+    import psycopg2
+    db = PooledDatabase(url, 1, 1, statement_timeout_ms=300)
+    try:
+        conn = db.acquire()
+        with pytest.raises(psycopg2.errors.QueryCanceled), conn.cursor() as cur:
+            cur.execute("SELECT pg_sleep(5)")
+        db.release(conn)
+        again = db.acquire()                                 # the connection is usable after the cancel
+        with again.cursor() as cur:
+            cur.execute("SELECT 1")
+        db.release(again)
+    finally:
+        db.close()

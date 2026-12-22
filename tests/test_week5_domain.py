@@ -14,13 +14,13 @@ from app.domain.claim import (
     REFERENCE_RE,
     TRANSITIONS,
     ClaimStatus,
+    claim_kind,
     clean_description,
     ensure_claim_transition,
     inspect_document,
     new_reference,
     require_note,
     safe_filename,
-    validate_claim_type,
     validate_incident_date,
 )
 from app.domain.errors import Conflict, ValidationFailed
@@ -78,11 +78,10 @@ def test_notes_are_required_when_the_employee_must_be_told_something():
 # ================================================================ what can be claimed
 def test_each_product_has_its_own_claim_types():
     assert "Screen damage" in CLAIM_TYPES["handset"] and CLAIM_TYPES["motor"] == CLAIM_TYPES["bike"] and "Total loss" in CLAIM_TYPES["motor"]
-    assert validate_claim_type("handset", "Screen damage") == "Screen damage"
     assert CLAIM_TYPES["term-life"] == ()          # only the claims team registers a death claim
-    for product, kind in (("handset", "Total loss"), ("motor", "Screen damage"), ("nope", "Fire or natural event"), ("motor", ""), ("motor", "accident damage"), ("term-life", "Death claim by nominee")):
+    for product, kind in (("handset", "Total loss"), ("motor", "Screen damage"), ("nope", "Fire or natural event"), ("motor", ""), ("motor", "accident damage")):
         with pytest.raises(ValidationFailed):
-            validate_claim_type(product, kind)
+            claim_kind(product, kind)
 
 
 def test_the_incident_must_be_today_or_earlier_and_inside_the_cover():

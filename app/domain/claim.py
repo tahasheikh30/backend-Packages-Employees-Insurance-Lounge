@@ -166,12 +166,6 @@ def staff_claim_type(product_code: str) -> str | None:
     return next((name for name, k in CLAIM_KINDS.get(product_code, {}).items() if k.by_staff), None)
 
 
-def validate_claim_type(product_code: str, claim_type: str) -> str:
-    if claim_type not in CLAIM_TYPES.get(product_code, ()):
-        raise ValidationFailed("That kind of claim is not available for this policy")
-    return claim_type
-
-
 def clean_amount(value: Decimal | None, what: str, *, required: bool) -> Decimal | None:
     if value is None:
         if required:

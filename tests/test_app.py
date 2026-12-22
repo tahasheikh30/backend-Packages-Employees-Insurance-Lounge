@@ -89,3 +89,13 @@ def test_cors_allows_only_the_configured_origin():
 def test_unknown_methods_are_refused():
     assert make().request("TRACE", "/api/health").status_code in (405, 404)
     assert make().post("/api/health").status_code == 405
+
+
+def test_ready_answers_only_when_the_database_does():
+    assert make().get("/api/ready").status_code == 503      # no container wired: not ready
+
+
+def test_ready_is_ok_with_a_working_database(conn):
+    from tests.env import Env
+    r = Env(conn).client.get("/api/ready")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}

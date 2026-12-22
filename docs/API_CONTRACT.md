@@ -7,6 +7,7 @@
 | Week | Method | Path | Summary | Permission | Held by (fresh presets) | Scope | Idem |
 |---|---|---|---|---|---|---|---|
 | 1 | GET | `/api/health` | Liveness check | public | anyone | public |  |
+| 1 | GET | `/api/ready` | Readiness check: also asks the database | public | anyone | public |  |
 | 2 | GET | `/api/admin/audit` | Audit log with chain verification | `audit.read` | group_admin, super_admin | global |  |
 | 2 | GET | `/api/admin/companies` | List companies | `company.read` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/companies` | Create a company | `company.manage` | super_admin | global |  |

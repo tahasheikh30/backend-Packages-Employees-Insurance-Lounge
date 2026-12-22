@@ -44,7 +44,7 @@ def test_public_endpoints_have_no_permission_and_protected_ones_do():
 def test_only_auth_and_health_endpoints_are_public():
     for e in ENDPOINTS:
         if e.public:
-            assert e.path == "/api/health" or e.path.startswith("/api/auth/"), e.path
+            assert e.path in {"/api/health", "/api/ready"} or e.path.startswith("/api/auth/"), e.path
 
 
 def test_every_protected_endpoint_is_reachable_by_some_role():

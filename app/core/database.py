@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from collections import deque
 from typing import Any, Protocol
 
@@ -26,18 +27,42 @@ class PooledDatabase:
     connection whenever more than `minconn` are idle, so under concurrent load every request paid for a new database connection:
     one user got 250 requests a second, four users together got 100.)"""
 
-    def __init__(self, dsn: str, minconn: int = 1, maxconn: int = 10, acquire_timeout: float = 10.0) -> None:
+    # A connection that has sat idle this long is tested before reuse: a database restart or a firewall dropping quiet
+    # connections would otherwise fail the next real request.
+    RECHECK_AFTER = 30.0
+
+    def __init__(self, dsn: str, minconn: int = 1, maxconn: int = 10, acquire_timeout: float = 10.0,
+                 statement_timeout_ms: int = 30_000) -> None:
         self._dsn = dsn
-        self._idle: deque[Any] = deque()
+        # A runaway query is cancelled instead of holding a pooled connection, and a request that dies mid-transaction cannot
+        # keep its locks for ever.
+        self._options = f"-c statement_timeout={int(statement_timeout_ms)} -c idle_in_transaction_session_timeout=60000"
+        self._idle: deque[tuple[Any, float]] = deque()
         self._slots = threading.BoundedSemaphore(maxconn)
         self._timeout = acquire_timeout
         for _ in range(max(1, min(minconn, maxconn))):      # opened now so a wrong address fails at start, not at the first request
-            self._idle.append(self._connect())
+            self._idle.append((self._connect(), time.monotonic()))
 
     def _connect(self) -> Any:
-        conn = psycopg2.connect(self._dsn, connect_timeout=5)
+        conn = psycopg2.connect(self._dsn, connect_timeout=5, options=self._options,
+                                keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
         conn.autocommit = False
         return conn
+
+    def _alive(self, conn: Any, idle_since: float) -> bool:
+        if conn.closed:
+            return False
+        if time.monotonic() - idle_since < self.RECHECK_AFTER:
+            return True
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            conn.rollback()
+            return True
+        except psycopg2.Error:
+            with contextlib.suppress(psycopg2.Error):
+                conn.close()
+            return False
 
     def acquire(self) -> Any:
         if not self._slots.acquire(timeout=self._timeout):
@@ -45,10 +70,10 @@ class PooledDatabase:
         try:
             while True:
                 try:
-                    conn = self._idle.pop()          # the most recently used one is the warmest
+                    conn, since = self._idle.pop()   # the most recently used one is the warmest
                 except IndexError:
                     return self._connect()
-                if not conn.closed:
+                if self._alive(conn, since):
                     return conn
         except BaseException:
             self._slots.release()
@@ -70,14 +95,14 @@ class PooledDatabase:
                 except psycopg2.Error:
                     conn.close()
                     return
-            self._idle.append(conn)
+            self._idle.append((conn, time.monotonic()))
         finally:
             self._slots.release()
 
     def close(self) -> None:
         while self._idle:
             with contextlib.suppress(IndexError, psycopg2.Error):
-                self._idle.pop().close()
+                self._idle.pop()[0].close()
 
 
 class SavepointDatabase:
