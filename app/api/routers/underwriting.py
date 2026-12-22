@@ -20,19 +20,19 @@ router = APIRouter(prefix="/api/underwriting", tags=["underwriting"])
 
 @router.get("/products")
 def list_products(user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)) -> list[dict[str, Any]]:
-    return c.plans.products(user)
+    return c.products.list(user)
 
 
 @router.get("/options")
 def options(user: CurrentUser = Depends(require(Permission.PLAN_READ)), c: Container = Depends(container)) -> dict[str, Any]:
-    return c.plans.options(user)
+    return c.products.options(user)
 
 
 @router.post("/products", status_code=201)
 def create_product(
     body: s.ProductIn, user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.create_product(
+    return c.products.create(
         user, provider_id=body.provider_id, code=body.code, name=body.name, category=body.category,
         strategy=body.pricing_strategy, description=body.description, icon=body.icon,
     )
@@ -42,7 +42,7 @@ def create_product(
 def edit_product(
     product_id: UUID, body: s.ProductPatch, user: CurrentUser = Depends(require(Permission.PLAN_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.update_product(user, product_id, fields=body.model_dump(exclude_unset=True))
+    return c.products.update(user, product_id, fields=body.model_dump(exclude_unset=True))
 
 
 @router.get("/plans")
@@ -98,7 +98,7 @@ def set_discount(
     user: CurrentUser = Depends(require(Permission.DISCOUNT_MANAGE)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    return c.plans.set_discount(user, product_id, percent=body.percent, effective_from=body.effective_from)
+    return c.products.set_discount(user, product_id, percent=body.percent, effective_from=body.effective_from)
 
 
 # ---------------------------------------------------------------- review, issue and correct (week 4)

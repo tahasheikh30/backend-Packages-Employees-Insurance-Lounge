@@ -131,47 +131,47 @@ def audit(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(defa
 def list_categories(
     user: CurrentUser = Depends(require(Permission.PROVIDER_READ)), c: Container = Depends(container)
 ) -> list[dict[str, Any]]:
-    return c.plans.categories()
+    return c.catalogue_look.categories()
 
 
 @router.post("/catalogue/categories", status_code=201)
 def create_category(
     body: s.CategoryIn, user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.create_category(user, code=body.code, label=body.label, chip=body.chip, sort_order=body.sort_order)
+    return c.catalogue_look.create_category(user, code=body.code, label=body.label, chip=body.chip, sort_order=body.sort_order)
 
 
 @router.patch("/catalogue/categories/{code}")
 def edit_category(
     code: str, body: s.CategoryPatch, user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.update_category(user, code, fields=body.model_dump(exclude_unset=True))
+    return c.catalogue_look.update_category(user, code, fields=body.model_dump(exclude_unset=True))
 
 
 @router.get("/catalogue/icons")
 def list_icons(
     user: CurrentUser = Depends(require(Permission.PROVIDER_READ)), c: Container = Depends(container)
 ) -> list[dict[str, Any]]:
-    return c.plans.icons()
+    return c.catalogue_look.icons()
 
 
 @router.post("/catalogue/icons", status_code=201)
 def create_icon(
     body: s.IconIn, user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.create_icon(user, code=body.code, label=body.label, path=body.path)
+    return c.catalogue_look.create_icon(user, code=body.code, label=body.label, path=body.path)
 
 
 @router.put("/catalogue/icons/{code}")
 def replace_icon(
     code: str, body: s.IconPatch, user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.plans.update_icon(user, code, label=body.label, path=body.path)
+    return c.catalogue_look.update_icon(user, code, label=body.label, path=body.path)
 
 
 @router.delete("/catalogue/icons/{code}", status_code=204)
 def delete_icon(
     code: str, user: CurrentUser = Depends(require(Permission.PROVIDER_MANAGE)), c: Container = Depends(container)
 ) -> Response:
-    c.plans.delete_icon(user, code)
+    c.catalogue_look.delete_icon(user, code)
     return Response(status_code=204)

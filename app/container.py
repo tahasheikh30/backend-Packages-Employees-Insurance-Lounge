@@ -26,6 +26,7 @@ from app.services.admin import AdminService
 from app.services.applications import ApplicationService
 from app.services.auth import AuthService
 from app.services.catalogue import CatalogueService
+from app.services.catalogue_look import CatalogueLookService
 from app.services.claims import ClaimService
 from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
@@ -37,6 +38,7 @@ from app.services.plans import PlanService
 from app.services.policies import PolicyService
 from app.services.policy_cancellation import PolicyCancellationService
 from app.services.policy_lifecycle import PolicyLifecycleService
+from app.services.products import ProductService
 from app.services.securities import SecuritiesService
 from app.services.sso import SsoService
 from app.services.staff_alerts import StaffAlerts
@@ -58,7 +60,9 @@ class Container:
     catalogue: CatalogueService
     dependents: DependentService
     applications: ApplicationService
+    products: ProductService
     plans: PlanService
+    catalogue_look: CatalogueLookService
     underwriting: UnderwritingService
     policies: PolicyService
     policy_lifecycle: PolicyLifecycleService
@@ -113,7 +117,9 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         catalogue=catalogue,
         dependents=DependentService(uow, clock, cipher, blind),
         applications=ApplicationService(uow, clock, catalogue, alerts, cipher),
+        products=ProductService(uow, clock),
         plans=PlanService(uow, clock),
+        catalogue_look=CatalogueLookService(uow),
         underwriting=UnderwritingService(uow, clock, cipher),
         policies=PolicyService(uow, clock, alerts),
         policy_lifecycle=PolicyLifecycleService(uow, clock),
