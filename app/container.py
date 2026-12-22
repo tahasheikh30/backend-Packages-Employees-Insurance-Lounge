@@ -99,7 +99,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     directory = directory or (SuccessFactorsDirectory(settings.successfactors, clock) if settings.successfactors else None)
     sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
     employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
-    catalogue = CatalogueService(uow, clock)
+    catalogue = CatalogueService(uow, clock, settings.catalogue_cache_seconds)
     alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email, cipher)
     return Container(
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,

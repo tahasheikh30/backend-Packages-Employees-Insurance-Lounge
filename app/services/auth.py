@@ -45,14 +45,22 @@ class AuthService:
 
     # ------------------------------------------------------------------ step 1: password
     def login(self, identifier: str, password: str) -> UUID:
+        """The password check is slow on purpose (about a quarter of a second), so no database connection is held during it: a
+        morning rush of sign-ins must not take the connections everyone else needs."""
+        with self._uow().reading() as uow:
+            user = uow.users.find_for_login(identifier)
+        if user is None or not self._may_sign_in(user):
+            self._hasher.verify_decoy(password)
+            raise Unauthorized(GENERIC_LOGIN)
+        correct = self._hasher.verify(password, user.password_hash)
         challenge: UUID | None = None
         with self._uow() as uow:
-            now = self._clock.now()
-            user = uow.users.find_for_login(identifier)
-            if user is None or not user.is_active or user.is_locked(now) or self._sso_only(user):
-                self._hasher.verify_decoy(password)
-            elif not self._hasher.verify(password, user.password_hash):
-                uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
+            checked, user = user, uow.users.get(user.id, for_update=True)
+            # Locked, switched off or given a new password while we were checking: the answer no longer counts.
+            if user is None or not self._may_sign_in(user) or user.password_hash != checked.password_hash:
+                pass
+            elif not correct:
+                uow.users.register_failure(user.id, self._clock.now(), LOCK_AFTER, LOCK_MINUTES)
                 audit.record(uow, None, "auth.login_failed", entity_type="user", entity_id=user.id)
             else:
                 challenge = self._issue_otp(uow, user, "login", enforce_resend=False)
@@ -141,19 +149,20 @@ class AuthService:
             audit.record(uow, user_id, "auth.logout", entity_type="user", entity_id=user_id)
 
     def profile(self, user_id: UUID) -> dict[str, object]:
-        with self._uow() as uow:
-            user = uow.users.get(user_id)
-            if user is None:
+        with self._uow().reading() as uow:
+            found = uow.users.with_preferences(user_id)
+            if found is None:
                 raise Unauthorized("Invalid or expired session")
-            grants = uow.users.effective_grants(user.id)
+            user, preferences = found
+            grants = uow.users.effective_grants(user.id) if user.kind is AccountKind.STAFF else {}
             return {"id": user.id, "username": user.username, "email": user.email, "kind": user.kind.value,
                     "must_change_password": user.must_change_password,
-                    "preferences": merged(uow.users.preferences(user.id), {}),
+                    "preferences": merged(preferences, {}),
                     "privileges": [{"permission": p.value, "all": g.everything, "targets": sorted(g.targets)}
                                    for p, g in sorted(grants.items(), key=lambda kv: kv[0].value)]}
 
     def preferences(self, user_id: UUID) -> dict[str, object]:
-        with self._uow() as uow:
+        with self._uow().reading() as uow:
             return merged(uow.users.preferences(user_id), {})
 
     def set_preferences(self, user_id: UUID, patch: dict[str, object]) -> dict[str, object]:
@@ -165,18 +174,24 @@ class AuthService:
     # ------------------------------------------------------------------ every request
     def authenticate(self, token: str) -> CurrentUser:
         claims = self._tokens.decode(token)
-        with self._uow() as uow:
-            user = uow.users.get(claims.user_id)
-            if (user is None or not user.is_active or user.fingerprint != claims.fingerprint
+        with self._uow().reading() as uow:
+            found = uow.users.for_session(claims.user_id)
+            if found is None:
+                raise Unauthorized("Invalid or expired session")
+            user, company_ids = found
+            if (not user.is_active or user.fingerprint != claims.fingerprint
                     or claims.issued_at <= user.sessions_valid_after.timestamp()):
                 raise Unauthorized("Invalid or expired session")
             return CurrentUser(
                 id=user.id, kind=user.kind, person_id=user.person_id,
                 grants=uow.users.effective_grants(user.id) if user.kind is AccountKind.STAFF else {},
-                employment_company_ids=uow.users.employment_company_ids(user.person_id) if user.person_id else frozenset(),
+                employment_company_ids=company_ids,
                 is_active=True, must_change_password=user.must_change_password)
 
     # ------------------------------------------------------------------ internals
+    def _may_sign_in(self, user: UserRecord) -> bool:
+        return user.is_active and not user.is_locked(self._clock.now()) and not self._sso_only(user)
+
     def _sso_only(self, user: UserRecord) -> bool:
         return self._sso_enforced and user.kind is AccountKind.EMPLOYEE
 

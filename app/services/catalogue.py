@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -9,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from app.core.ttl_cache import CachedValue
 from app.domain.access import CurrentUser
 from app.domain.deduction import CONSENT_TEXT_VERSION
 from app.domain.errors import Forbidden, NotFound, ValidationFailed
@@ -30,10 +32,15 @@ from app.domain.pricing import (
     is_takaful,
     strategy_for,
 )
+from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 
 FREQUENCIES = {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}
 ALLOWED_FREQUENCIES = {"year": ("monthly", "quarterly", "half_yearly", "annual"), "month": ("monthly",), "trip": ("annual",)}
+
+
+def _json(data: Any) -> bytes:
+    return json.dumps(json_safe(data), ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def money_text(m: Money) -> str:
@@ -82,13 +89,23 @@ class Priced:
 
 
 class CatalogueService:
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, cache_seconds: float = 0) -> None:
         self._uow, self._clock = uow, clock
+        self._products_json: CachedValue[bytes] = CachedValue(cache_seconds)
+        self._icons_json: CachedValue[bytes] = CachedValue(cache_seconds)
 
     # ------------------------------------------------------------------ browsing
-    def products(self, actor: CurrentUser) -> list[dict[str, Any]]:
+    def products_json(self) -> bytes:
+        """The whole catalogue, ready to send. It is the same for every employee, so it is built once and kept for a few seconds
+        (`CATALOGUE_CACHE_SECONDS`). Only what people browse comes from here: quotes and purchases always read the live plan."""
+        return self._products_json.get(self._clock.now().date(), lambda: _json(self.products()))
+
+    def icons_json(self) -> bytes:
+        return self._icons_json.get(None, lambda: _json(self.icons()))
+
+    def products(self) -> list[dict[str, Any]]:
         today = self._clock.now().date()
-        with self._uow() as uow:
+        with self._uow().reading() as uow:
             plans = uow.catalogue.plans(only_current=True, today=today)
             discounts = uow.catalogue.discounts(today)
             out: dict[UUID, dict[str, Any]] = {}
@@ -114,11 +131,11 @@ class CatalogueService:
             return sorted(out.values(), key=lambda x: x["name"])
 
     def icons(self) -> dict[str, str]:
-        with self._uow() as uow:
+        with self._uow().reading() as uow:
             return {i["code"]: i["path"] for i in uow.catalogue.icons()}
 
-    def product(self, actor: CurrentUser, product_id: UUID) -> dict[str, Any]:
-        found = [p for p in self.products(actor) if p["id"] == product_id]
+    def product(self, product_id: UUID) -> dict[str, Any]:
+        found = [p for p in self.products() if p["id"] == product_id]
         if not found:
             raise NotFound("Product not found")
         return found[0]

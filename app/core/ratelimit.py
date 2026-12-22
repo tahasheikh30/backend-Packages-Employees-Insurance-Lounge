@@ -13,6 +13,13 @@ class SlidingWindowLimiter:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
+    MAX_KEYS = 50_000
+
+    def _forget(self, t: float) -> None:
+        self._hits = defaultdict(deque, {k: q for k, q in self._hits.items() if q and q[-1] > t - self.window})
+        if len(self._hits) > self.MAX_KEYS:
+            self._hits.clear()
+
     def check(self, key: str) -> tuple[bool, int]:
         """(allowed, retry_after_seconds)."""
         t = self._now()
@@ -23,6 +30,6 @@ class SlidingWindowLimiter:
             if len(q) >= self.limit:
                 return False, max(1, int(q[0] + self.window - t) + 1)
             q.append(t)
-            if len(self._hits) > 50_000:                       # bound memory under address spraying
-                self._hits.clear()
+            if len(self._hits) > self.MAX_KEYS:                # bound memory under address spraying, without forgetting active callers
+                self._forget(t)
             return True, 0

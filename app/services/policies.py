@@ -76,8 +76,10 @@ class PolicyService:
     def list(self, actor: CurrentUser) -> list[dict[str, Any]]:
         person = self._person(actor)
         scope = actor.own_scope()
-        with self._uow() as uow:
-            return [self._card(uow, scope, p) for p in uow.policies.list_for_person(scope, person)]
+        with self._uow().reading() as uow:
+            policies = uow.policies.list_for_person(scope, person)
+            members = uow.applications.members_of(scope, [p["application_id"] for p in policies])
+        return [self._card(p, members.get(p["application_id"], [])) for p in policies]
 
     def get(self, actor: CurrentUser, policy_id: UUID) -> dict[str, Any]:
         person = self._person(actor)
@@ -86,7 +88,7 @@ class PolicyService:
             p = uow.policies.get_for_person(scope, person, policy_id)
             if p is None:
                 raise NotFound("Policy not found")  # also the answer for someone else's policy
-            card = self._card(uow, scope, p)
+            card = self._card(p, uow.applications.members(scope, p["application_id"]))
             card["deductions"] = json_safe(
                 [
                     {"period": r["period"].strftime("%Y-%m"), "amount": f"{Decimal(r['amount']):.2f}", "status": r["status"]}
@@ -103,8 +105,7 @@ class PolicyService:
         return actor.person_id
 
     @staticmethod
-    def _card(uow: UnitOfWork, scope: Any, p: dict[str, Any]) -> dict[str, Any]:
-        members = uow.applications.members(scope, p["application_id"])
+    def _card(p: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         end: date | None = p["end_date"]
         return json_safe(
             {

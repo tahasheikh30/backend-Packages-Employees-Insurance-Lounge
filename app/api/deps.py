@@ -1,4 +1,7 @@
-"""Request dependencies: the container, the signed-in user, and permission checks."""
+"""Request dependencies: the container, the signed-in user, and permission checks.
+
+Only `current_user` touches the database, so only it runs on a request thread. The others are `async` although they await nothing:
+a plain function would be sent to a thread and back for a few microseconds of work, several times per request."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -27,7 +30,7 @@ class ServiceUnavailable(AppError):
 IdempotencyKey = Header(alias="Idempotency-Key", min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
-def container(request: Request) -> Container:
+async def container(request: Request) -> Container:
     c = getattr(request.app.state, "container", None)
     if c is None:
         raise ServiceUnavailable("The service is not configured")
@@ -46,7 +49,7 @@ def current_user(request: Request, authorization: str | None = Header(default=No
 
 def require(permission: Permission) -> Callable[..., CurrentUser]:
     """Route dependency: signed in AND holding the permission, checked before the body is parsed."""
-    def dependency(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+    async def dependency(user: CurrentUser = Depends(current_user)) -> CurrentUser:
         user.require(permission)
         return user
     return dependency
@@ -55,7 +58,7 @@ def require(permission: Permission) -> Callable[..., CurrentUser]:
 def require_company(permission: Permission) -> Callable[..., CurrentUser]:
     """Permission AND the company in the path must be within the caller's scope, checked before the
     request body is even parsed, so a caller never learns anything about a company that is not theirs."""
-    def dependency(company_id: UUID, user: CurrentUser = Depends(require(permission))) -> CurrentUser:
+    async def dependency(company_id: UUID, user: CurrentUser = Depends(require(permission))) -> CurrentUser:
         user.company_scope(permission).require(company_id)
         return user
     return dependency

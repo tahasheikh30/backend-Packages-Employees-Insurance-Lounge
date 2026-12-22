@@ -86,10 +86,13 @@ class Settings:
     underwriting_email: str   # where new-request and renewal alerts go; empty switches them off
     securities_email: str     # where securities-account alerts go until an administrator saves one in the portal; empty = off
     claims_email: str         # where submitted-claim alerts go; empty switches them off
-    rate_limit_per_ip: int
+    rate_limit_per_ip: int         # requests a minute from one address that carry no valid session
+    rate_limit_per_user: int       # requests a minute from one signed-in person, wherever they are
     auth_rate_limit_per_ip: int
     max_body_bytes: int
     db_pool_max: int
+    sign_in_threads: int           # password checks at once, per worker; they are pure CPU
+    catalogue_cache_seconds: int   # how long the browsing catalogue is kept in memory; 0 reads it every time
     email_senders: int             # emails going out at once, per worker
     db_statement_timeout_ms: int   # a query running longer than this is cancelled; 0 switches the limit off
     audit_full_verify_seconds: int
@@ -145,9 +148,12 @@ class Settings:
             claims_email=_mailbox(env, "CLAIMS_EMAIL"),
             securities_email=_mailbox(env, "SECURITIES_EMAIL"),
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
+            rate_limit_per_user=_int(env, "RATE_LIMIT_PER_USER", 600, 10, 100_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
             db_pool_max=_int(env, "DB_POOL_MAX", 20, 2, 100),
+            sign_in_threads=_int(env, "SIGN_IN_THREADS", 1, 1, 64),
+            catalogue_cache_seconds=_int(env, "CATALOGUE_CACHE_SECONDS", 15, 0, 3600),
             email_senders=_int(env, "EMAIL_SENDERS", 2, 1, 20),
             db_statement_timeout_ms=_int(env, "DB_STATEMENT_TIMEOUT_MS", 30_000, 0, 600_000),
             audit_full_verify_seconds=_int(env, "AUDIT_FULL_VERIFY_SECONDS", 300, 0, 86_400),

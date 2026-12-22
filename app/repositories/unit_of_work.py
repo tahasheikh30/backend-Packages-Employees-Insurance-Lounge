@@ -32,9 +32,16 @@ class UnitOfWork:
     def __init__(self, db: Database) -> None:
         self._db = db
         self._conn: Any = None
+        self._read_only = False
+
+    def reading(self) -> UnitOfWork:
+        """For a use case that writes nothing: `with self._uow().reading() as uow`. No transaction, so half the round trips.
+        A write made here would be kept even if a later step failed, so never use it around one."""
+        self._read_only = True
+        return self
 
     def __enter__(self) -> UnitOfWork:
-        self._conn = self._db.acquire()
+        self._conn = self._db.acquire(read_only=self._read_only)
         c = self._conn
         self.users, self.otp, self.audit = UserRepository(c), OtpRepository(c), AuditRepository(c)
         self.companies, self.employments, self.outbox = CompanyRepository(c), EmploymentRepository(c), OutboxRepository(c)

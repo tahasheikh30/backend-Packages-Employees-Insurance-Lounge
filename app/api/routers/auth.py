@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Response
+from collections.abc import Callable
+from functools import partial
+from typing import Any
+
+from anyio import to_thread
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 
 from app.api import schemas as s
 from app.api.deps import container, current_user, require
@@ -12,9 +17,15 @@ router = APIRouter(prefix="/api", tags=["auth"])
 SENT = "If the details are correct, a code has been sent to your registered email"
 
 
+async def _password_check(request: Request, fn: Callable[..., Any], *args: Any) -> Any:
+    """Checking or setting a password costs about a quarter of a second of CPU. These get a few threads of their own: in a morning
+    rush the sign-ins queue among themselves instead of filling every request thread and freezing the pages of people already in."""
+    return await to_thread.run_sync(partial(fn, *args), limiter=request.app.state.password_checks)
+
+
 @router.post("/auth/login")
-def login(body: s.LoginIn, bg: BackgroundTasks, c: Container = Depends(container)) -> dict[str, object]:
-    cid = c.auth.login(body.identifier, body.password)
+async def login(body: s.LoginIn, request: Request, bg: BackgroundTasks, c: Container = Depends(container)) -> dict[str, object]:
+    cid = await _password_check(request, c.auth.login, body.identifier, body.password)
     bg.add_task(c.notifications.deliver_due)
     return {"challenge_id": cid, "message": "A code has been sent to your registered email"}
 
@@ -40,15 +51,15 @@ def forgot(body: s.ForgotIn, bg: BackgroundTasks, c: Container = Depends(contain
 
 
 @router.post("/auth/password/reset")
-def reset(body: s.ResetIn, c: Container = Depends(container)) -> dict[str, str]:
-    c.auth.reset_password(body.challenge_id, body.code, body.new_password)
+async def reset(body: s.ResetIn, request: Request, c: Container = Depends(container)) -> dict[str, str]:
+    await _password_check(request, c.auth.reset_password, body.challenge_id, body.code, body.new_password)
     return {"message": "Your password has been changed. Sign in with the new password"}
 
 
 @router.post("/auth/password/change")
-def change(body: s.ChangePasswordIn, user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
+async def change(body: s.ChangePasswordIn, request: Request, user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
            c: Container = Depends(container)) -> dict[str, object]:
-    r = c.auth.change_password(user.id, body.current_password, body.new_password)
+    r = await _password_check(request, c.auth.change_password, user.id, body.current_password, body.new_password)
     return {"access_token": r.token, "token_type": "bearer", "must_change_password": False}
 
 

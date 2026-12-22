@@ -51,7 +51,7 @@ class EmployeeService:
     def own(self, actor: CurrentUser) -> list[dict[str, Any]]:
         if actor.person_id is None:
             return []
-        with self._uow() as uow:
+        with self._uow().reading() as uow:
             rows = uow.employments.own(actor.person_id)
         for r in rows:
             r["profile"] = self._open_profile(r.pop("profile_enc", None))
