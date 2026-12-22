@@ -109,7 +109,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
                                                 "securities_email": settings.securities_email},
                         settings.audit_full_verify_seconds),
         employees=employees,
-        notifications=NotificationService(uow, clock, notifier),
+        notifications=NotificationService(uow, clock, notifier, settings.email_senders),
         catalogue=catalogue,
         dependents=DependentService(uow, clock, cipher, blind),
         applications=ApplicationService(uow, clock, catalogue, alerts, cipher),

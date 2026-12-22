@@ -52,8 +52,9 @@ SECURITIES_UPLOAD_MAX = 31 * 1024 * 1024        # three pictures of up to 10 MB 
 
 
 def _is_upload(path: str) -> bool:
-    """The routes that take a file: the employee-master spreadsheet and a claim document."""
-    return path.endswith("/employments/upload") or (path.startswith("/api/claims/") and path.endswith("/documents"))
+    """The routes that take a file: the employee-master spreadsheet, a claim document and an application document."""
+    return (path.endswith("/employments/upload") or (path.startswith("/api/claims/") and path.endswith("/documents"))
+            or (path.startswith("/api/applications/") and "/documents/" in path))
 
 
 def _limit_for(path: str, upload_max: int, general: int) -> int:

@@ -294,3 +294,9 @@ def test_the_four_customer_answers_are_asked_not_read_from_sap_and_stay_out_of_t
     w.submitted("amna", {"inputs": MOTOR})
     payload = next(m[2] for m in w.env.notifier.sent if m[1] == "staff_new_request")
     assert "Salaried" not in str(payload.get("summary")) and "Source of income" not in str(payload.get("summary"))
+
+
+def test_a_photo_bigger_than_the_general_body_limit_is_accepted(w):
+    """Phone photos are 2 to 5 MB. The page promises 10 MB, but the 1 MB limit for ordinary requests used to refuse them."""
+    app_id = _motor(w)
+    assert _upload(w, "amna", app_id, "cnic_front", "x.png", PNG + b"\x00" * (4 * 1024 * 1024), "image/png").status_code == 201

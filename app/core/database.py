@@ -36,7 +36,7 @@ class PooledDatabase:
         self._dsn = dsn
         # A runaway query is cancelled instead of holding a pooled connection, and a request that dies mid-transaction cannot
         # keep its locks for ever.
-        self._options = f"-c statement_timeout={int(statement_timeout_ms)} -c idle_in_transaction_session_timeout=60000"
+        self._limits = f"SET statement_timeout = {int(statement_timeout_ms)}; SET idle_in_transaction_session_timeout = 60000"
         self._idle: deque[tuple[Any, float]] = deque()
         self._slots = threading.BoundedSemaphore(maxconn)
         self._timeout = acquire_timeout
@@ -44,8 +44,11 @@ class PooledDatabase:
             self._idle.append((self._connect(), time.monotonic()))
 
     def _connect(self) -> Any:
-        conn = psycopg2.connect(self._dsn, connect_timeout=5, options=self._options,
-                                keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+        conn = psycopg2.connect(self._dsn, connect_timeout=5, keepalives=1, keepalives_idle=30,
+                                keepalives_interval=10, keepalives_count=3)
+        conn.autocommit = True
+        with conn.cursor() as cur:          # set after connecting, not as a start-up option: PgBouncer refuses those
+            cur.execute(self._limits)
         conn.autocommit = False
         return conn
 
