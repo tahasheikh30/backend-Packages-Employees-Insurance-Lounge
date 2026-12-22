@@ -15,3 +15,4 @@ docs
 .ruff_cache
 .import_linter_cache
 .venv
+deploy

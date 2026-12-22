@@ -54,21 +54,21 @@ def remove_dependent(
 
 # ---------------------------------------------------------------- catalogue and quotes
 @router.get("/catalogue/products")
-def products(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)) -> list[dict[str, Any]]:
-    return c.catalogue.products(user)
+def products(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)) -> Response:
+    return Response(c.catalogue.products_json(), media_type="application/json")
 
 
 @router.get("/catalogue/icons")
-def catalogue_icons(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)) -> dict[str, str]:
+def catalogue_icons(user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)) -> Response:
     """Staff-added icons, as path data keyed by icon code, so the employee screens can draw them."""
-    return c.catalogue.icons()
+    return Response(c.catalogue.icons_json(), media_type="application/json")
 
 
 @router.get("/catalogue/products/{product_id}")
 def product(
     product_id: UUID, user: CurrentUser = Depends(require(Permission.CATALOGUE_READ)), c: Container = Depends(container)
 ) -> dict[str, Any]:
-    return c.catalogue.product(user, product_id)
+    return c.catalogue.product(product_id)
 
 
 @router.post("/quotes")

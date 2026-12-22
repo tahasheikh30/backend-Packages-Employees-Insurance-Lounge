@@ -52,46 +52,75 @@ after the pool fix), the size of the pool (8, 20 and 40 made no difference while
 * `DB_STATEMENT_TIMEOUT_MS` (default 30000, 0 turns it off): a query running longer is cancelled, so one bad query cannot hold a pooled connection. Emails are sent with no transaction open. Idle connections are also tested after 30 seconds, so a database restart costs no failed request, and a transaction left open for over a minute is ended by the database.
 * `/api/health` says the process is up; `/api/ready` also checks the database (503 when it cannot answer). Point load balancers at `/api/ready`; container restarts should depend on `/api/health` only, so a busy database never gets healthy containers killed.
 * Rate limits are counted per worker, so the effective per-IP limit can reach the configured value times the number of workers.
-* Sign-in is deliberately slow (bcrypt cost 12, about a quarter of a second of CPU). A burst of simultaneous sign-ins at 8 am is the first
-  thing to size workers for.
 * The browser keeps the catalogue (products, plans, icons) for a minute instead of fetching it on every page. Any change the person
   makes empties it, and it is kept per account.
 
-## Sizing for 5,000 users
-**This is worked out from measurements on a small machine, not a test at 5,000 users on real hardware.** `scripts/simulate_users.py` can
-do that test (below). On the 2 core test machine, with the load generator on the same cores, 5,000 connected people each opening a page
-every 20 seconds (about 750 requests a second asked for) got **no failed request, no dropped connection and no 5xx**; the server
-answered about 260 a second at the time, so people waited several seconds. That is the machine running out of cores, not an error path.
+## 10,000 people at once
+Measured on a 2 core machine that also ran Postgres, nginx and the load generator. 10,000 different employees, each with a policy, all
+active in the same three minutes, each opening the home page (three calls) about every two minutes: about 280 requests a second.
 
-"5,000 users at once" can mean 5,000 people signed in, or 5,000 requests in the same instant. The first is realistic; for the second, no
-single server setup avoids queueing. The numbers below assume the first: each person opens a page about every 10 seconds, and a page makes about
-three API calls (the home page loads `me`, the catalogue and the policies). That is about **1,500 requests per second** at the peak.
-
-| What | Measured (2 core test machine, load generator on the same machine) | At 5,000 users |
+| | Before | After |
 | --- | --- | --- |
-| Signed-in requests per worker | about 400 per second (was 70 to 80 before the pool fix) | about 4 to 6 dedicated cores for 1,500 per second, with headroom. Measure on yours |
-| Sign-ins per worker (bcrypt cost 12) | about 6 per second | 5,000 sign-ins in 5 minutes is 17 per second (3 busy workers). In 1 minute it is 83 per second (14 workers). SAML single sign-on skips bcrypt entirely |
-| Database connections | each worker keeps up to `DB_POOL_MAX` open | 8 workers x 8 = 64, under Postgres's default `max_connections` of 100 |
+| Typical wait | 12 s | **9 ms** (through nginx) |
+| 95 in 100 within | 27 s | 0.4 s |
+| Failed requests | 0 | 0 |
+| Application CPU per request | 3.7 to 5.0 ms | about 2.0 ms |
+| Postgres CPU per request | 2.2 to 2.4 ms | about 1.4 ms |
+| Page opened while 200 people sign in non-stop | 27 s, and some sign-ins refused (503) | 22 ms, none refused |
 
-What to set for that size:
-* **`WEB_CONCURRENCY`** near the number of cores (for example 8 on an 8 core server), or several smaller servers behind nginx. Each request
-  holds a connection for only a few milliseconds, so **`DB_POOL_MAX=8`** per worker is plenty. Then set Postgres **`max_connections`** to at least
-  `workers x DB_POOL_MAX + 20` (8 x 8 + 20 = 84), or put PgBouncer in front. The image test only checks the default of 2 workers x 20.
-* **Rate limits, the likeliest thing to hurt first.** Limits are counted per client address. If employees reach the app from one office
-  address, then 5,000 people share one limit: the default `RATE_LIMIT_PER_IP=2000` a minute (and `AUTH_RATE_LIMIT_PER_IP=60` for sign-in) would answer most of them with
-  429. Raise both (the ceilings are 1,000,000 and 100,000), or do per-person limiting in nginx. Check `TRUSTED_PROXIES` so the address seen
-  is the real client and not nginx.
-* **Load shedding.** Without a cap, a surge queues inside the server and every request waits. Setting `UVICORN_LIMIT_CONCURRENCY` (uvicorn reads
-  any option from an `UVICORN_` variable) makes it answer 503 straight away above that many requests in flight, and the app already answers 503 when no database
-  connection frees up within 10 seconds. The cap applies to each worker process. A starting point is about 100 (a worker runs 40 request threads), to tune from the load check.
-* **Idle connections.** The server closes a connection left idle for 5 seconds; browsers reconnect without the person noticing. Put nginx in front
-  with keep-alive to the browsers so this costs little.
-* **The 8 am sign-in burst** is the first thing to break: at 6 per second per worker, a few hundred people signing in together wait
-  tens of seconds. Spread sign-ins with the single sign-on login, or add workers.
+**Not measured:** 10,000 people clicking faster than that. Asked for 1,000 requests a second, this machine served about 350 and people waited
+seconds, because its two cores were full. The sizes below are worked out from CPU per request. Confirm them on the real servers with
+`scripts/simulate_users.py` before launch.
+
+### What was changed
+* **Password checks hold nothing.** Sign-in kept a database connection and a request thread during the quarter second a password check
+  takes, so a morning rush froze everybody. The check now runs with no connection, on `SIGN_IN_THREADS` threads of its own (default 1 per worker).
+* **Email holds nothing.** See `EMAIL_SENDERS` above.
+* **Fewer round trips.** The session check is one query instead of two, pages that only read skip BEGIN and COMMIT, and a wallet asks once for the
+  people on all its policies instead of once per policy.
+* **The catalogue is built once** and kept `CATALOGUE_CACHE_SECONDS` (default 15) in each worker. An edited plan shows within that time (browsers
+  also keep it for a minute). Quotes and purchases always read the live plan, so nobody can buy a plan taken off sale.
+* **Rate limits count people.** Each signed-in person has `RATE_LIMIT_PER_USER` (default 600 a minute). Requests without a valid session, and all sign-in
+  routes, still count against the address.
+* **uvloop and httptools** replace the pure Python event loop and HTTP parser (not on Windows, where the server runs without them).
+* **nginx** (`deploy/nginx.conf`) takes TLS, the static site, compression and slow connections, and spreads requests over several servers. It held
+  thousands of browser connections over about 260 connections to the application.
+
+### Servers for 10,000 people
+| How busy | Requests a second | Application cores | Postgres cores |
+| --- | --- | --- | --- |
+| Everyone signed in, a page every 30 seconds | 1,000 | 4 | 4 |
+| Everyone clicking without a pause, a page every 10 seconds | 3,000 | 12 (for example 2 servers of 6, or 3 of 4) | 8 |
+
+These leave about 40% spare. Use at least two application servers either way, so one can fail or be updated.
+
+### Settings that go with it
+| Setting | Value | Why |
+| --- | --- | --- |
+| `WEB_CONCURRENCY` | cores of that server | one worker keeps one core busy |
+| `DB_POOL_MAX` | 8 | a request holds a connection for a few milliseconds |
+| Postgres `max_connections` | all workers x 8 + 20 (12 workers: 116, so set 150) | the default of 100 is too low for 12 workers. PgBouncer also works: no start-up options or prepared statements are used |
+| Postgres `shared_buffers` | a quarter of its memory | the default is 128 MB |
+| `TRUSTED_PROXIES` | 1 | limits must see the person's address, not nginx's |
+| `AUTH_RATE_LIMIT_PER_IP` | 3000 if people share an office address | **the default of 60 a minute would refuse most of an office in the morning.** Guessing is still stopped: five wrong passwords lock the account |
+| `RATE_LIMIT_PER_IP` | 20000 if people share an office address | covers sign-in and requests without a session |
+| `net.core.somaxconn` (Linux) | 16384 | room for thousands of new connections in the same second |
+
+### Signing in is the tightest limit
+* **CPU:** one core checks roughly 7 passwords a second. 10,000 people in 30 minutes is 6 a second (one core); in 5 minutes it is 33 a second (5 cores).
+* **Emailed codes:** a Microsoft 365 mailbox sends **30 messages a minute and 10,000 recipients a day**, over at most 3 connections
+  ([Microsoft](https://learn.microsoft.com/en-us/exchange/troubleshoot/send-emails/smtp-submission-improvements)). 10,000 codes would take over five hours.
+  No change to this application can lift that.
+* **So with 10,000 employees, turn on SAP single sign-on** (`docs/SAP_INTEGRATION.md`): it needs no password check and no emailed code. Otherwise send
+  through a mail service made for volume, and raise `EMAIL_SENDERS`.
+
+### If it is still overloaded
+`UVICORN_LIMIT_CONCURRENCY` (per worker, start at about 200) answers 503 at once above that many requests in flight, instead of making everybody wait. The
+application already answers 503 when no database connection frees up within 10 seconds.
 
 ## Repeating the measurements
 * `scripts/load_check.py`: a handful of concurrent users per endpoint, with latency percentiles (write-up in `docs/LOAD_RESULT.md`).
-* `scripts/simulate_users.py --users 5000 --think 10 --seconds 60`: thousands of people connected at once, each opening the home page's
+* `scripts/simulate_users.py --users 10000 --think 10 --seconds 60`: thousands of people connected at once, each opening the home page's
   three calls every few seconds. Run it from a second machine against a staging server (run the server with a high `RATE_LIMIT_PER_IP`, one
   generator is one address). It exits with 1 if any request failed.
 * `EXPLAIN ANALYZE` on the statements in the repositories.

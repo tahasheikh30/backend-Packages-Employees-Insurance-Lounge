@@ -4,6 +4,7 @@ provider grants, HR reaches the operational view of their company; both still pa
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -75,15 +76,25 @@ class ApplicationRepository(Repository):
 
     def members(self, scope: AccessScope, application_id: UUID) -> list[dict[str, Any]]:
         """Who is covered. The employee themself (no dependent row) is named from their person record."""
+        return self.members_of(scope, [application_id]).get(application_id, [])
+
+    def members_of(self, scope: AccessScope, application_ids: Sequence[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+        """The same for several applications at once, keyed by application."""
+        if not application_ids:
+            return {}
         clause, params = scope_clause(scope, "m.company_id")
-        return self._all(
-            "SELECT m.dependent_id, d.relation, COALESCE(d.full_name, p.full_name) AS full_name, (m.dependent_id IS NOT NULL AND m.dependent_id=a.insured_dependent_id) AS insured "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+        rows = self._all(
+            "SELECT m.application_id, m.dependent_id, d.relation, COALESCE(d.full_name, p.full_name) AS full_name, (m.dependent_id IS NOT NULL AND m.dependent_id=a.insured_dependent_id) AS insured "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
             "FROM application_members m JOIN applications a ON a.id=m.application_id AND a.company_id=m.company_id "
             "JOIN employments e ON e.id=a.employment_id AND e.company_id=a.company_id JOIN persons p ON p.id=e.person_id "
-            f"LEFT JOIN dependents d ON d.id=m.dependent_id WHERE {clause} AND m.application_id=%s "
-            "ORDER BY d.relation NULLS FIRST, 3",
-            params + [application_id],
+            f"LEFT JOIN dependents d ON d.id=m.dependent_id WHERE {clause} AND m.application_id = ANY(%s::uuid[]) "
+            "ORDER BY d.relation NULLS FIRST, 4",
+            params + [list(application_ids)],
         )
+        out: dict[UUID, list[dict[str, Any]]] = {}
+        for r in rows:
+            out.setdefault(r.pop("application_id"), []).append(r)
+        return out
 
     def list_for_person(self, scope: AccessScope, person_id: UUID, *, limit: int, offset: int) -> list[dict[str, Any]]:
         clause, params = scope_clause(scope, "a.company_id")

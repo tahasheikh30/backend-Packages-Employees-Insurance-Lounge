@@ -29,6 +29,18 @@ class UserRepository(Repository):
         suffix = " FOR UPDATE OF u" if for_update else ""
         return _rec(self._one(f"SELECT {_COLS} FROM users u WHERE u.id=%s{suffix}", (user_id,)))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
+    def for_session(self, user_id: UUID) -> tuple[UserRecord, frozenset[UUID]] | None:
+        """The account and the companies it is employed by, in one round trip: this runs on every request."""
+        row = self._one(f"SELECT {_COLS}, ARRAY(SELECT DISTINCT e.company_id FROM employments e "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+                        "WHERE e.person_id=u.person_id AND e.status='active') AS company_ids FROM users u WHERE u.id=%s", (user_id,))
+        user = _rec(row)
+        return None if user is None or row is None else (user, frozenset(row["company_ids"]))
+
+    def with_preferences(self, user_id: UUID) -> tuple[UserRecord, dict[str, Any]] | None:
+        row = self._one(f"SELECT {_COLS}, u.preferences FROM users u WHERE u.id=%s", (user_id,))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
+        user = _rec(row)
+        return None if user is None or row is None else (user, row["preferences"] if isinstance(row["preferences"], dict) else {})
+
     def find_for_login(self, identifier: str) -> UserRecord | None:
         """By username or email; failing that, by employee number if exactly one person holds it."""
         ident = identifier.strip().lower()
@@ -159,10 +171,6 @@ class UserRepository(Repository):
     @staticmethod
     def _is_company(permission: Permission) -> bool:
         return DIMENSION[permission] is Dimension.COMPANY
-
-    def employment_company_ids(self, person_id: UUID) -> frozenset[UUID]:
-        return frozenset(r["company_id"] for r in self._all(
-            "SELECT DISTINCT company_id FROM employments WHERE person_id=%s AND status='active'", (person_id,)))
 
     def existing_provider_ids(self, ids: set[UUID]) -> set[UUID]:
         if not ids:

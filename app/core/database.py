@@ -13,7 +13,7 @@ from app.domain.errors import ServiceBusy
 
 
 class Database(Protocol):
-    def acquire(self) -> Any: ...
+    def acquire(self, *, read_only: bool = False) -> Any: ...
     def commit(self, conn: Any) -> None: ...
     def rollback(self, conn: Any) -> None: ...
     def release(self, conn: Any) -> None: ...
@@ -67,20 +67,27 @@ class PooledDatabase:
                 conn.close()
             return False
 
-    def acquire(self) -> Any:
+    def acquire(self, *, read_only: bool = False) -> Any:
+        """`read_only` is for a use case that only reads: each statement stands alone, which at our isolation level (read committed)
+        sees the same data, and it saves the BEGIN and COMMIT round trips. Those were half of what an ordinary page asked for."""
         if not self._slots.acquire(timeout=self._timeout):
             raise ServiceBusy("The service is busy, please try again in a moment")
         try:
-            while True:
-                try:
-                    conn, since = self._idle.pop()   # the most recently used one is the warmest
-                except IndexError:
-                    return self._connect()
-                if self._alive(conn, since):
-                    return conn
+            conn = self._take()
+            conn.autocommit = read_only
+            return conn
         except BaseException:
             self._slots.release()
             raise
+
+    def _take(self) -> Any:
+        while True:
+            try:
+                conn, since = self._idle.pop()       # the most recently used one is the warmest
+            except IndexError:
+                return self._connect()
+            if self._alive(conn, since):
+                return conn
 
     def commit(self, conn: Any) -> None:
         conn.commit()
@@ -117,7 +124,7 @@ class SavepointDatabase:
         self._n = 0
         self._stack: list[str] = []
 
-    def acquire(self) -> Any:
+    def acquire(self, *, read_only: bool = False) -> Any:
         self._n += 1
         name = f"uow_{self._n}"
         with self._conn.cursor() as cur:

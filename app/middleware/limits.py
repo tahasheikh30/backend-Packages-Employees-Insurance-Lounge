@@ -1,7 +1,8 @@
-"""Request limits: per-IP rate limiting and a body size cap."""
+"""Request limits: rate limiting per person or per address, and a body size cap."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -33,15 +34,35 @@ async def _reject(send: Send, status: int, code: str, detail: str, retry_after: 
 
 
 class RateLimitMiddleware:
-    def __init__(self, app: ASGIApp, general: SlidingWindowLimiter, auth: SlidingWindowLimiter, trusted_proxies: int) -> None:
+    """A signed-in person is counted on their own, so a whole office behind one address does not share one allowance. `identify`
+    returns the person only for a token we signed ourselves; anything else, a made-up token included, counts against the address.
+    The sign-in routes always count against the address."""
+
+    def __init__(self, app: ASGIApp, general: SlidingWindowLimiter, auth: SlidingWindowLimiter, trusted_proxies: int,
+                 person: SlidingWindowLimiter | None = None, identify: Callable[[str], str | None] | None = None) -> None:
         self.app, self.general, self.auth, self.trusted = app, general, auth, trusted_proxies
+        self.person, self.identify = person, identify
+
+    def _who(self, scope: Scope) -> str | None:
+        if self.person is None or self.identify is None:
+            return None
+        for k, v in scope.get("headers", []):
+            if k == b"authorization":
+                return self.identify(v[7:].decode("latin-1").strip()) if v.startswith(b"Bearer ") and len(v) <= 2100 else None
+        return None
+
+    def _check(self, scope: Scope) -> tuple[bool, int]:
+        sign_in = scope.get("path", "").startswith("/api/auth/")
+        who = None if sign_in else self._who(scope)
+        if who is not None and self.person is not None:
+            return self.person.check(who)
+        ip = client_ip(scope, self.trusted)
+        ok, retry = self.general.check(ip)
+        return self.auth.check(ip) if ok and sign_in else (ok, retry)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            ip = client_ip(scope, self.trusted)
-            ok, retry = self.general.check(ip)
-            if ok and scope.get("path", "").startswith("/api/auth/"):
-                ok, retry = self.auth.check(ip)
+            ok, retry = self._check(scope)
             if not ok:
                 await _reject(send, 429, "rate_limited", "Too many requests, try again shortly", retry)
                 return

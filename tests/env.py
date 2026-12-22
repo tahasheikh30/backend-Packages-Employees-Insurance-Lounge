@@ -33,7 +33,7 @@ class Account:
 class Env:
     def __init__(self, conn: Any, *, saml: Any = None, directory: Any = None, now: Any = None,
                  frontend_url: str = "https://localhost", **overrides: str) -> None:
-        env = valid_env()
+        env = {**valid_env(), "CATALOGUE_CACHE_SECONDS": "0"}     # tests change a plan and read it straight back; the cache is tested in test_scale.py
         env.update(overrides)
         self.settings = Settings.from_env(env)
         self.conn = conn
