@@ -50,7 +50,8 @@ class ClaimRepository(Repository):
         now: datetime,
     ) -> UUID:
         try:
-            claim_id: UUID = self._scalar(
+            claim_id = self._value(
+                UUID,
                 "INSERT INTO claims (company_id, employment_id, policy_id, reference, claim_type, incident_date, description, "
                 "routed_provider_id, amount_claimed, claim_details, created_at, updated_at) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
@@ -97,7 +98,7 @@ class ClaimRepository(Repository):
         where, params = self._provider_filter(scope, provider_ids)
         where.append("c.status = ANY(%s::text[])")
         params.append(list(statuses))
-        total = self._scalar(f"SELECT count(*) FROM claims c WHERE {' AND '.join(where)}", params)  # nosec B608 - fixed fragments only
+        total = self._value(int, f"SELECT count(*) FROM claims c WHERE {' AND '.join(where)}", params)  # nosec B608 - fixed fragments only
         rows = self._all(
             f"SELECT {_COLS} {_FROM} WHERE {' AND '.join(where)} ORDER BY c.created_at, c.id LIMIT %s OFFSET %s",  # nosec B608 - fixed fragments only
             params + [limit, offset],
@@ -133,7 +134,8 @@ class ClaimRepository(Repository):
     def add_document(
         self, company_id: UUID, claim_id: UUID, info: DocumentInfo, content: bytes, uploaded_by: UUID, now: datetime, kind: str = "other"
     ) -> UUID:
-        doc_id: UUID = self._scalar(
+        doc_id = self._value(
+            UUID,
             "INSERT INTO claim_documents (company_id, claim_id, filename, mime_type, size_bytes, sha256, content, uploaded_by, created_at, kind) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, claim_id, info.filename, info.mime_type, info.size_bytes, info.sha256, psycopg2.Binary(content), uploaded_by, now, kind),

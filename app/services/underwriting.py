@@ -19,7 +19,7 @@ from app.domain.money import Money
 from app.domain.policy import PolicyStatus, ensure_policy_transition, validate_policy_number, validate_term
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.applications import OPEN_STATUSES
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -33,7 +33,7 @@ def _money(value: Any) -> str:
 
 
 def policy_view(p: dict[str, Any]) -> dict[str, Any]:
-    return json_safe(
+    return json_object(
         {
             "id": p["id"],
             "application_id": p["application_id"],
@@ -75,7 +75,7 @@ class UnderwritingService:
             a = self._find(uow, actor, application_id, Permission.APPLICATION_READ)
             audit.record(uow, actor, "application.viewed", company_id=a["company_id"], entity_type="application", entity_id=application_id)
             policy = uow.policies.for_application(application_id)
-            return json_safe(
+            return json_object(
                 {
                     "documents": [{**d, "label": application_documents.label_for(d["kind"], a["plan_documents"])}
                                   for d in uow.applications.documents(application_id)],
@@ -271,7 +271,7 @@ class UnderwritingService:
 
     @staticmethod
     def _item(r: dict[str, Any]) -> dict[str, Any]:
-        return json_safe(
+        return json_object(
             {
                 "id": r["id"],
                 "status": r["status"],

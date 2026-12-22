@@ -23,7 +23,7 @@ from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.money import Money
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.applications import ENROLLED_STATUSES
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -67,7 +67,7 @@ def record_consent(
         text_version=text_version,
         instalments=count,
     )
-    return json_safe({"application_id": application_id, "text_version": text_version, "instalments": count, "consented_at": now})
+    return json_object({"application_id": application_id, "text_version": text_version, "instalments": count, "consented_at": now})
 
 
 class DeductionService:
@@ -114,7 +114,7 @@ class DeductionService:
     @staticmethod
     def _enrollment(r: dict[str, Any], today: Any) -> dict[str, Any]:
         items = schedule(r["premium_period"], r["frequency"], Money(r["premium_net"] + r["premium_charges"]), first_deduction_period(today))
-        return json_safe(
+        return json_object(
             {
                 "application_id": r["application_id"],
                 "employee_name": r["employee_name"],
@@ -142,7 +142,7 @@ class DeductionService:
             scope = self._scope(actor, uow, company_id, Permission.DEDUCTION_READ)
             by_status, amount = uow.deductions.period_summary(scope, company_id, period)
             rows = uow.deductions.for_period(scope, company_id, period, limit=limit, offset=offset)
-            return json_safe(
+            return json_object(
                 {
                     "period": period_text,
                     "total": sum(by_status.values()),

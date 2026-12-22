@@ -3,7 +3,7 @@ issued the policy, whose claims team moves it along. Everything the employee wri
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -34,7 +34,7 @@ from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.policy import PolicyStatus
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.claims import ReferenceTaken
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
@@ -43,11 +43,6 @@ from app.services.staff_alerts import StaffAlerts
 
 STATUSES = {s.value for s in ClaimStatus}
 _REFERENCE_TRIES = 5
-
-
-def _json(value: dict[str, Any]) -> dict[str, Any]:
-    out: dict[str, Any] = json_safe(value)
-    return out
 
 
 def _document(d: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +105,7 @@ class ClaimService:
 
     def _create(
         self, uow: UnitOfWork, policy: dict[str, Any], claim_type: str, incident: date, text: str | None, claimed: Decimal | None,
-        facts: dict[str, str], now: Any,
+        facts: Mapping[str, Any], now: Any,
     ) -> UUID:
         for _ in range(_REFERENCE_TRIES):
             reference = new_reference(now.year)
@@ -171,7 +166,7 @@ class ClaimService:
                          size_bytes=info.size_bytes, mime_type=info.mime_type)
             row = {"id": doc_id, "created_at": now, "filename": info.filename, "mime_type": info.mime_type,
                    "size_bytes": info.size_bytes, "sha256": info.sha256, "kind": line}
-            return _json(_document(row))
+            return json_object(_document(row))
 
     # ------------------------------------------------------------------ the provider's claims team
     def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
@@ -258,7 +253,7 @@ class ClaimService:
                 raise Conflict("A death claim can only be registered on an issued policy")
             kind = claim_kind(policy["product_code"], claim_type)
             validate_incident_date(date_of_death, now.date(), policy["start_date"], policy["end_date"])
-            facts = {**clean_details(kind, details), "registered_by_staff": True}      # type: ignore[dict-item]
+            facts = {**clean_details(kind, details), "registered_by_staff": True}
             if uow.claims.open_for_policy(policy["id"], claim_type):
                 raise Conflict("A death claim is already open for this policy")
             claim_id = self._create(uow, policy, claim_type, date_of_death, text, None, facts, now)
@@ -293,7 +288,7 @@ class ClaimService:
     @staticmethod
     def _view(uow: UnitOfWork, c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         docs = documents if documents is not None else uow.claims.documents_for([c["id"]])[c["id"]]
-        return _json({
+        return json_object({
             "id": c["id"],
             "reference": c["reference"],
             "status": c["status"],
@@ -315,7 +310,7 @@ class ClaimService:
 
     @staticmethod
     def _item(c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        return _json({
+        return json_object({
             "id": c["id"],
             "reference": c["reference"],
             "status": c["status"],

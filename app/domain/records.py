@@ -3,9 +3,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from app.domain.privileges import AccountKind
+
+# A database row, and several. Named because repositories and services have a method called `list`, which hides the built-in type
+# from the signatures written after it.
+type Row = dict[str, Any]
+type Rows = list[Row]
 
 
 @dataclass(frozen=True)

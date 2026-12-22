@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Set
 from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
@@ -29,7 +30,8 @@ class PolicyRepository(Repository):
     def create_pending(
         self, *, company_id: UUID, employment_id: UUID, application_id: UUID, plan_id: UUID, provider_id: UUID, premium_net: Any
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO policies (company_id, employment_id, application_id, plan_id, provider_id, premium_net) "
             "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, employment_id, application_id, plan_id, provider_id, premium_net),
@@ -44,17 +46,19 @@ class PolicyRepository(Repository):
         suffix = " FOR UPDATE OF po" if for_update else ""
         return self._one(f"SELECT {_COLS} {_FROM} WHERE po.application_id=%s{suffix}", (application_id,))
 
-    def get_for_provider(self, provider_ids: set[UUID] | None, policy_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
-        where, params = ["po.id = %s"], [policy_id]
+    def get_for_provider(self, provider_ids: Set[UUID] | None, policy_id: UUID, *, for_update: bool = False) -> dict[str, Any] | None:
+        where = ["po.id = %s"]
+        params: list[Any] = [policy_id]
         if provider_ids is not None:
             where.append("po.provider_id = ANY(%s::uuid[])")
             params.append(list(provider_ids))
         suffix = " FOR UPDATE OF po" if for_update else ""
         return self._one(f"SELECT {_COLS} {_FROM} WHERE {' AND '.join(where)}{suffix}", params)  # nosec B608 - fixed fragments only
 
-    def find_by_number(self, provider_ids: set[UUID] | None, number: str) -> list[dict[str, Any]]:
+    def find_by_number(self, provider_ids: Set[UUID] | None, number: str) -> list[dict[str, Any]]:
         """At most two matches: a policy number is unique within a provider, so two means the caller sees more than one provider."""
-        where, params = ["po.policy_number = %s"], [number]
+        where = ["po.policy_number = %s"]
+        params: list[Any] = [number]
         if provider_ids is not None:
             where.append("po.provider_id = ANY(%s::uuid[])")
             params.append(list(provider_ids))
@@ -145,7 +149,7 @@ class PolicyRepository(Repository):
         return row
 
     def claims_made(self, policy_id: UUID) -> int:
-        return int(self._scalar("SELECT count(*) FROM claims WHERE policy_id=%s", (policy_id,)))
+        return self._value(int, "SELECT count(*) FROM claims WHERE policy_id=%s", (policy_id,))
 
     def cancel_scheduled_instalments(self, policy_id: UUID) -> int:
         return self._exec("UPDATE deduction_lines SET status='cancelled', version=version+1 "
@@ -159,7 +163,7 @@ class PolicyRepository(Repository):
             "WHERE id=%s AND version=%s AND status='active'",
             (now, by, effective, basis, earned, refund, shortfall, note, policy_id, version)) == 1
 
-    def cancellation_requests(self, provider_ids: set[UUID] | None, limit: int) -> list[dict[str, Any]]:
+    def cancellation_requests(self, provider_ids: Set[UUID] | None, limit: int) -> list[dict[str, Any]]:
         where, params = ["po.status='active'", "po.cancellation_requested_at IS NOT NULL"], []
         if provider_ids is not None:
             where.append("po.provider_id = ANY(%s::uuid[])")
@@ -171,5 +175,5 @@ class PolicyRepository(Repository):
             params + [limit])
 
     def employee_email(self, policy_id: UUID) -> str | None:
-        return self._scalar("SELECT e.work_email FROM policies po JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
+        return self._optional(str, "SELECT e.work_email FROM policies po JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
                             "WHERE po.id=%s", (policy_id,))

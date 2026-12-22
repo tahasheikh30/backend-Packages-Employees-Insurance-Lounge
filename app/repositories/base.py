@@ -35,7 +35,21 @@ class Repository:
     def _exec(self, sql: str, params: Any = None) -> int:
         with self.conn.cursor() as cur:
             cur.execute(sql, params)
-            return cur.rowcount
+            return int(cur.rowcount)
+
+    @staticmethod
+    def _checked[T](kind: type[T], value: Any) -> T:
+        if not isinstance(value, kind):
+            raise TypeError("the database returned another type than expected", kind.__name__, type(value).__name__)
+        return value
+
+    def _value[T](self, kind: type[T], sql: str, params: Any = None) -> T:
+        """The single value of a query that always has one (a new id, a count), checked to be what the caller expects."""
+        return self._checked(kind, self._scalar(sql, params))
+
+    def _optional[T](self, kind: type[T], sql: str, params: Any = None) -> T | None:
+        """The same when there may be no row, or the value may be NULL."""
+        return None if (value := self._scalar(sql, params)) is None else self._checked(kind, value)
 
     def _scalar(self, sql: str, params: Any = None) -> Any:
         with self.conn.cursor() as cur:

@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 from uuid import UUID
 
+from app.domain.records import Rows
 from app.repositories.base import Repository
 
 _COLS = "id, person_id, relation, full_name, date_of_birth, id_number_last4, is_active"
 
 
 class DependentRepository(Repository):
-    def list(self, person_id: UUID, *, include_inactive: bool = False) -> list[dict[str, Any]]:
+    def list(self, person_id: UUID, *, include_inactive: bool = False) -> Rows:
         extra = "" if include_inactive else " AND is_active"
         return self._all(f"SELECT {_COLS} FROM dependents WHERE person_id=%s{extra} ORDER BY relation, date_of_birth", (person_id,))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
@@ -18,7 +20,7 @@ class DependentRepository(Repository):
         suffix = " FOR UPDATE" if for_update else ""
         return self._one(f"SELECT {_COLS} FROM dependents WHERE person_id=%s AND id=%s{suffix}", (person_id, dependent_id))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
-    def get_many(self, person_id: UUID, ids: list[UUID]) -> list[dict[str, Any]]:
+    def get_many(self, person_id: UUID, ids: Sequence[UUID]) -> Rows:
         if not ids:
             return []
         return self._all(f"SELECT {_COLS} FROM dependents WHERE person_id=%s AND is_active AND id = ANY(%s::uuid[])", (person_id, ids))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
@@ -34,7 +36,8 @@ class DependentRepository(Repository):
         id_bidx: bytes | None,
         id_last4: str | None,
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO dependents (person_id, relation, full_name, date_of_birth, id_number_enc, id_number_bidx, id_number_last4) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (person_id, relation, full_name, dob, id_enc, id_bidx, id_last4),

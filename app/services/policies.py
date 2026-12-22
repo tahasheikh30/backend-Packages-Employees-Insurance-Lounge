@@ -15,7 +15,8 @@ from app.domain.errors import Conflict, Forbidden, NotFound
 from app.domain.policy import PolicyStatus, renewable
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.records import Rows
+from app.domain.serialization import json_object, json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.idempotency import CreateResult, run_once
@@ -73,7 +74,7 @@ class PolicyService:
         audit.record(uow, actor, "policy.renewal_requested", company_id=policy["company_id"], entity_type="policy", entity_id=policy_id)
         return {"policy_id": policy_id, "requested": True}
 
-    def list(self, actor: CurrentUser) -> list[dict[str, Any]]:
+    def list(self, actor: CurrentUser) -> Rows:
         person = self._person(actor)
         scope = actor.own_scope()
         with self._uow().reading() as uow:
@@ -105,9 +106,9 @@ class PolicyService:
         return actor.person_id
 
     @staticmethod
-    def _card(p: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
+    def _card(p: dict[str, Any], members: Rows) -> dict[str, Any]:
         end: date | None = p["end_date"]
-        return json_safe(
+        return json_object(
             {
                 "id": p["id"],
                 "status": p["status"],

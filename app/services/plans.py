@@ -14,6 +14,7 @@ from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.ports import Clock
 from app.domain.pricing import STRATEGIES, Rate, check_rate_table, strategy_for, validate_terms
 from app.domain.privileges import Permission
+from app.domain.records import Rows
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -49,7 +50,7 @@ class PlanService:
         self._uow, self._clock = uow, clock
 
     # ------------------------------------------------------------------ reads
-    def list(self, actor: CurrentUser, *, product_id: UUID | None) -> list[dict[str, Any]]:
+    def list(self, actor: CurrentUser, *, product_id: UUID | None) -> Rows:
         scope = actor.provider_scope(Permission.PLAN_READ)
         if scope.provider_ids is not None and not scope.provider_ids:
             return []
@@ -59,7 +60,7 @@ class PlanService:
             )
             return [{**_view(p), "rates": self._rates(uow, p["id"])} for p in plans]
 
-    def products(self, actor: CurrentUser) -> list[dict[str, Any]]:
+    def products(self, actor: CurrentUser) -> Rows:
         scope = actor.provider_scope(Permission.PLAN_READ)
         if scope.provider_ids is not None and not scope.provider_ids:
             return []
@@ -106,7 +107,7 @@ class PlanService:
         }
 
     @staticmethod
-    def _rates(uow: UnitOfWork, plan_id: UUID) -> list[dict[str, Any]]:
+    def _rates(uow: UnitOfWork, plan_id: UUID) -> Rows:
         return [
             {"method": r["method"], "criteria": r["criteria"], "amount": f"{Decimal(r['amount']):.4f}".rstrip("0").rstrip(".")}
             for r in uow.catalogue.rates(plan_id)
@@ -185,16 +186,16 @@ class PlanService:
         return {"code": c["code"], "label": c["label"], "chip": c["chip"], "sort_order": c["sort_order"], "is_active": c["is_active"]}
 
     @staticmethod
-    def _icons(custom: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _icons(custom: Sequence[dict[str, Any]]) -> Rows:
         return [{"code": c, "label": n, "path": None} for c, n in BUILTIN_ICONS] + [
             {"code": i["code"], "label": i["label"], "path": i["path"]} for i in custom
         ]
 
-    def categories(self) -> list[dict[str, Any]]:
+    def categories(self) -> Rows:
         with self._uow() as uow:
             return [self._category(c) for c in uow.catalogue.categories()]
 
-    def icons(self) -> list[dict[str, Any]]:
+    def icons(self) -> Rows:
         with self._uow() as uow:
             return self._icons(uow.catalogue.icons())
 

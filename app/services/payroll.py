@@ -15,14 +15,14 @@ from app.domain.errors import Conflict, NotFound
 from app.domain.payroll import PayrollFormat
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.idempotency import CreateResult, fingerprint, run_once
 
 
 def _format_view(f: dict[str, Any]) -> dict[str, Any]:
-    return json_safe({"id": f["id"], "code": f["code"], "name": f["name"], "is_active": f["is_active"], "config": f["config"]})
+    return json_object({"id": f["id"], "code": f["code"], "name": f["name"], "is_active": f["is_active"], "config": f["config"]})
 
 
 def filename(meta: dict[str, Any]) -> str:
@@ -31,7 +31,7 @@ def filename(meta: dict[str, Any]) -> str:
 
 
 def _export_view(m: dict[str, Any]) -> dict[str, Any]:
-    return json_safe(
+    return json_object(
         {
             "id": m["id"],
             "period": m["period"].strftime("%Y-%m"),

@@ -30,7 +30,7 @@ class PayrollRepository(Repository):
 
     def owner_of(self, format_id: UUID) -> UUID | None:
         """Which company holds this id, so an id that belongs to someone else is never overwritten."""
-        return self._scalar("SELECT company_id FROM payroll_export_formats WHERE id=%s", (format_id,))
+        return self._optional(UUID, "SELECT company_id FROM payroll_export_formats WHERE id=%s", (format_id,))
 
     def save_format(
         self, company_id: UUID, format_id: UUID, *, code: str, name: str, config: dict[str, Any], is_active: bool, create: bool
@@ -63,7 +63,8 @@ class PayrollRepository(Repository):
         sha256: str,
         now: Any,
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO payroll_exports (company_id, format_id, period, generated_by, row_count, total_amount, content, sha256, created_at) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, format_id, period, user_id, row_count, total, content, sha256, now),
@@ -77,7 +78,7 @@ class PayrollRepository(Repository):
         return None if value is None else bytes(value)
 
     def exports(self, company_id: UUID, *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
-        total = self._scalar("SELECT count(*) FROM payroll_exports WHERE company_id=%s", (company_id,))
+        total = self._value(int, "SELECT count(*) FROM payroll_exports WHERE company_id=%s", (company_id,))
         rows = self._all(
             f"SELECT {_META} {_FROM} WHERE x.company_id=%s ORDER BY x.created_at DESC, x.id DESC LIMIT %s OFFSET %s",
             (company_id, limit, offset),
