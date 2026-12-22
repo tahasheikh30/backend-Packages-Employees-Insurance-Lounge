@@ -143,6 +143,7 @@ class CatalogueService:
             "charges": [dict(c) for c in terms.get("charges", [])],
             "takaful": is_takaful(terms),
             "form": describe(terms),
+            "documents": terms.get("documents"),
             "wakala_fee_percent": terms.get("wakala_fee_percent"),
         }
 
