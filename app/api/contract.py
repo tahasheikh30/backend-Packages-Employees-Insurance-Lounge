@@ -129,6 +129,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("GET", "/api/securities-desk/requests", "IGI Securities account requests (open by default)", P.SECURITIES_READ, "global", week=7),
     E("GET", "/api/securities-desk/requests/{request_id}/pictures/{kind}", "Open one picture of a request (audited)", P.SECURITIES_READ, "global", week=7),
     E("POST", "/api/securities-desk/requests/{request_id}/status", "Move a request: in progress, opened, or not accepted with a reason", P.SECURITIES_PROCESS, "global", week=7),
+    E("POST", "/api/underwriting/claims/death", "Register a nominee's death claim on a policy (the nominee cannot sign in)", P.CLAIM_PROCESS, "provider", week=5),
     E("POST", "/api/underwriting/claims/{claim_id}/status", "Move a claim to its next status", P.CLAIM_PROCESS, "provider", week=5),
     # ---- administration
     E("GET", "/api/admin/permissions", "Everything that can be granted, with its scope kind, and the account presets", P.PRIVILEGE_READ, "global", week=7),

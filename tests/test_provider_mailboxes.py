@@ -53,8 +53,8 @@ def test_renewals_follow_the_policy_provider(routed):
 
 def test_claims_follow_the_provider_the_claim_is_routed_to(routed):
     routed.filed("amna", routed.policy("amna"))
-    routed.filed("carla", routed.life_policy("carla"), claim_type="Death claim by nominee")
-    assert sent(routed, "staff_claim_submitted") == [GEN_CL, LIFE_CL]
+    routed.death(routed.life_policy("carla"))              # the claims team registered this one itself, so it is not alerted about it
+    assert sent(routed, "staff_claim_submitted") == [GEN_CL]
 
 
 def test_a_provider_without_an_address_falls_back_to_the_default(w):

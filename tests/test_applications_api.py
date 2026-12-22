@@ -9,6 +9,7 @@ from app.domain.privileges import AccountKind, Preset
 from tests import factories as f
 from tests.env import Env
 from tests.travel_form import trip_details
+from tests.w4 import NOMINEE
 
 
 class Setup:
@@ -190,7 +191,7 @@ def test_concurrent_duplicates_create_exactly_one_application(db_url):
 
         def go():
             try:
-                results.append(container.applications.create(actor, key="concurrent-key-1", plan_id=plan_id, inputs={}, member_ids=[],
+                results.append(container.applications.create(actor, key="concurrent-key-1", plan_id=plan_id, inputs=NOMINEE, member_ids=[],
                                                               frequency="monthly", employment_id=None))
             except Exception as exc:                                                              # noqa: BLE001
                 errors.append(exc)
@@ -216,8 +217,8 @@ def test_concurrent_duplicates_create_exactly_one_application(db_url):
     ("motor/comprehensive", {"vehicle_value": "100000", "tracker": True}, "annual", True),
     ("handset/gold", {"device_model": "Phone", "imei": "490154203237518", "device_value": "50000"}, "monthly", True),
     ("handset/gold", {"device_model": "Phone", "imei": "490154203237518", "device_value": "50000"}, "annual", False),
-    ("term-life/cover-250k", {}, "quarterly", False),
-    ("term-life/cover-250k", {}, "monthly", True),
+    ("term-life/cover-250k", NOMINEE, "quarterly", False),
+    ("term-life/cover-250k", NOMINEE, "monthly", True),
     ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7, **trip_details()}, "annual", True),
     ("travel/majestic", {"trip": "single", "traveller": "individual", "duration_days": 7, **trip_details()}, "monthly", False),
 ])

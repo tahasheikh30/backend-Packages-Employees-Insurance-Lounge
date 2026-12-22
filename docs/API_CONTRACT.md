@@ -87,6 +87,7 @@
 | 5 | GET | `/api/securities-requests` | Own IGI Securities requests with their status and pictures (names only) | `securities.request_own` | employee | self |  |
 | 5 | POST | `/api/securities-requests` | Request an IGI Securities account with three pictures (CNIC front, CNIC back, cheque leaf) | `securities.request_own` | employee | self | yes |
 | 5 | GET | `/api/underwriting/claims` | Claims routed to the underwriter's providers | `claim.read` | super_admin, underwriter | provider |  |
+| 5 | POST | `/api/underwriting/claims/death` | Register a nominee's death claim on a policy (the nominee cannot sign in) | `claim.process` | super_admin, underwriter | provider |  |
 | 5 | GET | `/api/underwriting/claims/{claim_id}/documents/{document_id}` | Download a claim document (audited) | `claim.read` | super_admin, underwriter | provider |  |
 | 5 | POST | `/api/underwriting/claims/{claim_id}/status` | Move a claim to its next status | `claim.process` | super_admin, underwriter | provider |  |
 | 6 | GET | `/api/auth/methods` | Which sign-in methods are on (SAP single sign-on or password) | public | anyone | public |  |

@@ -266,7 +266,7 @@ def create_claim(
 ) -> dict[str, Any]:
     result = c.claims.intimate(
         user, key=idempotency_key, policy_id=body.policy_id, claim_type=body.claim_type, incident_date=body.incident_date,
-        description=body.description,
+        description=body.description, amount_claimed=body.amount_claimed, details=body.details,
     )
     bg.add_task(c.notifications.deliver_due)
     return _replay(response, result)
@@ -293,6 +293,7 @@ def get_claim(
 async def add_claim_document(
     claim_id: UUID,
     file: UploadFile = File(...),
+    kind: str | None = Form(default=None, max_length=40),
     user: CurrentUser = Depends(require(Permission.CLAIM_CREATE_OWN)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
@@ -300,7 +301,8 @@ async def add_claim_document(
     if len(content) > MAX_DOCUMENT_BYTES:
         raise ValidationFailed("The file is larger than 10 MB")
     return await run_in_threadpool(
-        c.claims.add_document, user, claim_id, filename=file.filename, declared_type=file.content_type, content=content
+        c.claims.add_document, user, claim_id, filename=file.filename, declared_type=file.content_type, content=content,
+        kind=kind
     )
 
 

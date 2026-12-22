@@ -346,10 +346,21 @@ class ClaimIn(Body):
     claim_type: ShortText
     incident_date: date
     description: StrictStr | None = Field(default=None, max_length=2000)
+    amount_claimed: Decimal | None = Field(default=None, max_digits=14, decimal_places=2)
+    details: dict[Name, Annotated[StrictStr, StringConstraints(max_length=120)]] = Field(default_factory=dict, max_length=6)
+
+
+class DeathClaimIn(Body):
+    """Registered by the claims team for a nominee, who cannot sign in."""
+    policy_number: StrictStr = Field(min_length=1, max_length=40)
+    date_of_death: date
+    description: StrictStr | None = Field(default=None, max_length=2000)
+    details: dict[Name, Annotated[StrictStr, StringConstraints(max_length=120)]] = Field(default_factory=dict, max_length=6)
 
 
 class ClaimStatusIn(Body):
     status: ShortText
+    amount: Decimal | None = Field(default=None, max_digits=14, decimal_places=2)   # approved or settled
     note: StrictStr | None = Field(default=None, max_length=1000)
 
 

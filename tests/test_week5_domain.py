@@ -79,8 +79,8 @@ def test_notes_are_required_when_the_employee_must_be_told_something():
 def test_each_product_has_its_own_claim_types():
     assert "Screen damage" in CLAIM_TYPES["handset"] and CLAIM_TYPES["motor"] == CLAIM_TYPES["bike"] and "Total loss" in CLAIM_TYPES["motor"]
     assert validate_claim_type("handset", "Screen damage") == "Screen damage"
-    assert validate_claim_type("term-life", "Death claim by nominee")
-    for product, kind in (("handset", "Total loss"), ("motor", "Screen damage"), ("nope", "Fire or natural event"), ("motor", ""), ("motor", "accident damage")):
+    assert CLAIM_TYPES["term-life"] == ()          # only the claims team registers a death claim
+    for product, kind in (("handset", "Total loss"), ("motor", "Screen damage"), ("nope", "Fire or natural event"), ("motor", ""), ("motor", "accident damage"), ("term-life", "Death claim by nominee")):
         with pytest.raises(ValidationFailed):
             validate_claim_type(product, kind)
 

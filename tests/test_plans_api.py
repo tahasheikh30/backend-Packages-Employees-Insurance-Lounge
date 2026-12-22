@@ -8,6 +8,7 @@ import pytest
 from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
+from tests.w4 import NOMINEE
 
 
 class Setup:
@@ -218,7 +219,7 @@ def test_age_band_tables_must_not_overlap_and_must_be_complete(s):
 def test_replacing_rates_changes_the_next_quote_but_nothing_already_sold(s):
     plan = s.env.plan_id("term-life", "cover-250k")
     assert s.rates(plan, [{"method": "fixed", "criteria": {}, "amount": "150"}], headers=s.uw_life).status_code == 200
-    q = s.env.client.post("/api/quotes", headers=s.emp, json={"plan_id": str(plan), "inputs": {}}).json()
+    q = s.env.client.post("/api/quotes", headers=s.emp, json={"plan_id": str(plan), "inputs": NOMINEE}).json()
     assert q["net"] == "150.00"
     assert f.one(s.env.conn, "SELECT count(*) FROM plan_rates WHERE plan_id=%s", (plan,)) == 1
 

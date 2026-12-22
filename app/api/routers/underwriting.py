@@ -255,6 +255,19 @@ def claim_document(
     )
 
 
+@router.post("/claims/death", status_code=201)
+def register_death_claim(
+    body: s.DeathClaimIn,
+    bg: BackgroundTasks,
+    user: CurrentUser = Depends(require(Permission.CLAIM_PROCESS)),
+    c: Container = Depends(container),
+) -> dict[str, Any]:
+    out = c.claims.register_death(
+        user, body.policy_number.strip(), date_of_death=body.date_of_death, details=body.details, description=body.description)
+    bg.add_task(c.notifications.deliver_due)
+    return out
+
+
 @router.post("/claims/{claim_id}/status")
 def move_claim(
     claim_id: UUID,
@@ -263,7 +276,7 @@ def move_claim(
     user: CurrentUser = Depends(require(Permission.CLAIM_PROCESS)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    out = c.claims.move(user, claim_id, body.status, body.note)
+    out = c.claims.move(user, claim_id, body.status, body.note, body.amount)
     bg.add_task(c.notifications.deliver_due)
     return out
 

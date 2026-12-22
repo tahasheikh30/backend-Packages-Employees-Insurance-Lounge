@@ -100,7 +100,7 @@ def test_documents_can_be_added_while_the_claim_is_open(w, status):
 @pytest.mark.parametrize("status", ["approved", "rejected", "settled", "closed"])
 def test_documents_cannot_be_added_once_the_claim_is_decided(w, status):
     cid = w.filed("amna")
-    f.run(w.conn, "UPDATE claims SET status=%s WHERE id=%s", (status, cid))
+    f.run(w.conn, "UPDATE claims SET status=%s, settled_at=CASE WHEN %s='settled' THEN now() END WHERE id=%s", (status, status, cid))
     assert w.upload("amna", cid).status_code == 409 and w.count("SELECT count(*) FROM claim_documents") == 0
 
 

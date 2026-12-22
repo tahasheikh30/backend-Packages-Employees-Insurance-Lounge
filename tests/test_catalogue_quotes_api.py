@@ -8,6 +8,7 @@ from app.domain.privileges import Preset
 from tests import factories as f
 from tests.env import Env
 from tests.travel_form import trip_details
+from tests.w4 import NOMINEE
 
 
 class Setup:
@@ -70,6 +71,8 @@ def test_a_form_built_only_from_the_published_questions_always_gets_a_price(s):
             answers |= {k: {"money": "2500000", "imei": "490154203237518", "year": 2022}.get(kind, "sample") for k, kind in spec["detail_keys"].items()}
             if product["code"] == "travel":
                 answers |= trip_details()
+            if product["code"] == "term-life":
+                answers |= NOMINEE
             answers |= {k: spec["input_options"][k][0] for k, kind in spec["detail_keys"].items() if kind == "choice"}
             r = s.quote(plan["id"], answers)
             assert r.status_code == 200, (product["code"], plan["name"], answers, r.text)
@@ -104,7 +107,7 @@ def test_instalments_add_up_exactly(s):
 def test_travel_and_term_life_and_handset_quotes(s):
     t = s.quote(s.env.plan_id("travel", "majestic"), {"trip": "single", "traveller": "individual", "duration_days": 14, **trip_details()}).json()
     assert (t["net"], t["period"], [o["frequency"] for o in t["payroll_options"]]) == ("5550.00", "trip", ["annual"])
-    life = s.quote(s.env.plan_id("term-life", "cover-500k")).json()
+    life = s.quote(s.env.plan_id("term-life", "cover-500k"), NOMINEE).json()
     assert (life["net"], life["period"], [o["frequency"] for o in life["payroll_options"]]) == ("240.00", "month", ["monthly"])
     h = s.quote(s.env.plan_id("handset", "gold"), {"device_model": "Galaxy A55", "imei": "490154203237518", "device_value": "90000"}).json()
     assert h["net"] == "138.00" and h["period"] == "month"
@@ -174,7 +177,7 @@ def test_unknown_and_retired_plans_are_404(s):
 
 def test_a_plan_without_rates_cannot_be_quoted(s):
     f.run(s.env.conn, "DELETE FROM plan_rates WHERE plan_id=%s", (s.env.plan_id("term-life", "cover-250k"),))
-    r = s.quote(s.env.plan_id("term-life", "cover-250k"))
+    r = s.quote(s.env.plan_id("term-life", "cover-250k"), NOMINEE)
     assert r.status_code == 422 and "No rate" in r.json()["detail"]
 
 
@@ -214,9 +217,9 @@ def test_family_members_only_where_the_plan_allows_them(s):
     motor = s.quote(s.env.plan_id("motor", "comprehensive"), {"vehicle_value": "100000", "tracker": True}, [child])
     assert motor.status_code == 422 and "family members" in motor.json()["detail"]
     life = s.env.plan_id("term-life", "cover-500k")
-    assert s.quote(life, {}, [child]).status_code == 422                       # life: off until underwriting allows it
+    assert s.quote(life, NOMINEE, [child]).status_code == 422                       # life: off until underwriting allows it
     f.run(s.env.conn, "UPDATE plans SET terms = terms || '{\"family_cover\": true}' WHERE id=%s", (life,))
-    assert s.quote(life, {}, [child]).status_code == 200
+    assert s.quote(life, NOMINEE, [child]).status_code == 200
     health = s.env.plan_id("health-takaful", "silver")
     assert s.quote(health, {}, [child]).status_code == 200                     # health: on unless switched off
     f.run(s.env.conn, "UPDATE plans SET terms = terms || '{\"family_cover\": false}' WHERE id=%s", (health,))

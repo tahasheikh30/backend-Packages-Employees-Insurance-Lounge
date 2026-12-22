@@ -52,6 +52,14 @@ class PolicyRepository(Repository):
         suffix = " FOR UPDATE OF po" if for_update else ""
         return self._one(f"SELECT {_COLS} {_FROM} WHERE {' AND '.join(where)}{suffix}", params)  # nosec B608 - fixed fragments only
 
+    def find_by_number(self, provider_ids: set[UUID] | None, number: str) -> list[dict[str, Any]]:
+        """At most two matches: a policy number is unique within a provider, so two means the caller sees more than one provider."""
+        where, params = ["po.policy_number = %s"], [number]
+        if provider_ids is not None:
+            where.append("po.provider_id = ANY(%s::uuid[])")
+            params.append(list(provider_ids))
+        return self._all(f"SELECT {_COLS} {_FROM} WHERE {' AND '.join(where)} LIMIT 2", params)  # nosec B608 - fixed fragments only
+
     def activate(self, policy_id: UUID, version: int, *, number: str, start: date, end: date, issued_by: UUID, now: Any) -> None:
         self._write(
             "UPDATE policies SET status='active', policy_number=%s, start_date=%s, end_date=%s, issued_by=%s, issued_at=%s, version=version+1 "

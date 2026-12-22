@@ -30,7 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements-dev.txt
-      - run: pip-audit -r requirements.txt
+      # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath divide by -1) has no fixed release yet. Pillow comes in through reportlab, which
+      # only draws our logos into PDFs; nothing here calls ImageMath or opens uploaded TIFFs. Remove this once Pillow ships a fix.
+      - run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - run: bandit -r app -ll
   docker:
     runs-on: ubuntu-latest
