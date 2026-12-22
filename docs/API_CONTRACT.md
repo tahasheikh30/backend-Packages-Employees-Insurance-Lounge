@@ -110,6 +110,10 @@
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
 | 7 | POST | `/api/applications/{application_id}/documents-done` | Tell underwriting the papers are sent; it then gets the request email with a PDF and a zip of the papers (once) | `application.create_own` | employee | self |  |
 | 7 | POST | `/api/applications/{application_id}/documents/{kind}` | Send a paper or picture with a vehicle request (PDF/JPEG/PNG, 10 MB, stored encrypted) | `application.create_own` | employee | self |  |
+| 7 | GET | `/api/dashboard` | Figures about the caller's own work, one section per permission held | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 7 | GET | `/api/hr/policies` | Search every policy of the caller's companies: who bought what, and what became of it | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
+| 7 | GET | `/api/hr/policies/choices` | Companies and products to filter those policies by | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
+| 7 | GET | `/api/hr/policies/{policy_id}` | One policy with its payments and the employee's other policies; never claims (audited) | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 7 | POST | `/api/policies/{policy_id}/cancellation-request` | Ask for the policy to be cancelled with a reason (emails underwriting) | `policy.cancel_own` | employee | self | yes |
 | 7 | POST | `/api/policies/{policy_id}/renewal-request` | Ask for the policy to be renewed (emails underwriting) | `policy.renew_own` | employee | self | yes |
 | 7 | GET | `/api/securities-desk/requests` | IGI Securities account requests (open by default) | `securities.read` | securities_desk, super_admin | global |  |
@@ -117,5 +121,8 @@
 | 7 | POST | `/api/securities-desk/requests/{request_id}/status` | Move a request: in progress, opened, or not accepted with a reason | `securities.process` | securities_desk, super_admin | global |  |
 | 7 | GET | `/api/underwriting/applications/{application_id}/documents/{kind}` | Open a paper or picture sent with a vehicle request (audited) | `application.read` | super_admin, underwriter | provider |  |
 | 7 | GET | `/api/underwriting/cancellation-requests` | Policies whose employee has asked to cancel, with the reason | `policy.issue` | super_admin, underwriter | provider |  |
+| 7 | GET | `/api/underwriting/policies` | Search every policy of the underwriter's providers: who bought what, and what became of it | `application.read` | super_admin, underwriter | provider |  |
+| 7 | GET | `/api/underwriting/policies/choices` | Companies and products to filter those policies by | `application.read` | super_admin, underwriter | provider |  |
+| 7 | GET | `/api/underwriting/policies/{policy_id}` | One policy with its people, payments, claims and the employee's other policies (audited) | `application.read` | super_admin, underwriter | provider |  |
 | 7 | POST | `/api/underwriting/policies/{policy_id}/cancel` | Cancel a policy from a date: free look or pro-rata refund, later instalments cancelled | `policy.issue` | super_admin, underwriter | provider |  |
 | 7 | GET | `/api/underwriting/policies/{policy_id}/cancel-preview` | What a cancellation from a date would settle: free look or pro rata, refund | `policy.issue` | super_admin, underwriter | provider |  |

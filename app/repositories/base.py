@@ -5,7 +5,7 @@ from typing import Any
 
 import psycopg2.extras
 
-from app.domain.access import AccessScope
+from app.domain.access import AccessScope, ProviderScope
 
 psycopg2.extras.register_uuid()
 
@@ -17,6 +17,18 @@ def scope_clause(scope: AccessScope, column: str) -> tuple[str, list[Any]]:
     if not scope.company_ids:
         return "FALSE", []
     return f"{column} = ANY(%s::uuid[])", [list(scope.company_ids)]
+
+
+def provider_clause(scope: ProviderScope, column: str) -> tuple[str, list[Any]]:
+    """The same for the providers an insurer's account may act on."""
+    if scope.provider_ids is None:
+        return "TRUE", []
+    return f"{column} = ANY(%s::uuid[])", [list(scope.provider_ids)]
+
+
+def like_pattern(text: str) -> str:
+    """A user's search text as a literal LIKE pattern: the wildcard characters lose their meaning."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 class Repository:

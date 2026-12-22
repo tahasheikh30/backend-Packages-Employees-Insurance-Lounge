@@ -24,6 +24,8 @@ ALLOWED = {
     "deductions.py": {"clause"},
     "payroll.py": {"_META", "_FROM"},
     "directory_runs.py": {"_COLS"},                              # constant column list
+    "dashboard.py": {"_APPLICATIONS", "_ANNUAL", "_POLICIES", "_BY_PRODUCT", "clause", "provider", "name"},   # `name` is one of two constant column expressions
+    "policy_history.py": {"_COLS", "_DETAIL_COLS", "_FROM", "_COUNTED", "' AND '.join(where)", "order", "clause"},   # `order` is one of two constants
     "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
 }
 

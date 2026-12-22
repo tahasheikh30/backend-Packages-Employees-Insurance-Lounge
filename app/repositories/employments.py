@@ -10,7 +10,7 @@ import psycopg2
 
 from app.domain.access import AccessScope
 from app.domain.records import Rows
-from app.repositories.base import Repository, scope_clause
+from app.repositories.base import Repository, like_pattern, scope_clause
 
 _LIST_COLS = ("e.id, e.company_id, e.person_id, e.employee_no, e.work_email, e.department, e.grade, e.joining_date, "
               "e.leaving_date, e.status, p.full_name, p.mobile, p.cnic_last4")
@@ -26,7 +26,7 @@ class EmploymentRepository(Repository):
             args.append(status)
         if q:
             where.append("(p.full_name ILIKE %s OR e.employee_no ILIKE %s OR e.work_email ILIKE %s)")
-            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            like = like_pattern(q)
             args += [like, like, like]
         base = f"FROM employments e JOIN persons p ON p.id=e.person_id WHERE {' AND '.join(where)}"
         total = self._value(int, f"SELECT count(*) {base}", args)

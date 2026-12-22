@@ -28,6 +28,7 @@ from app.services.auth import AuthService
 from app.services.catalogue import CatalogueService
 from app.services.catalogue_look import CatalogueLookService
 from app.services.claims import ClaimService
+from app.services.dashboard import DashboardService
 from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
 from app.services.directory_sync import DirectorySyncService
@@ -37,6 +38,7 @@ from app.services.payroll import PayrollService
 from app.services.plans import PlanService
 from app.services.policies import PolicyService
 from app.services.policy_cancellation import PolicyCancellationService
+from app.services.policy_history import EmployerPolicyHistory, InsurerPolicyHistory
 from app.services.policy_lifecycle import PolicyLifecycleService
 from app.services.products import ProductService
 from app.services.securities import SecuritiesService
@@ -71,6 +73,9 @@ class Container:
     payroll: PayrollService
     claims: ClaimService
     securities: SecuritiesService
+    dashboard: DashboardService
+    insurer_history: InsurerPolicyHistory
+    employer_history: EmployerPolicyHistory
     sso: SsoService | None = None
     directory_sync: DirectorySyncService | None = None
 
@@ -128,6 +133,9 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         payroll=PayrollService(uow, clock),
         claims=ClaimService(uow, clock, alerts),
         securities=SecuritiesService(uow, clock, cipher, alerts),
+        dashboard=DashboardService(uow, clock),
+        insurer_history=InsurerPolicyHistory(uow),
+        employer_history=EmployerPolicyHistory(uow),
         sso=SsoService(uow, clock, tokens, saml, settings.saml.frontend_url if settings.saml else frontend_url) if saml else None,
         directory_sync=DirectorySyncService(uow, clock, directory, employees) if directory else None,
     )

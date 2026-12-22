@@ -114,3 +114,17 @@ def test_an_older_demo_database_gets_amna_renamed_to_taha_in_place(conn):
     assert f.one(conn, "SELECT full_name FROM persons WHERE id=%s", (pe,)) == "Taha Khan"
     assert f.one(conn, "SELECT count(*) FROM dependents WHERE person_id=%s AND full_name='Zain Khan'", (pe,)) == 0
     assert f.one(conn, "SELECT count(*) FROM dependents WHERE person_id=%s", (pe,)) == 2
+
+
+def test_a_year_of_activity_is_added_once_and_makes_sense(conn):
+    """The sample history feeds the staff dashboard, so it has to hold every kind of policy, and never one from the future."""
+    f.product(conn, f.one(conn, "SELECT id FROM providers WHERE code='igi-general'"), "motor")
+    f.plan(conn, f.one(conn, "SELECT id FROM products"), "comprehensive")
+    demo_data.load(conn, HASHER)
+    policies = f.one(conn, "SELECT count(*) FROM policies")
+    assert policies > 40
+    assert {r[0] for r in f.rows(conn, "SELECT DISTINCT status FROM policies")} >= {"active", "expired", "cancelled"}
+    assert f.one(conn, "SELECT count(*) FROM policies WHERE issued_at > now()") == 0
+    assert f.one(conn, "SELECT count(*) FROM deduction_lines WHERE status='deducted' AND period > now()") == 0
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, "SELECT count(*) FROM policies") == policies

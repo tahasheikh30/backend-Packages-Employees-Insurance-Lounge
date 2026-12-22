@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routers import admin, auth, employee, hr, sso, underwriting
+from app.api.routers import admin, auth, employee, hr, sso, staff, underwriting
 from app.config import Settings
 from app.container import Container
 from app.core.ratelimit import SlidingWindowLimiter
@@ -81,6 +81,7 @@ def create_app(settings: Settings, container: Container | None = None) -> FastAP
     app.include_router(employee.router)
     app.include_router(sso.router)
     app.include_router(hr.router)
+    app.include_router(staff.router)
     app.include_router(admin.router)
     app.include_router(underwriting.router)
     app.include_router(underwriting.desk)
