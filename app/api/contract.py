@@ -35,6 +35,7 @@ def E(method: str, path: str, summary: str, permission: P | None, scope: str, *,
 ENDPOINTS: tuple[Endpoint, ...] = (
     # ---- platform and authentication (weeks 1-2)
     E("GET", "/api/health", "Liveness check", None, "public", public=True, week=1),
+    E("GET", "/api/ready", "Readiness check: also asks the database", None, "public", public=True, week=1),
     E("POST", "/api/auth/login", "Step 1: username and password; sends the email OTP", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/verify", "Step 2: verify the emailed OTP and receive the session token", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/resend", "Resend the OTP (rate limited)", None, "public", public=True, week=2),

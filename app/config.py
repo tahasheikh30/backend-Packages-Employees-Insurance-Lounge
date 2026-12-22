@@ -90,6 +90,8 @@ class Settings:
     auth_rate_limit_per_ip: int
     max_body_bytes: int
     db_pool_max: int
+    email_senders: int             # emails going out at once, per worker
+    db_statement_timeout_ms: int   # a query running longer than this is cancelled; 0 switches the limit off
     audit_full_verify_seconds: int
     saml: SamlSettings | None = None
     successfactors: SuccessFactorsSettings | None = None
@@ -146,6 +148,8 @@ class Settings:
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
             max_body_bytes=_int(env, "MAX_BODY_BYTES", 1_048_576, 1024, 50_000_000),
             db_pool_max=_int(env, "DB_POOL_MAX", 20, 2, 100),
+            email_senders=_int(env, "EMAIL_SENDERS", 2, 1, 20),
+            db_statement_timeout_ms=_int(env, "DB_STATEMENT_TIMEOUT_MS", 30_000, 0, 600_000),
             audit_full_verify_seconds=_int(env, "AUDIT_FULL_VERIFY_SECONDS", 300, 0, 86_400),
             saml=_saml(env, environment),
             successfactors=_successfactors(env, environment),

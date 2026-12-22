@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from app.domain.privileges import Preset
 from app.repositories.unit_of_work import UnitOfWork
 from tests import factories as f
@@ -78,3 +80,42 @@ def test_a_down_mail_server_does_not_break_login_but_the_code_is_retried(env):
     code = env.last_code()
     ok = env.client.post("/api/auth/otp/verify", json={"challenge_id": r.json()["challenge_id"], "code": code})
     assert ok.status_code == 200
+
+
+def test_no_transaction_is_open_while_the_mail_server_is_being_talked_to(env, monkeypatch):
+    """A slow mail server must not hold a database connection, and a cut transaction must not cause the same email twice."""
+    enqueue(env, 2)
+    depth: list[int] = []
+    monkeypatch.setattr(env.notifier, "send", lambda *_: depth.append(len(env.container.db._stack)))
+    assert env.container.notifications.deliver_due() == 2 and depth == [0, 0]
+
+
+def test_an_email_is_retried_when_its_sender_died_before_marking_it(env, monkeypatch):
+    class Killed(BaseException):
+        pass
+
+    def die(*_):
+        raise Killed
+    enqueue(env, 1)
+    with monkeypatch.context() as m:
+        m.setattr(env.notifier, "send", die)
+        with pytest.raises(Killed):
+            env.container.notifications.deliver_due()
+    assert env.container.notifications.deliver_due() == 0                  # another sender may still have it
+    env.clock.advance(minutes=6)
+    assert env.container.notifications.deliver_due() == 1
+
+
+def test_an_email_queued_while_every_sender_is_busy_is_picked_up_by_one_of_them(env, monkeypatch):
+    svc = env.container.notifications
+    svc._senders = type(svc._senders)(1)
+    real, nested = env.notifier.send, []
+
+    def send(*a):
+        if not nested:
+            enqueue(env, 1)
+            nested.append(svc.deliver_due())                               # the only sender is this one: returns at once
+        real(*a)
+    monkeypatch.setattr(env.notifier, "send", send)
+    enqueue(env, 1)
+    assert svc.deliver_due() == 2 and nested == [0]

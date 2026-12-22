@@ -49,6 +49,8 @@ after the pool fix), the size of the pool (8, 20 and 40 made no difference while
 * `WEB_CONCURRENCY`: worker processes, about the number of CPU cores. The image sets 2.
 * `DB_POOL_MAX` (default 20): connections per worker. **Workers times this must stay under Postgres `max_connections`** (100 by default);
   a test enforces it for the image defaults.
+* `DB_STATEMENT_TIMEOUT_MS` (default 30000, 0 turns it off): a query running longer is cancelled, so one bad query cannot hold a pooled connection. Emails are sent with no transaction open. Idle connections are also tested after 30 seconds, so a database restart costs no failed request, and a transaction left open for over a minute is ended by the database.
+* `/api/health` says the process is up; `/api/ready` also checks the database (503 when it cannot answer). Point load balancers at `/api/ready`; container restarts should depend on `/api/health` only, so a busy database never gets healthy containers killed.
 * Rate limits are counted per worker, so the effective per-IP limit can reach the configured value times the number of workers.
 * Sign-in is deliberately slow (bcrypt cost 12, about a quarter of a second of CPU). A burst of simultaneous sign-ins at 8 am is the first
   thing to size workers for.
