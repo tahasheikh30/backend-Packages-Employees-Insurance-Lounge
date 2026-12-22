@@ -38,6 +38,9 @@ def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
         "product": a["product_name"],
         "plan": a["plan_name"],
         "category": a["category"],
+        "document_slots": [
+            {"kind": s.kind, "label": s.label, "required": s.required} for s in docs.slots(a["category"], a["plan_documents"])
+        ],
         "premium_gross": money_text_dec(a["premium_gross"]),
         "discount_percent": f"{a['discount_percent']:.2f}",
         "premium_net": money_text_dec(a["premium_net"]),
@@ -203,7 +206,7 @@ class ApplicationService:
         assert review_row is not None
         if req.consent_text_version is not None:          # given on the purchase form, saved with the request or not at all
             record_consent(uow, actor, review_row, req.consent_text_version, req.client_ip, now)
-        if review_row["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+        if not docs.takes_documents(review_row["category"], review_row["plan_documents"]):
             uow.applications.claim_notification(app_id, now)
             self._alerts.new_request(uow, review_row, now)
         return self._read(uow, actor, app_id)         # a vehicle or travel request tells underwriting when its papers are sent
@@ -220,7 +223,7 @@ class ApplicationService:
     def get(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
         with self._uow() as uow:
             out = self._read(uow, actor, application_id)
-            if out["category"] in docs.CATEGORIES_WITH_DOCUMENTS:
+            if out["document_slots"]:
                 out["documents"] = json_safe(uow.applications.documents(application_id))
             return out
 
@@ -232,8 +235,12 @@ class ApplicationService:
             a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
             if a is None:
                 raise NotFound("Application not found")
-            if a["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+            if not docs.takes_documents(a["category"], a["plan_documents"]):
                 raise ValidationFailed("This request does not take documents")
+            sent = [d["kind"] for d in uow.applications.documents(application_id)]
+            missing = docs.missing_required(a["category"], a["plan_documents"], sent)
+            if missing:
+                raise Conflict(f"Documents still needed: {', '.join(missing)}")
             first = uow.applications.claim_notification(application_id, now)
             if first:
                 review_row = uow.applications.get_for_review(AccessScope.everything(), None, application_id)
@@ -244,7 +251,7 @@ class ApplicationService:
     def add_document(self, actor: CurrentUser, application_id: UUID, kind: str, *, filename: str | None,
                      declared_type: str | None, content: bytes) -> dict[str, Any]:
         """A paper or picture for the employee's own vehicle or travel request. Checked by its bytes, stored encrypted."""
-        if kind not in docs.KINDS:
+        if not docs.KIND_PATTERN.match(kind):
             raise ValidationFailed("Unknown document")
         if self._cipher is None:
             raise Forbidden("Documents cannot be stored right now")
@@ -255,9 +262,10 @@ class ApplicationService:
             a = uow.applications.get_for_person(scope, person, application_id, for_update=True)
             if a is None:
                 raise NotFound("Application not found")
-            if a["category"] not in docs.CATEGORIES_WITH_DOCUMENTS:
+            allowed = {s.kind for s in docs.slots(a["category"], a["plan_documents"])}
+            if not allowed:
                 raise ValidationFailed("This request does not take documents")
-            if kind not in docs.KINDS_BY_CATEGORY[a["category"]]:
+            if kind not in allowed:
                 raise ValidationFailed("This request does not take that document")
             if a["status"] not in docs.UPLOAD_STATUSES:
                 raise Conflict("Documents can no longer be added to this request")

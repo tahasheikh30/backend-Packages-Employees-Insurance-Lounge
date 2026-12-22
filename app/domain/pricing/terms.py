@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+from app.domain.application_documents import check_documents
 from app.domain.errors import ValidationFailed
 from app.domain.pricing.charges import check_charges
 from app.domain.pricing.form import check_form
@@ -78,6 +79,7 @@ def _check_shapes(terms: Mapping[str, Any]) -> None:
     check_charges(terms)
     _check_takaful(terms)
     check_form(terms)
+    check_documents(terms)
     if terms.get("age_basis") not in (None, "next_birthday", "last_birthday"):
         raise ValidationFailed("age_basis must be next_birthday or last_birthday")
 

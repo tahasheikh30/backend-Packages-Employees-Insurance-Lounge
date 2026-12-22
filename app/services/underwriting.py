@@ -77,7 +77,8 @@ class UnderwritingService:
             policy = uow.policies.for_application(application_id)
             return json_safe(
                 {
-                    "documents": uow.applications.documents(application_id),
+                    "documents": [{**d, "label": application_documents.label_for(d["kind"], a["plan_documents"])}
+                                  for d in uow.applications.documents(application_id)],
                     "id": a["id"],
                     "status": a["status"],
                     "product": a["product_name"],
@@ -245,7 +246,7 @@ class UnderwritingService:
     def read_document(self, actor: CurrentUser, application_id: UUID, kind: str) -> tuple[dict[str, Any], bytes]:
         """One uploaded paper or picture, opened for the provider's underwriter. Every opening is recorded."""
         actor.require(Permission.APPLICATION_READ)
-        if kind not in application_documents.KINDS or self._cipher is None:
+        if not application_documents.KIND_PATTERN.match(kind) or self._cipher is None:
             raise NotFound("Document not found")
         with self._uow() as uow:
             a = self._find(uow, actor, application_id, Permission.APPLICATION_READ)
