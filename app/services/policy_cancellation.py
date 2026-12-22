@@ -13,7 +13,7 @@ from app.domain.errors import Conflict, NotFound
 from app.domain.policy import PolicyStatus, ensure_policy_transition
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -34,12 +34,12 @@ class PolicyCancellationService:
         actor.require(Permission.POLICY_ISSUE)
         with self._uow() as uow:
             rows = uow.policies.cancellation_requests(actor.provider_scope(Permission.POLICY_ISSUE).provider_ids, limit)
-            return json_safe([{
+            return [json_object({
                 "id": r["id"], "version": r["version"], "policy_number": r["policy_number"], "product": r["product_name"],
                 "plan": r["plan_name"], "employee_name": r["employee_name"], "employee_no": r["employee_no"],
                 "company": r["company_name"], "start_date": r["start_date"], "end_date": r["end_date"],
                 "requested_at": r["cancellation_requested_at"], "reason": r["cancellation_reason"],
-            } for r in rows])
+            }) for r in rows]
 
     def preview(self, actor: CurrentUser, policy_id: UUID, effective: date | None) -> dict[str, Any]:
         actor.require(Permission.POLICY_ISSUE)

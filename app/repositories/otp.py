@@ -3,13 +3,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from app.domain.records import OtpChallenge
+from app.domain.records import OtpChallenge, Row
 from app.repositories.base import Repository
 
 _COLS = "id, user_id, purpose, code_hash, expires_at, attempts, max_attempts, consumed_at, created_at"
 
 
-def _rec(r: dict | None) -> OtpChallenge | None:
+def _rec(r: Row | None) -> OtpChallenge | None:
     return None if r is None else OtpChallenge(**r)
 
 
@@ -29,16 +29,16 @@ class OtpRepository(Repository):
                    (now, user_id, purpose))
 
     def add_attempt(self, challenge_id: UUID) -> int:
-        return self._scalar("UPDATE otp_challenges SET attempts=attempts+1 WHERE id=%s RETURNING attempts", (challenge_id,))
+        return self._value(int, "UPDATE otp_challenges SET attempts=attempts+1 WHERE id=%s RETURNING attempts", (challenge_id,))
 
     def consume(self, challenge_id: UUID, now: datetime) -> None:
         self._exec("UPDATE otp_challenges SET consumed_at=%s WHERE id=%s", (now, challenge_id))
 
     def latest_created_at(self, user_id: UUID, purpose: str) -> datetime | None:
-        return self._scalar("SELECT max(created_at) FROM otp_challenges WHERE user_id=%s AND purpose=%s", (user_id, purpose))
+        return self._optional(datetime, "SELECT max(created_at) FROM otp_challenges WHERE user_id=%s AND purpose=%s", (user_id, purpose))
 
     def count_since(self, user_id: UUID, purpose: str, since: datetime) -> int:
-        return self._scalar("SELECT count(*) FROM otp_challenges WHERE user_id=%s AND purpose=%s AND created_at >= %s",
+        return self._value(int, "SELECT count(*) FROM otp_challenges WHERE user_id=%s AND purpose=%s AND created_at >= %s",
                             (user_id, purpose, since))
 
     def purge_old(self, now: datetime) -> int:

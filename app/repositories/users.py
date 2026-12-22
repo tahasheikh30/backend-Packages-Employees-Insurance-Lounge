@@ -6,8 +6,10 @@ from typing import Any
 from uuid import UUID
 
 from app.domain.privileges import DIMENSION, AccountKind, Dimension, Grant, Permission, expand
-from app.domain.records import UserRecord
+from app.domain.records import Rows, UserRecord
 from app.repositories.base import Repository
+
+type Grants = list[Grant]
 
 _COLS = ("u.id, u.username, u.email, u.kind, u.person_id, u.password_hash, u.must_change_password, "
          "u.is_active, u.failed_attempts, u.locked_until, u.sessions_valid_after")
@@ -66,12 +68,13 @@ class UserRepository(Repository):
 
     def create(self, *, username: str, email: str, kind: AccountKind, password_hash: str, person_id: UUID | None,
                now: datetime, must_change: bool = True) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO users (username, email, kind, password_hash, person_id, must_change_password, "
             "pwd_changed_at, sessions_valid_after) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (username, email, kind.value, password_hash, person_id, must_change, now, now - timedelta(seconds=1)))
 
-    def list(self, *, kind: AccountKind | None = None, limit: int | None = None) -> list[dict[str, Any]]:
+    def list(self, *, kind: AccountKind | None = None, limit: int | None = None) -> Rows:
         where, params = ("", [])
         if kind is not None:
             where, params = "WHERE kind = %s", [kind.value]
@@ -115,7 +118,8 @@ class UserRepository(Repository):
 
     def count_active_privilege_managers(self) -> int:
         """Active staff who hold privilege.manage for everything: the people who can still repair anyone's access."""
-        return self._scalar(
+        return self._value(
+            int,
             "SELECT count(*) FROM user_privileges p JOIN users u ON u.id = p.user_id "
             "WHERE p.permission = 'privilege.manage' AND p.all_targets AND u.is_active")
 
@@ -131,19 +135,19 @@ class UserRepository(Repository):
         self._all("SELECT user_id FROM user_privileges WHERE permission = 'privilege.manage' ORDER BY user_id FOR UPDATE")
 
     # ---- privileges
-    def grants(self, user_id: UUID) -> list[Grant]:
+    def grants(self, user_id: UUID) -> Grants:
         """The grants as they were stored (implied reads are added by expand when a request loads them)."""
         return self._build_grants(self._all(_GRANT_SQL + " WHERE g.user_id = %s ORDER BY g.permission", (user_id,)))  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
 
-    def all_staff_grants(self) -> dict[UUID, list[Grant]]:
+    def all_staff_grants(self) -> dict[UUID, Grants]:
         rows = self._all(_GRANT_SQL + " JOIN users u ON u.id = g.user_id WHERE u.kind = 'staff' ORDER BY g.user_id, g.permission")  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
-        by_user: dict[UUID, list[dict[str, Any]]] = {}
+        by_user: dict[UUID, Rows] = {}
         for r in rows:
             by_user.setdefault(r["user_id"], []).append(r)
         return {uid: self._build_grants(rs) for uid, rs in by_user.items()}
 
     @staticmethod
-    def _build_grants(rows: list[dict[str, Any]]) -> list[Grant]:
+    def _build_grants(rows: Rows) -> Grants:
         out: dict[str, Grant] = {}
         for r in rows:
             perm = Permission(r["permission"])
@@ -158,7 +162,7 @@ class UserRepository(Repository):
     def effective_grants(self, user_id: UUID) -> dict[Permission, Grant]:
         return expand(self.grants(user_id))
 
-    def replace_grants(self, user_id: UUID, grants: list[Grant], granted_by: UUID) -> None:
+    def replace_grants(self, user_id: UUID, grants: Grants, granted_by: UUID) -> None:
         self._exec("DELETE FROM user_privileges WHERE user_id=%s", (user_id,))
         for g in sorted(grants, key=lambda x: x.permission.value):
             self._exec("INSERT INTO user_privileges (user_id, permission, all_targets, granted_by) VALUES (%s,%s,%s,%s)",

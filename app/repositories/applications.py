@@ -4,7 +4,7 @@ provider grants, HR reaches the operational view of their company; both still pa
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -60,7 +60,8 @@ class ApplicationRepository(Repository):
         charges: Any = 0,
         insured_declared_at: Any = None,
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO applications (company_id, employment_id, plan_id, status, details, premium_gross, discount_percent, premium_net, "
             "premium_period, frequency, submitted_at, insured_dependent_id, insured_declared_at, premium_charges) "
             "VALUES (%s,%s,%s,'submitted',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
@@ -139,21 +140,21 @@ class ApplicationRepository(Repository):
         )
 
     # ------------------------------------------------------------------ underwriting
-    def queue(self, scope: AccessScope, provider_ids: set[UUID] | None, statuses: tuple[str, ...], *, limit: int, offset: int
+    def queue(self, scope: AccessScope, provider_ids: Set[UUID] | None, statuses: tuple[str, ...], *, limit: int, offset: int
               ) -> tuple[list[dict[str, Any]], int]:
         clause, params = scope_clause(scope, "a.company_id")
         where, params = [clause, "a.status = ANY(%s::text[])"], params + [list(statuses)]
         if provider_ids is not None:
             where.append("pr.provider_id = ANY(%s::uuid[])")
             params.append(list(provider_ids))
-        total = self._scalar(f"SELECT count(*) {_REVIEW_FROM} WHERE {' AND '.join(where)}", params)  # nosec B608 - fixed fragments only
+        total = self._value(int, f"SELECT count(*) {_REVIEW_FROM} WHERE {' AND '.join(where)}", params)  # nosec B608 - fixed fragments only
         rows = self._all(
             f"SELECT {_REVIEW_COLS} {_REVIEW_FROM} WHERE {' AND '.join(where)} ORDER BY a.submitted_at, a.id LIMIT %s OFFSET %s",  # nosec B608
             params + [limit, offset],
         )
         return rows, int(total)
 
-    def get_for_review(self, scope: AccessScope, provider_ids: set[UUID] | None, application_id: UUID, *, for_update: bool = False
+    def get_for_review(self, scope: AccessScope, provider_ids: Set[UUID] | None, application_id: UUID, *, for_update: bool = False
                        ) -> dict[str, Any] | None:
         clause, params = scope_clause(scope, "a.company_id")
         where, params = [clause, "a.id = %s"], params + [application_id]
@@ -209,7 +210,7 @@ class ApplicationRepository(Repository):
             where.append("(p.full_name ILIKE %s ESCAPE '\\' OR e.employee_no ILIKE %s ESCAPE '\\')")
             params += [_like(q), _like(q)]
         base = f"{_FROM} JOIN persons p ON p.id=e.person_id LEFT JOIN policies pol ON pol.application_id=a.id WHERE {' AND '.join(where)}"
-        total = self._scalar(f"SELECT count(*) {base}", params)  # nosec B608 - fixed fragments only, values bound
+        total = self._value(int, f"SELECT count(*) {base}", params)  # nosec B608 - fixed fragments only, values bound
         rows = self._all(
             "SELECT a.id AS application_id, p.full_name AS employee_name, e.employee_no, e.department, pr.name AS product, pl.name AS plan, "  # nosec B608
             "a.status AS application_status, a.premium_net, a.premium_charges, a.premium_period, a.frequency, a.submitted_at, pol.policy_number, "

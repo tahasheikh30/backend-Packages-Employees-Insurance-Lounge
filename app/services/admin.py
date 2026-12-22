@@ -167,7 +167,7 @@ class AdminService:
         actor.require(Permission.PROVIDER_READ)
         scope = actor.provider_scope(Permission.PROVIDER_READ)
         with self._uow() as uow:
-            return [_provider_view(p) for p in uow.catalogue.providers(None if scope.is_unrestricted else set(scope.provider_ids))]
+            return [_provider_view(p) for p in uow.catalogue.providers(scope.provider_ids)]
 
     def set_provider_mailboxes(self, actor: CurrentUser, provider_id: UUID, *, underwriting_email: str | None,
                                claims_email: str | None) -> dict[str, Any]:
@@ -198,8 +198,8 @@ class AdminService:
             for key, value in changed.items():
                 uow.settings.set(key, value, actor.id, now)
             # Which settings changed and whether each is now on or off; never the addresses.
-            audit.record(uow, actor, "settings.mailboxes_changed", entity_type="system_settings",
-                         **{k: ("set" if v else "cleared") for k, v in changed.items()})
+            states: dict[str, Any] = {k: ("set" if v else "cleared") for k, v in changed.items()}
+            audit.record(uow, actor, "settings.mailboxes_changed", entity_type="system_settings", **states)
             return self._mailbox_view(uow)
 
     def _mailbox_view(self, uow: UnitOfWork) -> dict[str, str]:

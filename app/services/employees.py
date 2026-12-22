@@ -18,6 +18,7 @@ from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.passwords import generate_temporary_password
 from app.domain.ports import BlindIndexer, Clock, FieldEncryptor, PasswordHasher, SpreadsheetReader
 from app.domain.privileges import AccountKind, Permission
+from app.domain.records import Rows
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -48,7 +49,7 @@ class EmployeeService:
             rows, total = uow.employments.list(scope, company_id=company_id, q=q, status=status, limit=limit, offset=offset)
             return {"total": total, "items": [self._view(r) for r in rows]}
 
-    def own(self, actor: CurrentUser) -> list[dict[str, Any]]:
+    def own(self, actor: CurrentUser) -> Rows:
         if actor.person_id is None:
             return []
         with self._uow().reading() as uow:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Set
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -21,7 +22,7 @@ _PLAN = (
 
 class CatalogueRepository(Repository):
     # ------------------------------------------------------------------ reads
-    def products(self, *, provider_ids: set[UUID] | None = None) -> list[dict[str, Any]]:
+    def products(self, *, provider_ids: Set[UUID] | None = None) -> list[dict[str, Any]]:
         where, params = "", []
         if provider_ids is not None:
             where, params = "WHERE pr.provider_id = ANY(%s::uuid[])", [list(provider_ids)]
@@ -39,9 +40,10 @@ class CatalogueRepository(Repository):
         )
 
     def plans(
-        self, *, product_id: UUID | None = None, provider_ids: set[UUID] | None = None, only_current: bool, today: date
+        self, *, product_id: UUID | None = None, provider_ids: Set[UUID] | None = None, only_current: bool, today: date
     ) -> list[dict[str, Any]]:
-        where, params = ["TRUE"], []
+        where = ["TRUE"]
+        params: list[Any] = []
         if product_id:
             where.append("pl.product_id = %s")
             params.append(product_id)
@@ -86,7 +88,7 @@ class CatalogueRepository(Repository):
     def provider_by_code(self, code: str) -> dict[str, Any] | None:
         return self._one("SELECT id, code, name, kind FROM providers WHERE code=%s", (code,))
 
-    def providers(self, provider_ids: set[UUID] | None = None) -> list[dict[str, Any]]:
+    def providers(self, provider_ids: Set[UUID] | None = None) -> list[dict[str, Any]]:
         """Providers with their alert mailboxes; None means all of them."""
         cols = "id, code, name, kind, underwriting_email, claims_email"
         if provider_ids is None:
@@ -104,12 +106,13 @@ class CatalogueRepository(Repository):
 
     # ------------------------------------------------------------------ writes (underwriting and seeding)
     def create_provider(self, code: str, name: str, kind: str) -> UUID:
-        return self._scalar("INSERT INTO providers (code, name, kind) VALUES (%s,%s,%s) RETURNING id", (code, name, kind))
+        return self._value(UUID, "INSERT INTO providers (code, name, kind) VALUES (%s,%s,%s) RETURNING id", (code, name, kind))
 
     def create_product(
         self, *, provider_id: UUID, code: str, name: str, category: str, strategy: str, description: str | None = None, icon: str | None = None
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO products (provider_id, code, name, category, pricing_strategy, description, icon) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (provider_id, code, name, category, strategy, description, icon),
         )
@@ -175,7 +178,8 @@ class CatalogueRepository(Repository):
         effective_from: date,
         created_by: UUID | None,
     ) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO plans (product_id, code, name, description, sum_insured, terms, effective_from, created_by) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (product_id, code, name, description, sum_insured, json.dumps(terms), effective_from, created_by),

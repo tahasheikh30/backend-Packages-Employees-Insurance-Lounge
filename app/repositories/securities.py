@@ -67,7 +67,7 @@ class SecuritiesRepository(Repository):
     # ------------------------------------------------------------------ the securities desk
 
     def queue(self, statuses: tuple[str, ...], *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
-        total = self._scalar("SELECT count(*) FROM securities_requests WHERE status = ANY(%s::text[])", (list(statuses),))
+        total = self._value(int, "SELECT count(*) FROM securities_requests WHERE status = ANY(%s::text[])", (list(statuses),))
         rows = self._all(f"{_DESK} WHERE r.status = ANY(%s::text[]) ORDER BY r.created_at, r.id LIMIT %s OFFSET %s",  # nosec B608 - fixed fragment
                          (list(statuses), limit, offset))
         return rows, int(total)

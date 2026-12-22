@@ -4,7 +4,7 @@ Only `current_user` touches the database, so only it runs on a request thread. T
 a plain function would be sent to a thread and back for a few microseconds of work, several times per request."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from fastapi import Depends, Header, Request
@@ -47,7 +47,7 @@ def current_user(request: Request, authorization: str | None = Header(default=No
     return user
 
 
-def require(permission: Permission) -> Callable[..., CurrentUser]:
+def require(permission: Permission) -> Callable[..., Awaitable[CurrentUser]]:
     """Route dependency: signed in AND holding the permission, checked before the body is parsed."""
     async def dependency(user: CurrentUser = Depends(current_user)) -> CurrentUser:
         user.require(permission)
@@ -55,7 +55,7 @@ def require(permission: Permission) -> Callable[..., CurrentUser]:
     return dependency
 
 
-def require_company(permission: Permission) -> Callable[..., CurrentUser]:
+def require_company(permission: Permission) -> Callable[..., Awaitable[CurrentUser]]:
     """Permission AND the company in the path must be within the caller's scope, checked before the
     request body is even parsed, so a caller never learns anything about a company that is not theirs."""
     async def dependency(company_id: UUID, user: CurrentUser = Depends(require(permission))) -> CurrentUser:

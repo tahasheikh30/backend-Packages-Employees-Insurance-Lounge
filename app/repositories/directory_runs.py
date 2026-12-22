@@ -22,7 +22,7 @@ class DirectoryRunRepository(Repository):
         self._exec("UPDATE directory_sync_runs SET status='failed', finished_at=%s, error='abandoned' WHERE status='running' AND started_at < %s",
                    (now, now - STALE_AFTER))
         try:
-            return self._scalar("INSERT INTO directory_sync_runs (trigger, started_by, started_at) VALUES (%s,%s,%s) RETURNING id",
+            return self._value(UUID, "INSERT INTO directory_sync_runs (trigger, started_by, started_at) VALUES (%s,%s,%s) RETURNING id",
                                 (trigger, started_by, now))
         except psycopg2.errors.UniqueViolation as exc:
             raise Conflict("A sync is already running") from exc
@@ -39,6 +39,6 @@ class DirectoryRunRepository(Repository):
         return self._one(f"SELECT {_COLS} FROM directory_sync_runs WHERE id=%s", (run_id,))  # nosec B608 - constant column list
 
     def list(self, limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
-        total = self._scalar("SELECT count(*) FROM directory_sync_runs")
+        total = self._value(int, "SELECT count(*) FROM directory_sync_runs")
         rows = self._all(f"SELECT {_COLS} FROM directory_sync_runs ORDER BY started_at DESC, id LIMIT %s OFFSET %s", (limit, offset))  # nosec B608 - constant column list
         return rows, int(total)

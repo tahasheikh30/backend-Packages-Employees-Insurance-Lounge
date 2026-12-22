@@ -9,6 +9,7 @@ from uuid import UUID
 import psycopg2
 
 from app.domain.access import AccessScope
+from app.domain.records import Rows
 from app.repositories.base import Repository, scope_clause
 
 _LIST_COLS = ("e.id, e.company_id, e.person_id, e.employee_no, e.work_email, e.department, e.grade, e.joining_date, "
@@ -17,7 +18,7 @@ _LIST_COLS = ("e.id, e.company_id, e.person_id, e.employee_no, e.work_email, e.d
 
 class EmploymentRepository(Repository):
     def list(self, scope: AccessScope, *, company_id: UUID, q: str | None, status: str | None,
-             limit: int, offset: int) -> tuple[list[dict[str, Any]], int]:
+             limit: int, offset: int) -> tuple[Rows, int]:
         clause, params = scope_clause(scope, "e.company_id")
         where, args = [clause, "e.company_id = %s"], params + [company_id]
         if status:
@@ -28,7 +29,7 @@ class EmploymentRepository(Repository):
             like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             args += [like, like, like]
         base = f"FROM employments e JOIN persons p ON p.id=e.person_id WHERE {' AND '.join(where)}"
-        total = self._scalar(f"SELECT count(*) {base}", args)
+        total = self._value(int, f"SELECT count(*) {base}", args)
         rows = self._all(f"SELECT {_LIST_COLS} {base} ORDER BY p.full_name, e.id LIMIT %s OFFSET %s", args + [limit, offset])
         return rows, total
 
@@ -38,7 +39,7 @@ class EmploymentRepository(Repository):
         return self._one(f"SELECT {_LIST_COLS}, e.extra FROM employments e JOIN persons p ON p.id=e.person_id "  # nosec B608 - fixed fragments only, values bound; see tests/test_sql_safety.py
                          f"WHERE {clause} AND e.company_id=%s AND e.id=%s{suffix}", params + [company_id, employment_id])
 
-    def own(self, person_id: UUID) -> list[dict[str, Any]]:
+    def own(self, person_id: UUID) -> Rows:
         """A person's own employments (the employee views these, so no scope: it is keyed by person). Carries what the purchase form shows read-only; the CNIC is only ever the last four digits."""
         return self._all("SELECT e.id, e.company_id, c.name AS company_name, e.employee_no, e.department, e.grade, e.status, "
                          "p.full_name, e.work_email, p.mobile, p.cnic_last4, p.date_of_birth, p.gender, p.profile_enc "
@@ -64,7 +65,8 @@ class EmploymentRepository(Repository):
 
     def create(self, *, company_id: UUID, person_id: UUID, employee_no: str, work_email: str, department: str | None,
                grade: str | None, joining_date: date | None, extra: dict[str, str], sf_user_id: str | None = None) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO employments (company_id, person_id, employee_no, work_email, department, grade, joining_date, extra, sf_user_id) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (company_id, person_id, employee_no, work_email, department, grade, joining_date, json.dumps(extra), sf_user_id))
@@ -88,7 +90,8 @@ class EmploymentRepository(Repository):
 
     def batch(self, *, company_id: UUID, filename: str, uploaded_by: UUID, total: int, created: int, updated: int,
               rejected: int) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO employee_upload_batches "
             "(company_id, filename, uploaded_by, rows_total, rows_created, rows_updated, rows_rejected) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id", (company_id, filename, uploaded_by, total, created, updated, rejected))
@@ -99,7 +102,8 @@ class EmploymentRepository(Repository):
 
     def create_person(self, *, full_name: str, email: str, mobile: str | None, dob: date | None, gender: str | None,
                       cnic_enc: bytes, cnic_bidx: bytes, cnic_last4: str, profile_enc: bytes | None = None) -> UUID:
-        return self._scalar(
+        return self._value(
+            UUID,
             "INSERT INTO persons (full_name, email, mobile, date_of_birth, gender, cnic_enc, cnic_bidx, cnic_last4, profile_enc) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (full_name, email, mobile, dob, gender, cnic_enc, cnic_bidx, cnic_last4,

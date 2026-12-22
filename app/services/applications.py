@@ -19,7 +19,7 @@ from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.ports import Clock
 from app.domain.pricing import normalise_answers
 from app.domain.privileges import Permission
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object, json_safe
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.catalogue import ALLOWED_FREQUENCIES, CatalogueService, money_text
@@ -32,7 +32,7 @@ __all__ = ["ApplicationService", "CreateResult"]
 
 
 def _view(a: dict[str, Any], members: list[dict[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = json_safe({
+    out = json_object({
         "id": a["id"],
         "status": a["status"],
         "product": a["product_name"],
@@ -273,7 +273,7 @@ class ApplicationService:
                                           self._cipher.encrypt_bytes(content, docs.CONTEXT), actor.id, now)
             audit.record(uow, actor, "application.document_added", company_id=a["company_id"], entity_type="application",
                          entity_id=application_id, kind=kind, size_bytes=info.size_bytes, mime_type=info.mime_type)
-            return json_safe({"kind": kind, "filename": info.filename, "mime_type": info.mime_type, "size_bytes": info.size_bytes})
+            return json_object({"kind": kind, "filename": info.filename, "mime_type": info.mime_type, "size_bytes": info.size_bytes})
 
     def withdraw(self, actor: CurrentUser, application_id: UUID) -> dict[str, Any]:
         person, scope = self._owner(actor)

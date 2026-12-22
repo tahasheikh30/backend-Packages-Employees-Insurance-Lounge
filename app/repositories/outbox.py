@@ -10,7 +10,7 @@ from app.repositories.base import Repository
 
 class OutboxRepository(Repository):
     def enqueue(self, recipient: str, template: str, payload: dict[str, Any], now: datetime) -> UUID:
-        return self._scalar("INSERT INTO notifications_outbox (recipient, template, payload, available_at) "
+        return self._value(UUID, "INSERT INTO notifications_outbox (recipient, template, payload, available_at) "
                             "VALUES (%s,%s,%s,%s) RETURNING id", (recipient, template, json.dumps(payload), now))
 
     def claim_next(self, now: datetime, lease: timedelta) -> dict[str, Any] | None:

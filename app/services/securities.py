@@ -21,7 +21,7 @@ from app.domain.securities import (
     inspect_picture,
     require_securities_note,
 )
-from app.domain.serialization import json_safe
+from app.domain.serialization import json_object
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 from app.services.employment_pick import pick_employment
@@ -74,7 +74,7 @@ class SecuritiesService:
         self._alerts.securities_requested(uow, {"full_name": who["full_name"], "company_name": who["company_name"],
                                                 "employee_no": who["employee_no"]}, now)
         docs = uow.securities.documents_for([row["id"]])[row["id"]]
-        return json_safe({"id": row["id"], "status": row["status"], "created_at": row["created_at"], "documents": docs})
+        return json_object({"id": row["id"], "status": row["status"], "created_at": row["created_at"], "documents": docs})
 
     def list_own(self, actor: CurrentUser) -> list[dict[str, Any]]:
         if actor.person_id is None:
@@ -82,7 +82,7 @@ class SecuritiesService:
         with self._uow() as uow:
             rows = uow.securities.list_for_person(actor.person_id)
             docs = uow.securities.documents_for([r["id"] for r in rows])
-            return [json_safe({**r, "documents": docs[r["id"]]}) for r in rows]
+            return [json_object({**r, "documents": docs[r["id"]]}) for r in rows]
 
     # ------------------------------------------------------------------ the IGI Securities desk
     def queue(self, actor: CurrentUser, *, status: str | None, limit: int, offset: int) -> dict[str, Any]:
@@ -132,7 +132,7 @@ class SecuritiesService:
 
     @staticmethod
     def _desk_item(r: dict[str, Any], docs: list[dict[str, Any]]) -> dict[str, Any]:
-        return json_safe({
+        return json_object({
             "id": r["id"], "status": r["status"], "review_note": r["review_note"], "version": r["version"],
             "created_at": r["created_at"], "updated_at": r["updated_at"],
             "employee": {"full_name": r["full_name"], "employee_no": r["employee_no"], "company_name": r["company_name"],

@@ -90,4 +90,4 @@ def change_my_preferences(body: s.PreferencesIn, user: CurrentUser = Depends(req
 @router.get("/me/employments")
 def my_employments(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
                    c: Container = Depends(container)) -> list[dict[str, object]]:
-    return c.employees.own(user)  # type: ignore[return-value]
+    return c.employees.own(user)

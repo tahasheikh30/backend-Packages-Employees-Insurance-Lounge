@@ -3,6 +3,7 @@ health and term-life sheets). These are placeholders to exercise the system: IGI
 through the underwriting API before real use. Bike has a product but no plan until real rates exist."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -49,7 +50,8 @@ def majestic_plus(maj: int) -> int:
     return int((Decimal(maj) * 4250 / 3650 / 50).quantize(Decimal(1), rounding=ROUND_HALF_UP)) * 50
 
 
-TRAVEL_PLANS = [("majestic-plus", "Majestic+", lambda t, i: majestic_plus(t["maj"][i])),
+# (code, name, how the price is read from a rate table at a position)
+TRAVEL_PLANS: list[tuple[str, str, Callable[[dict[str, list[int]], int], int]]] = [("majestic-plus", "Majestic+", lambda t, i: majestic_plus(t["maj"][i])),
                 ("majestic", "Majestic", lambda t, i: t["maj"][i]),
                 ("no-icing", "No Icing", lambda t, i: t["ni"][i])]
 
