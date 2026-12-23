@@ -13,6 +13,7 @@ from app.repositories.audit import AuditRepository
 from app.repositories.catalogue import CatalogueRepository
 from app.repositories.claims import ClaimRepository
 from app.repositories.companies import CompanyRepository
+from app.repositories.dashboard import DashboardRepository
 from app.repositories.deductions import DeductionRepository
 from app.repositories.dependents import DependentRepository
 from app.repositories.directory_runs import DirectoryRunRepository
@@ -22,6 +23,7 @@ from app.repositories.otp import OtpRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.payroll import PayrollRepository
 from app.repositories.policies import PolicyRepository
+from app.repositories.policy_history import PolicyHistoryRepository
 from app.repositories.securities import SecuritiesRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.sso import SsoRepository
@@ -50,7 +52,7 @@ class UnitOfWork:
         self.policies, self.deductions, self.payroll = PolicyRepository(c), DeductionRepository(c), PayrollRepository(c)
         self.claims, self.securities = ClaimRepository(c), SecuritiesRepository(c)
         self.sso, self.directory_runs = SsoRepository(c), DirectoryRunRepository(c)
-        self.settings = SettingsRepository(c)
+        self.settings, self.dashboard, self.policy_history = SettingsRepository(c), DashboardRepository(c), PolicyHistoryRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:

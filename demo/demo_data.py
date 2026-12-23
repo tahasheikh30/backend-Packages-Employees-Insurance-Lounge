@@ -16,6 +16,7 @@ import base64
 import os
 import sys
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.domain.privileges import Grant, Preset  # noqa: E402
 from app.domain.privileges import Permission as P  # noqa: E402
+from demo.demo_history import DemoHistory  # noqa: E402
 from tests import factories as f  # noqa: E402
 
 PW = "Sup3r-Secret-pw"
@@ -152,6 +154,7 @@ def load(conn: Any, hasher: Any) -> None:
     ld.staff("root", "super_admin")
     ld.hr_with_split_rights(a, b)
     ld.payroll_formats((a, b))
+    DemoHistory(conn, datetime.now(UTC).date()).load()
 
 
 def main() -> None:

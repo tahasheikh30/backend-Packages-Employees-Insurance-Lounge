@@ -124,3 +124,6 @@ application already answers 503 when no database connection frees up within 10 s
   three calls every few seconds. Run it from a second machine against a staging server (run the server with a high `RATE_LIMIT_PER_IP`, one
   generator is one address). It exits with 1 if any request failed.
 * `EXPLAIN ANALYZE` on the statements in the repositories.
+
+## The staff dashboard and policy search
+Timed on 50,000 employees, 148,750 policies and 1.8 million deduction lines, five times the size planned for, on a 2-core machine that also ran the database: the dashboard took 0.12 s for one company's HR, 0.22 s for an underwriter and 0.53 s for a super admin, who gets every section; the policy search took 0.03 to 0.4 s, slowest for a name typed by an underwriter who sees every employer. Only staff open these pages, so nothing is cached and the figures are always current. An index on `policies (created_at)` was tried and left out: it saved 0.07 s on the first page of an unfiltered list and nothing on a search. If the policy search ever feels slow, a `pg_trgm` index on `persons.full_name` is the first thing to try.

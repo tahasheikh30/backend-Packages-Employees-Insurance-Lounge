@@ -13,7 +13,7 @@ import psycopg2
 
 from app.domain.access import AccessScope
 from app.domain.claim import DocumentInfo
-from app.repositories.base import Repository, scope_clause
+from app.repositories.base import Repository, like_pattern, scope_clause
 
 _COLS = (
     "a.id, a.company_id, a.employment_id, a.plan_id, a.status, a.details, a.premium_gross, a.discount_percent, a.premium_net, a.premium_charges, "
@@ -35,11 +35,6 @@ _REVIEW_COLS = (
     "p.full_name AS employee_name, p.cnic_last4, p.date_of_birth AS employee_dob, a.reviewed_at"
 )
 _REVIEW_FROM = f"{_FROM} JOIN persons p ON p.id=e.person_id JOIN companies c ON c.id=a.company_id"
-
-
-def _like(text: str) -> str:
-    """A user's search text as a literal LIKE pattern: the wildcard characters lose their meaning."""
-    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 class ApplicationRepository(Repository):
@@ -208,7 +203,7 @@ class ApplicationRepository(Repository):
         where, params = [clause, "a.company_id = %s", "a.status = ANY(%s::text[])"], params + [company_id, list(statuses)]
         if q:
             where.append("(p.full_name ILIKE %s ESCAPE '\\' OR e.employee_no ILIKE %s ESCAPE '\\')")
-            params += [_like(q), _like(q)]
+            params += [like_pattern(q)] * 2
         base = f"{_FROM} JOIN persons p ON p.id=e.person_id LEFT JOIN policies pol ON pol.application_id=a.id WHERE {' AND '.join(where)}"
         total = self._value(int, f"SELECT count(*) {base}", params)  # nosec B608 - fixed fragments only, values bound
         rows = self._all(

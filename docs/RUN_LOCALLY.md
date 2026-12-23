@@ -62,7 +62,7 @@ npm run dev
 ## Sample accounts (password for all: `Sup3r-Secret-pw`)
 | Account | Portal | What it can do |
 |---|---|---|
-| `amna` | Employee | Packages Ltd employee: browse, quote, apply, policies, claims |
+| `taha` | Employee | Packages Ltd employee: browse, quote, apply, policies, claims |
 | `bilal` | Employee | Packages Lanka employee |
 | `uw.general` | Staff | Underwriter for IGI General: review and issue, claims |
 | `uw.life` | Staff | Underwriter for IGI Life |
@@ -75,14 +75,15 @@ npm run dev
 Signing in is two steps: password, then the 6 digit code shown in the backend window.
 
 ## Suggested demo path
-1. As `amna`: pick Travel Sure or Family Health, get a quote, send the request, give payroll consent.
+1. As `taha`: pick Travel Sure or Family Health, get a quote, send the request, give payroll consent.
 2. As `uw.general` (staff portal): open the request, start review, approve, issue the policy.
-3. As `amna`: see the policy in My policies, make a claim and attach a document.
+3. As `taha`: see the policy in My policies, make a claim and attach a document.
 4. As `uw.general`: move the claim through its stages.
 5. As `hr.alpha`: Deductions, pick next month, approve, then Payroll to generate the file.
-6. As `amna`: open IGI Securities from the home page and send the three pictures. As `sec.desk`: Securities, open the pictures, start work, mark the account opened.
-7. As `root`: Accounts and privileges, Audit log.
-8. Settings (account menu): switch to dark mode, sign in on another browser and see it follow the account.
+6. As `taha`: open IGI Securities from the home page and send the three pictures. As `sec.desk`: Securities, open the pictures, start work, mark the account opened.
+7. As each staff account: the Dashboard shows that person's own work, and Policies finds who bought what. The demo data brings a year of activity for 48 sample colleagues.
+8. As `root`: Accounts and privileges, Audit log.
+9. Settings (account menu): switch to dark mode, sign in on another browser and see it follow the account.
 
 ## Starting over
 Stop the server, then:
