@@ -92,6 +92,15 @@ def test_the_sample_employees_have_family_to_buy_for_and_it_is_added_once(conn):
     assert f.one(conn, "SELECT count(*) FROM dependents WHERE id_number_enc IS NULL") == 0     # the insurer needs it for a family purchase
 
 
+def test_a_family_removed_in_the_app_comes_back_on_the_next_run(conn):
+    demo_data.load(conn, HASHER)
+    active = "SELECT count(*) FROM dependents d JOIN users u ON u.person_id=d.person_id WHERE u.username='taha' AND d.is_active"
+    f.run(conn, "UPDATE dependents SET is_active=false")
+    demo_data.load(conn, HASHER)
+    assert f.one(conn, active) == 2
+    assert f.one(conn, "SELECT count(*) FROM dependents") == 4  # the same people, not copies
+
+
 def test_sample_people_get_fixed_cnics_so_a_new_one_never_collides_with_an_older_sample(conn):
     """The factory's CNIC counter restarts on every run, so taha, added to a database that already held amna, collided with her."""
     f.person(conn, "Amna Khan", cnic="42101-1000001-1")                  # what the old sample employee got

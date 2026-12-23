@@ -99,16 +99,24 @@ class _Loader:
                          "AND NOT EXISTS (SELECT 1 FROM application_members m WHERE m.dependent_id=d.id) "
                          "AND NOT EXISTS (SELECT 1 FROM applications a WHERE a.insured_dependent_id=d.id)", (owner, full_name))
 
+    def restore_or_add_dependent(self, person_id, relation: str, full_name: str, dob: str) -> None:
+        removed = f.one(self.conn, "SELECT id FROM dependents WHERE person_id=%s AND full_name=%s LIMIT 1", (person_id, full_name))
+        if removed is None:
+            f.run(self.conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,%s,%s,%s)",
+                  (person_id, relation, full_name, dob))
+        else:
+            f.run(self.conn, "UPDATE dependents SET is_active=true WHERE id=%s", (removed,))
+
     def family(self, name: str, members) -> None:
-        """Sample dependents (My family), so a plan can be bought for a family member. Added only when the employee has none;
-        any that lack an ID number (older demo databases) get one, because the insurer needs it for a family purchase."""
+        """Sample dependents (My family), so a plan can be bought for a family member. Added, or brought back if they were
+        removed in the app (removing only hides them), when the employee has nobody listed. Any that lack an ID number
+        (older demo databases) get one, because the insurer needs it for a family purchase."""
         pe = f.one(self.conn, "SELECT person_id FROM users WHERE username=%s", (name,))
         if pe is None:
             return
-        if not f.one(self.conn, "SELECT count(*) FROM dependents WHERE person_id=%s", (pe,)):
+        if not f.one(self.conn, "SELECT count(*) FROM dependents WHERE person_id=%s AND is_active", (pe,)):
             for relation, full_name, dob in members:
-                f.run(self.conn, "INSERT INTO dependents (person_id, relation, full_name, date_of_birth) VALUES (%s,%s,%s,%s)",
-                      (pe, relation, full_name, dob))
+                self.restore_or_add_dependent(pe, relation, full_name, dob)
         for dep_id, in f.rows(self.conn, "SELECT id FROM dependents WHERE person_id=%s AND id_number_enc IS NULL ORDER BY id", (pe,)):
             digits = f"42101{int(str(dep_id).replace("-", "")[:12], 16) % 10**7:07d}7"
             f.run(self.conn, "UPDATE dependents SET id_number_enc=%s, id_number_bidx=%s, id_number_last4=%s WHERE id=%s",
