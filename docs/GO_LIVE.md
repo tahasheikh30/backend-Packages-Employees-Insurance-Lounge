@@ -26,5 +26,5 @@ Three things stop them reaching production:
 6. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
 7. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).
 8. **Capacity.** Set `WEB_CONCURRENCY` to about the number of CPU cores (the image defaults to 2). Keep `WEB_CONCURRENCY x DB_POOL_MAX` under the database's `max_connections`. Rate limits are counted per worker. See `docs/PERFORMANCE.md`, which has the server sizes and settings for 10,000 people, and why sign-in should then go through SAP.
-9. **Web server.** Put nginx in front with `deploy/nginx.conf` and `deploy/lounge-headers.conf` (HTTPS, security headers, the site itself, several application servers). Change the lines marked CHANGE.
+9. **Web server.** Put nginx in front with `deploy/nginx.conf` and `deploy/lounge-headers.conf` (HTTPS, security headers, the site itself, several application servers). Change the lines marked CHANGE. A CDN for the static files is optional: follow "CDN" in the frontend README.
 10. **Load test.** On a staging copy, run `scripts/simulate_users.py --users 10000` from another machine before the launch.
