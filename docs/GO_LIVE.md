@@ -19,7 +19,7 @@ Three things stop them reaching production:
 
 ## Steps
 1. **Real settings.** Copy `.env.example` into your secret store (not into git). Set `ENVIRONMENT=production`, a new `JWT_SECRET`, new `FIELD_ENCRYPTION_KEY` and `BLIND_INDEX_KEY` (each `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`), the real `DATABASE_URL`, `CORS_ORIGINS`, and `SMTP_*` with `NOTIFIER=smtp`. Keep the two encryption keys somewhere safe: lose them and encrypted fields (CNICs, bank details) cannot be read again.
-2. **Create the tables.** `alembic upgrade head`.
+2. **Create the tables.** `alembic upgrade head`. It enables the `pg_trgm` extension, which ships with PostgreSQL; on a managed database (Azure and others) allow that extension in the server settings first.
 3. **Real catalogue.** Load IGI's real providers, products and plans through the portal (Providers page, plans). Do not run `--illustrative`.
 4. **First administrator.** `python -m app.bootstrap --username <name> --email <address>`. It asks for the password twice at a hidden prompt and works only while no staff account exists. Further administrators, desk staff and HR users are created in the portal (Accounts).
 5. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.

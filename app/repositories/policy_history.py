@@ -28,10 +28,15 @@ _FROM = (
     "JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id JOIN persons pe ON pe.id=e.person_id "
     "JOIN companies co ON co.id=po.company_id"
 )
-# Only what the filters look at, which is all that counting needs.
-_COUNTED = (
-    "FROM policies po JOIN plans pl ON pl.id=po.plan_id JOIN employments e ON e.id=po.employment_id AND e.company_id=po.company_id "
-    "JOIN persons pe ON pe.id=e.person_id"
+# Only what the filters and the ordering look at. Searching and counting run on this; the joins above are for the rows shown.
+_FILTERED = "FROM policies po JOIN plans pl ON pl.id=po.plan_id"
+# Name, employee number or policy number, each looked up on its own so that each can use its trigram index; one OR across the
+# joined tables could use none of them. The caller's reach and the other filters still apply around it.
+_TEXT_MATCH = (
+    "po.id IN (SELECT p.id FROM persons n JOIN employments m ON m.person_id=n.id JOIN policies p ON p.employment_id=m.id "
+    "WHERE n.full_name ILIKE %s "
+    "UNION SELECT p.id FROM employments m JOIN policies p ON p.employment_id=m.id WHERE m.employee_no ILIKE %s "
+    "UNION SELECT id FROM policies WHERE policy_number ILIKE %s)"
 )
 # The whole of that day counts, whatever the time of issue.
 _DATES = {DateKind.ISSUED: "(po.issued_at AT TIME ZONE 'UTC')::date", DateKind.STARTS: "po.start_date", DateKind.ENDS: "po.end_date"}
@@ -48,7 +53,7 @@ class PolicyHistoryRepository(Repository):
         """Everything but the status, because the counts per status ignore it."""
         where, params = self._within(reach)
         if search.text:
-            where.append("(pe.full_name ILIKE %s OR e.employee_no ILIKE %s OR po.policy_number ILIKE %s)")
+            where.append(_TEXT_MATCH)
             params += [like_pattern(search.text)] * 3
         if search.company_id:
             where.append("po.company_id=%s")
@@ -64,7 +69,7 @@ class PolicyHistoryRepository(Repository):
 
     def count_by_status(self, reach: PolicyReach, search: PolicySearch) -> dict[str, int]:
         where, params = self._matching(reach, search)
-        rows = self._all(f"SELECT po.status, count(*) AS n {_COUNTED} WHERE {' AND '.join(where)} GROUP BY po.status", params)  # nosec B608
+        rows = self._all(f"SELECT po.status, count(*) AS n {_FILTERED} WHERE {' AND '.join(where)} GROUP BY po.status", params)  # nosec B608
         return {r["status"]: r["n"] for r in rows}
 
     def search(self, reach: PolicyReach, search: PolicySearch, *, limit: int, offset: int) -> Rows:
@@ -74,9 +79,8 @@ class PolicyHistoryRepository(Repository):
             where.append("po.status=%s")
             params.append(search.status.value)
         order = "po.end_date, po.id" if search.date_kind is DateKind.ENDS else "po.created_at DESC, po.id"
-        return self._all(
-            f"SELECT {_COLS} {_FROM} WHERE {' AND '.join(where)} ORDER BY {order} LIMIT %s OFFSET %s",  # nosec B608 - fixed fragments only
-            [*params, limit, offset])
+        page = f"SELECT po.id {_FILTERED} WHERE {' AND '.join(where)} ORDER BY {order} LIMIT %s OFFSET %s"  # nosec B608 - fixed fragments only
+        return self._all(f"SELECT {_COLS} {_FROM} WHERE po.id = ANY(ARRAY({page})) ORDER BY {order}", [*params, limit, offset])  # nosec B608
 
     def find(self, reach: PolicyReach, policy_id: UUID) -> Row | None:
         where, params = self._within(reach)

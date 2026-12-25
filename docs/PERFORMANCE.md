@@ -126,4 +126,17 @@ application already answers 503 when no database connection frees up within 10 s
 * `EXPLAIN ANALYZE` on the statements in the repositories.
 
 ## The staff dashboard and policy search
-Timed on 50,000 employees, 148,750 policies and 1.8 million deduction lines, five times the size planned for, on a 2-core machine that also ran the database: the dashboard took 0.12 s for one company's HR, 0.22 s for an underwriter and 0.53 s for a super admin, who gets every section; the policy search took 0.03 to 0.4 s, slowest for a name typed by an underwriter who sees every employer. Only staff open these pages, so nothing is cached and the figures are always current. An index on `policies (created_at)` was tried and left out: it saved 0.07 s on the first page of an unfiltered list and nothing on a search. If the policy search ever feels slow, a `pg_trgm` index on `persons.full_name` is the first thing to try.
+Timed on 50,000 employees, 148,750 policies and 1.8 million deduction lines, five times the size planned for, on a 2-core machine that also ran the database: the dashboard took 0.12 s for one company's HR, 0.22 s for an underwriter and 0.53 s for a super admin, who gets every section; the policy search took 0.03 to 0.4 s, slowest for a name typed by an underwriter who sees every employer. Only staff open these pages, so nothing is cached and the figures are always current. An index on `policies (created_at)` was tried and left out: it saved 0.07 s on the first page of an unfiltered list and nothing on a search.
+
+### The search and its indexes (migration 0028)
+
+Same data, same machine. The search now picks the ids of one page first and joins the other tables for those alone; before, it joined them for every matching policy and then kept 50. Name, employee number and policy number are looked up separately, so each uses a trigram index (`pg_trgm`). The indexes alone changed nothing for a typed search.
+
+| Search, as an underwriter | Before | After |
+| --- | --- | --- |
+| Unfiltered | 285 ms | 99 ms |
+| Part of a name | 486 ms | 111 ms |
+| Part of an employee number | 428 ms | 15 ms |
+| Ending from a date | 191 ms | 46 ms |
+
+A search of one or two letters cannot use a trigram index and matches a large part of everything: about 0.4 s, as before. The other three new indexes are for cover in force (two) and the payroll totals by month.

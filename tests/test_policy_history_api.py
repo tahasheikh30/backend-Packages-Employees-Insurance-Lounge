@@ -54,6 +54,12 @@ def test_finds_by_name_employee_number_and_policy_number(world, text):
     assert numbers(find(world, INSURER, world.uw, q=text)) == {"POL-Alpha-1"}
 
 
+def test_a_search_that_matches_in_several_ways_lists_each_policy_once_and_pages_through_them(world):
+    both = [find(world, INSURER, world.uw, q="-", limit=1, offset=i) for i in (0, 1)]   # in every employee and policy number
+    assert [page["total"] for page in both] == [2, 2]
+    assert numbers(both[0]) | numbers(both[1]) == {"POL-Alpha-1", "POL-Beta-1"}
+
+
 def test_the_wildcards_of_a_search_are_plain_text(world):
     assert find(world, INSURER, world.uw, q="%")["total"] == 0
     assert find(world, INSURER, world.uw, q="_")["total"] == 0
