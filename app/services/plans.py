@@ -51,7 +51,8 @@ class PlanService:
             plans = uow.catalogue.plans(
                 product_id=product_id, provider_ids=scope.provider_ids, only_current=False, today=self._clock.now().date()
             )
-            return [{**_view(p), "rates": self._rates(uow, p["id"])} for p in plans]
+            rates = uow.catalogue.rates_of([p["id"] for p in plans])
+            return [{**_view(p), "rates": self._rates_view(rates.get(p["id"], []))} for p in plans]
 
     def create(
         self,
@@ -139,13 +140,13 @@ class PlanService:
     def _read(self, uow: UnitOfWork, plan_id: UUID) -> dict[str, Any]:
         plan = uow.catalogue.plan(plan_id)
         assert plan is not None
-        return {**_view(plan), "rates": self._rates(uow, plan_id)}
+        return {**_view(plan), "rates": self._rates_view(uow.catalogue.rates(plan_id))}
 
     @staticmethod
-    def _rates(uow: UnitOfWork, plan_id: UUID) -> Rows:
+    def _rates_view(rates: Rows) -> Rows:
         return [
             {"method": r["method"], "criteria": r["criteria"], "amount": f"{Decimal(r['amount']):.4f}".rstrip("0").rstrip(".")}
-            for r in uow.catalogue.rates(plan_id)
+            for r in rates
         ]
 
     @staticmethod

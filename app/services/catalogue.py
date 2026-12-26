@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -182,37 +182,52 @@ class CatalogueService:
             raise NotFound("This plan is not available")
         strategy = strategy_for(plan["pricing_strategy"])
         terms = effective_terms(plan["category"], plan["pricing_strategy"], plan["terms"] or {})
-        if member_ids and not family_cover_allowed(plan["category"], terms):
-            raise ValidationFailed("This plan does not cover family members")
-        if insured_dependent_id is not None:
-            if not buy_for_family_allowed(terms):
-                raise ValidationFailed("This plan cannot be bought for a family member")
-            if member_ids:
-                raise ValidationFailed("Choose a family member to buy for, or add family cover, not both")
+        self._check_family_choice(plan["category"], terms, member_ids, insured_dependent_id)
         inputs = strategy.normalise(raw_inputs, terms)
         check_trip_start(inputs, today)
-        person = uow.dependents.person(actor.person_id)
-        assert person is not None
-        ids = list(dict.fromkeys(member_ids))
-        deps = uow.dependents.get_many(actor.person_id, ids)
-        if len(deps) != len(ids):
-            raise ValidationFailed("One or more of the people you chose are not your dependents")
-        insured = uow.dependents.get_many(actor.person_id, [insured_dependent_id]) if insured_dependent_id else []
-        if insured_dependent_id and not insured:
-            raise ValidationFailed("The family member you chose is not one of your dependents")
-        if insured:     # bought for a family member: they are the insured person and price by their own age band
-            members = [MemberInfo(insured[0]["relation"], age_on(insured[0]["date_of_birth"], today), insured[0]["full_name"])]
-        else:
-            members = [MemberInfo("self", age_on(person["date_of_birth"], today) if person["date_of_birth"] else None, person["full_name"])]
-        members += [MemberInfo(d["relation"], age_on(d["date_of_birth"], today), d["full_name"]) for d in deps]
+        members, dependent_ids, insured_id = self._people(uow, actor.person_id, member_ids, insured_dependent_id, today)
         rates = [Rate(r["method"], dict(r["criteria"]), Decimal(r["amount"])) for r in uow.catalogue.rates(plan_id)]
         breakdown = strategy.price(rates, inputs, members, terms)
         discount = uow.catalogue.discount(plan["product_id"], today)
         net = breakdown.gross.apply_discount(discount)
         return Priced(
-            plan, strategy, inputs, members, [d["id"] for d in deps], insured[0]["id"] if insured else None,
+            plan, strategy, inputs, members, dependent_ids, insured_id,
             breakdown, discount, net, apply_charges(net, charges_from(terms)),
         )
+
+    @staticmethod
+    def _check_family_choice(category: str, terms: Mapping[str, Any], member_ids: Sequence[UUID],
+                             insured_dependent_id: UUID | None) -> None:
+        if member_ids and not family_cover_allowed(category, terms):
+            raise ValidationFailed("This plan does not cover family members")
+        if insured_dependent_id is None:
+            return
+        if not buy_for_family_allowed(terms):
+            raise ValidationFailed("This plan cannot be bought for a family member")
+        if member_ids:
+            raise ValidationFailed("Choose a family member to buy for, or add family cover, not both")
+
+    @staticmethod
+    def _people(uow: UnitOfWork, person_id: UUID, member_ids: Sequence[UUID], insured_dependent_id: UUID | None, today: date,
+                ) -> tuple[list[MemberInfo], list[UUID], UUID | None]:
+        """Everyone the price depends on, the insured person first; the dependents added; and the one it is bought for, if any."""
+        def member(d: dict[str, Any]) -> MemberInfo:
+            return MemberInfo(d["relation"], age_on(d["date_of_birth"], today), d["full_name"])
+
+        ids = list(dict.fromkeys(member_ids))
+        dependents = uow.dependents.get_many(person_id, ids)
+        if len(dependents) != len(ids):
+            raise ValidationFailed("One or more of the people you chose are not your dependents")
+        added, added_ids = [member(d) for d in dependents], [d["id"] for d in dependents]
+        if insured_dependent_id is not None:     # they are the insured person and price by their own age band
+            insured = uow.dependents.get_many(person_id, [insured_dependent_id])
+            if not insured:
+                raise ValidationFailed("The family member you chose is not one of your dependents")
+            return [member(insured[0]), *added], added_ids, insured[0]["id"]
+        person = uow.dependents.person(person_id)
+        assert person is not None
+        age = age_on(person["date_of_birth"], today) if person["date_of_birth"] else None
+        return [MemberInfo("self", age, person["full_name"]), *added], added_ids, None
 
     @staticmethod
     def _current(plan: dict[str, Any], today: date) -> bool:

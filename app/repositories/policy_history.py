@@ -30,13 +30,12 @@ _FROM = (
 )
 # Only what the filters and the ordering look at. Searching and counting run on this; the joins above are for the rows shown.
 _FILTERED = "FROM policies po JOIN plans pl ON pl.id=po.plan_id"
-# Name, employee number or policy number, each looked up on its own so that each can use its trigram index; one OR across the
-# joined tables could use none of them. The caller's reach and the other filters still apply around it.
+# Name, employee number or policy number. PostgreSQL may not use an index for ILIKE on a table with row level security (it must check
+# the row's policy first), so each table is read once and matched through a hash. Written as joins or a UNION, the planner guesses far
+# too few matches and compares every policy with every match: 5 seconds instead of 0.04 with 30,000 employees.
 _TEXT_MATCH = (
-    "po.id IN (SELECT p.id FROM persons n JOIN employments m ON m.person_id=n.id JOIN policies p ON p.employment_id=m.id "
-    "WHERE n.full_name ILIKE %s "
-    "UNION SELECT p.id FROM employments m JOIN policies p ON p.employment_id=m.id WHERE m.employee_no ILIKE %s "
-    "UNION SELECT id FROM policies WHERE policy_number ILIKE %s)"
+    "(po.policy_number ILIKE %s OR po.employment_id IN (SELECT m.id FROM employments m WHERE m.employee_no ILIKE %s "
+    "OR m.person_id IN (SELECT n.id FROM persons n WHERE n.full_name ILIKE %s)))"
 )
 # The whole of that day counts, whatever the time of issue.
 _DATES = {DateKind.ISSUED: "(po.issued_at AT TIME ZONE 'UTC')::date", DateKind.STARTS: "po.start_date", DateKind.ENDS: "po.end_date"}

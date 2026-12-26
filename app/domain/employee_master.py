@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from app.domain.people import is_email
+
 _HEADER_ALIASES = {
     "employee_no": "employee_no", "employee_id": "employee_no", "emp_no": "employee_no", "emp_id": "employee_no",
     "employee_code": "employee_no", "employee_number": "employee_no", "staff_no": "employee_no",
@@ -39,7 +41,6 @@ REQUIRED = ("employee_no", "full_name", "cnic", "work_email")
 MAX_EXTRA_COLUMNS = 20
 
 _EMPNO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$")
-_EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
 _PHONE = re.compile(r"^\+?[0-9][0-9 -]{6,18}[0-9]$")
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
@@ -149,7 +150,7 @@ def validate_row(  # noqa: C901 - ten independent field checks; splitting them w
     email = _text(raw.get("work_email")).lower()
     if not email:
         bucket("work_email").append("work_email is required")
-    elif len(email) > 254 or not _EMAIL.match(email):
+    elif not is_email(email):
         bucket("work_email").append("work_email is not a valid email address")
 
     mobile = _text(raw.get("mobile")) or None

@@ -256,7 +256,6 @@ def clean_description(text: str | None) -> str | None:
 
 # ---------------------------------------------------------------- the reference
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"        # no 0/O, 1/I/L: read out over the phone
-REFERENCE_RE = re.compile(r"^CLM-\d{4}-[A-HJKMNP-Z2-9]{8}$")
 
 
 def new_reference(year: int, pick: Callable[[str], str] = secrets.choice) -> str:

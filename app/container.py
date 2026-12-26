@@ -23,12 +23,14 @@ from app.domain.errors import ConfigError
 from app.domain.otp import OtpPolicy
 from app.domain.ports import Clock, EmployeeDirectory, Notifier, PasswordHasher, SamlAuthority, SpreadsheetReader, TokenCodec
 from app.repositories.unit_of_work import UnitOfWork
-from app.services.admin import AdminService
+from app.services.accounts import AccountService
 from app.services.applications import ApplicationService
+from app.services.audit_log import AuditLogService
 from app.services.auth import AuthService
 from app.services.catalogue import CatalogueService
 from app.services.catalogue_look import CatalogueLookService
 from app.services.claims import ClaimService
+from app.services.companies import CompanyService
 from app.services.dashboard import DashboardService
 from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
@@ -44,6 +46,7 @@ from app.services.policies import PolicyService
 from app.services.policy_cancellation import PolicyCancellationService
 from app.services.policy_history import EmployerPolicyHistory, InsurerPolicyHistory
 from app.services.policy_lifecycle import PolicyLifecycleService
+from app.services.portal_settings import PortalSettingsService
 from app.services.products import ProductService
 from app.services.securities import SecuritiesService
 from app.services.sso import SsoService
@@ -60,7 +63,10 @@ class Container:
     tokens: TokenCodec
     notifier: Notifier
     auth: AuthService
-    admin: AdminService
+    accounts: AccountService
+    companies: CompanyService
+    portal_settings: PortalSettingsService
+    audit_log: AuditLogService
     employees: EmployeeService
     notifications: NotificationService
     catalogue: CatalogueService
@@ -132,10 +138,12 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         errors=errors, health=HealthService(uow, clock, errors),
         settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
-        admin=AdminService(uow, clock, hasher, {"default_underwriting_email": settings.underwriting_email,
-                                                "default_claims_email": settings.claims_email,
-                                                "securities_email": settings.securities_email, "errors_email": settings.errors_email},
-                        settings.audit_full_verify_seconds),
+        accounts=AccountService(uow, clock, hasher),
+        companies=CompanyService(uow),
+        portal_settings=PortalSettingsService(uow, clock, {
+            "default_underwriting_email": settings.underwriting_email, "default_claims_email": settings.claims_email,
+            "securities_email": settings.securities_email, "errors_email": settings.errors_email}),
+        audit_log=AuditLogService(uow, clock, settings.audit_full_verify_seconds),
         employees=employees,
         notifications=NotificationService(uow, clock, notifier, errors, settings.email_senders),
         catalogue=catalogue,
