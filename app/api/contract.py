@@ -35,7 +35,7 @@ def E(method: str, path: str, summary: str, permission: P | None, scope: str, *,
 ENDPOINTS: tuple[Endpoint, ...] = (
     # ---- platform and authentication (weeks 1-2)
     E("GET", "/api/health", "Liveness check", None, "public", public=True, week=1),
-    E("GET", "/api/ready", "Readiness check: also asks the database", None, "public", public=True, week=1),
+    E("GET", "/api/ready", "Readiness check: the database answers and is up to date", None, "public", public=True, week=1),
     E("POST", "/api/auth/login", "Step 1: username and password; sends the email OTP, or signs in where codes are switched off", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/verify", "Step 2: verify the emailed OTP and receive the session token", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/resend", "Resend the OTP (rate limited)", None, "public", public=True, week=2),
@@ -154,6 +154,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("POST", "/api/errors", "Report a failure on the caller's screen (cleaned of personal data before it is kept)", P.PROFILE_READ_OWN, "self", week=7),
     E("GET", "/api/admin/errors", "Failures from the server and the browser, one line per fault", P.ERROR_READ, "global", week=7),
     E("POST", "/api/admin/errors/{report_id}/resolve", "Mark a fault as fixed (it reopens if it happens again)", P.ERROR_MANAGE, "global", week=7),
+    E("GET", "/api/admin/health", "Whether the database, email, scheduled jobs and error list are in order", P.ERROR_READ, "global", week=7),
     E("GET", "/api/admin/sign-in-codes", "Whether employees and staff are asked for an emailed sign-in code", P.SECURITY_MANAGE, "global", week=7),
     E("PUT", "/api/admin/sign-in-codes", "Switch the sign-in code on or off for employees and for staff", P.SECURITY_MANAGE, "global", week=7),
     E("GET", "/api/admin/hr-accounts", "Each company with the HR accounts that receive its payroll file", P.USER_READ, "global", week=7),

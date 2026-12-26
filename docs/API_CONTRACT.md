@@ -7,7 +7,7 @@
 | Week | Method | Path | Summary | Permission | Held by (fresh presets) | Scope | Idem |
 |---|---|---|---|---|---|---|---|
 | 1 | GET | `/api/health` | Liveness check | public | anyone | public |  |
-| 1 | GET | `/api/ready` | Readiness check: also asks the database | public | anyone | public |  |
+| 1 | GET | `/api/ready` | Readiness check: the database answers and is up to date | public | anyone | public |  |
 | 2 | GET | `/api/admin/audit` | Audit log with chain verification | `audit.read` | group_admin, super_admin | global |  |
 | 2 | GET | `/api/admin/companies` | List companies | `company.read` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/companies` | Create a company | `company.manage` | super_admin | global |  |
@@ -103,6 +103,7 @@
 | 6 | PATCH | `/api/me/preferences` | Save own choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/admin/errors` | Failures from the server and the browser, one line per fault | `error.read` | super_admin | global |  |
 | 7 | POST | `/api/admin/errors/{report_id}/resolve` | Mark a fault as fixed (it reopens if it happens again) | `error.manage` | super_admin | global |  |
+| 7 | GET | `/api/admin/health` | Whether the database, email, scheduled jobs and error list are in order | `error.read` | super_admin | global |  |
 | 7 | GET | `/api/admin/hr-accounts` | Each company with the HR accounts that receive its payroll file | `user.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/mailboxes` | The default underwriting and claims mailboxes and the IGI Securities contact | `integration.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/mailboxes` | Set those mailboxes (empty switches an alert off) | `integration.manage` | group_admin, super_admin | global |  |

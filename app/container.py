@@ -35,6 +35,7 @@ from app.services.dependents import DependentService
 from app.services.directory_sync import DirectorySyncService
 from app.services.employees import EmployeeService
 from app.services.error_tracking import ErrorTracker
+from app.services.health import HealthService
 from app.services.notifications import NotificationService
 from app.services.payroll import PayrollService
 from app.services.payroll_schedule import PayrollScheduleService
@@ -81,6 +82,7 @@ class Container:
     insurer_history: InsurerPolicyHistory
     employer_history: EmployerPolicyHistory
     errors: ErrorTracker
+    health: HealthService
     sso: SsoService | None = None
     directory_sync: DirectorySyncService | None = None
 
@@ -127,7 +129,8 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     errors = ErrorTracker(uow, clock, settings.errors_email)
     alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email, cipher)
     return Container(
-        errors=errors, settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
+        errors=errors, health=HealthService(uow, clock, errors),
+        settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
         admin=AdminService(uow, clock, hasher, {"default_underwriting_email": settings.underwriting_email,
                                                 "default_claims_email": settings.claims_email,

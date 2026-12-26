@@ -17,7 +17,7 @@ TENANT = {  # carry company_id NOT NULL
 GLOBAL = {  # identity, catalogue and system data, not owned by one company
     "companies", "persons", "dependents", "users", "otp_challenges", "providers", "system_settings", "sign_in_code_rules", "payroll_schedule", "payroll_sends", "user_privileges", "user_privilege_targets",
     "products", "plans", "plan_rates", "product_discounts", "product_categories", "product_icons", "idempotency_keys", "notifications_outbox",
-    "audit_log", "error_reports", "alembic_version", "sso_requests", "sso_codes", "directory_sync_runs",
+    "audit_log", "error_reports", "job_runs", "alembic_version", "sso_requests", "sso_codes", "directory_sync_runs",
 }
 
 
