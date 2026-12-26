@@ -103,6 +103,8 @@ def main() -> int:  # noqa: C901 - a linear script
     import psycopg2
     conn = psycopg2.connect(s.database_url)
     conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
     a, b, ids = seed(conn, c)
     tokens = {k: token_for(c, v[0] if isinstance(v, tuple) else v) for k, v in ids.items() if k != "lock"}
     H = {k: {"Authorization": f"Bearer {t}"} for k, t in tokens.items()}

@@ -38,7 +38,7 @@ class ProductService:
         scope = actor.provider_scope(Permission.PLAN_READ)
         if scope.provider_ids is not None and not scope.provider_ids:
             return []
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             discounts = uow.catalogue.discounts(self._clock.now().date())
             return [_view(p, discounts.get(p["id"], Decimal(0))) for p in uow.catalogue.products(provider_ids=scope.provider_ids)]
 

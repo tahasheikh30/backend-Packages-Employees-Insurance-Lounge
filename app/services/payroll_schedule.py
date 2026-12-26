@@ -28,7 +28,7 @@ class PayrollScheduleService:
     # ------------------------------------------------------------------ the schedule
     def get(self, actor: CurrentUser) -> dict[str, Any]:
         actor.require(Permission.INTEGRATION_READ)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             return self._view(uow.payroll_schedule.schedule())
 
     def save(self, actor: CurrentUser, *, enabled: bool, day: int, send_time: time) -> dict[str, Any]:
@@ -54,7 +54,7 @@ class PayrollScheduleService:
         """Queues the files that are due and not yet sent; returns how many companies got one. Each company is its own
         transaction, so one that fails does not hold back the others, and a company with no HR account or nothing to
         deduct is looked at again on the next run."""
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             schedule = uow.payroll_schedule.schedule()
             period = schedule.due_period(self._clock.now()) if schedule else None
             companies = uow.payroll_schedule.unsent_companies(period) if period else []

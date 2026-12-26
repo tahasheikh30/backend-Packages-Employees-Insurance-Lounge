@@ -213,7 +213,7 @@ class AdminService:
     # ------------------------------------------------------------------ emailed sign-in codes
     def get_sign_in_codes(self, actor: CurrentUser) -> dict[str, bool]:
         actor.require(Permission.SECURITY_MANAGE)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             return _sign_in_view(uow.sign_in_rules.code_required())
 
     def set_sign_in_codes(self, actor: CurrentUser, wanted: dict[AccountKind, bool]) -> dict[str, bool]:
@@ -233,7 +233,7 @@ class AdminService:
     def hr_accounts(self, actor: CurrentUser) -> list[dict[str, Any]]:
         """Every company with the accounts that receive its payroll file, so one with nobody stands out."""
         actor.require(Permission.USER_READ)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             accounts, sent = uow.payroll_schedule.hr_accounts(), uow.payroll_schedule.last_sent()
             keys = ("id", "username", "email", "is_active")
             return [{"id": c["id"], "name": c["name"], "is_active": c["is_active"],

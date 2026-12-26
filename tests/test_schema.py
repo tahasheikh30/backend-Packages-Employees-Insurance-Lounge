@@ -5,6 +5,7 @@ import psycopg2
 import pytest
 
 from tests import factories as f
+from tests.conftest import as_owner
 from tests.helpers import db_error
 
 # Every table must be classified. A new table fails this test until someone decides which kind it is.
@@ -32,6 +33,7 @@ def test_every_table_is_classified(conn, db_url):
 
 
 def test_tenant_tables_have_company_id_not_null_with_fk(conn):
+    as_owner(conn)
     for table in TENANT:
         col = rows(conn, "SELECT is_nullable FROM information_schema.columns WHERE table_name=%s AND column_name='company_id'", (table,))
         assert col and col[0][0] == "NO", f"{table}.company_id missing or nullable"

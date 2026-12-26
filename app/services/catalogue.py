@@ -105,7 +105,7 @@ class CatalogueService:
 
     def products(self) -> list[dict[str, Any]]:
         today = self._clock.now().date()
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             plans = uow.catalogue.plans(only_current=True, today=today)
             discounts = uow.catalogue.discounts(today)
             out: dict[UUID, dict[str, Any]] = {}
@@ -131,7 +131,7 @@ class CatalogueService:
             return sorted(out.values(), key=lambda x: x["name"])
 
     def icons(self) -> dict[str, str]:
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             return {i["code"]: i["path"] for i in uow.catalogue.icons()}
 
     def product(self, product_id: UUID) -> dict[str, Any]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from alembic import context
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 config = context.config
 
@@ -22,6 +22,8 @@ def run_migrations_online() -> None:
         with engine.connect() as connection:
             context.configure(connection=connection, target_metadata=None)
             with context.begin_transaction():
+                # A migration that changes rows must see them all, whatever the row level security policies say.
+                connection.execute(text("SELECT set_config('app.access', 'all', true)"))
                 context.run_migrations()
     finally:
         engine.dispose()

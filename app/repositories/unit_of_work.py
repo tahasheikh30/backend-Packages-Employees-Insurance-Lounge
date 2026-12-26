@@ -8,6 +8,7 @@ from types import TracebackType
 from typing import Any
 
 from app.core.database import Database
+from app.domain import row_access
 from app.repositories.applications import ApplicationRepository
 from app.repositories.audit import AuditRepository
 from app.repositories.catalogue import CatalogueRepository
@@ -25,6 +26,7 @@ from app.repositories.payroll import PayrollRepository
 from app.repositories.payroll_schedule import PayrollScheduleRepository
 from app.repositories.policies import PolicyRepository
 from app.repositories.policy_history import PolicyHistoryRepository
+from app.repositories.row_access import apply_row_access
 from app.repositories.securities import SecuritiesRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.sign_in_rules import SignInRuleRepository
@@ -36,17 +38,15 @@ class UnitOfWork:
     def __init__(self, db: Database) -> None:
         self._db = db
         self._conn: Any = None
-        self._read_only = False
-
-    def reading(self) -> UnitOfWork:
-        """For a use case that writes nothing: `with self._uow().reading() as uow`. No transaction, so half the round trips.
-        A write made here would be kept even if a later step failed, so never use it around one."""
-        self._read_only = True
-        return self
 
     def __enter__(self) -> UnitOfWork:
-        self._conn = self._db.acquire(read_only=self._read_only)
+        self._conn = self._db.acquire()
         c = self._conn
+        try:
+            apply_row_access(c, row_access.current())
+        except BaseException:
+            self._db.release(c)
+            raise
         self.users, self.otp, self.audit = UserRepository(c), OtpRepository(c), AuditRepository(c)
         self.companies, self.employments, self.outbox = CompanyRepository(c), EmploymentRepository(c), OutboxRepository(c)
         self.catalogue, self.dependents = CatalogueRepository(c), DependentRepository(c)

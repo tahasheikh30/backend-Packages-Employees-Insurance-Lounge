@@ -23,6 +23,9 @@ Baseline: `migrations/sql/0001_baseline.sql` (revision `0001`). Revision `0002` 
 ## Tenancy guarantee
 Children reference parents with a composite key `(parent_id, company_id)`, so a row can never point to a parent of another company, even if application code forgets a check. `tests/test_tenancy_db.py` proves this for every relationship.
 
+## Row level security
+Forced on every table holding employees' data (migration 0031), so it binds the table owner too. The app sets `app.access`, `app.person_id` and `app.company_ids` per transaction; `tests/test_row_level_security.py` lists the tables and proves the limits. By hand in `psql`, run `SET app.access = 'all';` first or those tables look empty.
+
 ## System tables
 `idempotency_keys` (per user), `notifications_outbox` (emails are queued in the same transaction as the business change), `audit_log` (append-only; UPDATE, DELETE and TRUNCATE blocked by triggers; hash chain).
 

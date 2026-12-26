@@ -6,6 +6,7 @@ import pytest
 
 from app.domain.privileges import Preset
 from tests import factories as f
+from tests.conftest import as_owner
 from tests.env import PASSWORD, Env
 
 
@@ -387,6 +388,7 @@ def test_audit_never_contains_secrets(s):
 
 
 def test_tampering_with_the_audit_log_is_detected(s):
+    as_owner(s.env.conn)
     s.create(s.group)
     f.run(s.env.conn, "ALTER TABLE audit_log DISABLE TRIGGER audit_log_no_update")     # only a superuser could; rolled back after the test
     f.run(s.env.conn, "UPDATE audit_log SET action='nothing.happened' WHERE id=(SELECT min(id) FROM audit_log)")

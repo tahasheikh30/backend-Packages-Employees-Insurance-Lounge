@@ -52,7 +52,7 @@ class PolicyHistoryService(ABC):
     def search(self, actor: CurrentUser, search: PolicySearch, *, limit: int, offset: int) -> dict[str, Any]:
         actor.require(self.permission)
         reach = self._reach(actor)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             counts = uow.policy_history.count_by_status(reach, search)
             return json_object({
                 "total": counts.get(search.status, 0) if search.status else sum(counts.values()),
@@ -64,7 +64,7 @@ class PolicyHistoryService(ABC):
         """The companies and products to filter by."""
         actor.require(self.permission)
         reach = self._reach(actor)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             return json_object({"companies": uow.policy_history.companies(reach), "products": uow.policy_history.products(reach)})
 
     def get(self, actor: CurrentUser, policy_id: UUID) -> dict[str, Any]:

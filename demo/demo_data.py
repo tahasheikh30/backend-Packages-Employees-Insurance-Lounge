@@ -175,6 +175,8 @@ def main() -> None:
     c = build_container(Settings.from_env(os.environ))
     conn = psycopg2.connect(os.environ["DATABASE_URL"])
     try:
+        with conn.cursor() as cur:
+            cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
         try:
             load(conn, c.hasher)
         except NotADemoDatabase as exc:

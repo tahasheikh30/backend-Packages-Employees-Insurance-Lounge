@@ -161,6 +161,8 @@ def main() -> int:
     conn = psycopg2.connect(s.database_url)
     conn.autocommit = True
     with conn.cursor() as cur:
+        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
+    with conn.cursor() as cur:
         cur.execute(SEED, {"n": args.users, "hash": PASSWORD_HASH})
         cur.execute("ANALYZE")
         cur.execute("SELECT id FROM users WHERE username LIKE 'sim%%' ORDER BY username LIMIT %s", (args.users,))
