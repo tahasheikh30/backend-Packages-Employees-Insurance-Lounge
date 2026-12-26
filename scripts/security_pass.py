@@ -75,6 +75,10 @@ def seed(conn, c, prefix: str = "sp"):
     return a, b, ids
 
 
+# These end the token that called them, so the matrix cannot use them; section C exercises each.
+ENDS_SESSION = {"/api/auth/logout", "/api/auth/sessions/revoke-others"}
+
+
 def token_for(c, user_id) -> str:
     with UnitOfWork(c.db) as uow:
         u = uow.users.get(user_id)
@@ -117,7 +121,7 @@ def main() -> int:  # noqa: C901 - a linear script
     bad: list[str] = []
     n = 0
     for e in ENDPOINTS:
-        if e.public or e.path == "/api/auth/logout":      # logout ends the token being tested; it is exercised in section C
+        if e.public or e.path in ENDS_SESSION:
             continue
         for rname, key in roles.items():
             for company in (a, b):
@@ -140,7 +144,7 @@ def main() -> int:  # noqa: C901 - a linear script
                     bad.append(f"{rname} {e.method} {path}: {st}, wanted 403")
                 elif key and allowed and not company_blocked and st in (401, 403):
                     bad.append(f"{rname} {e.method} {e.path}: {st} but the role holds the permission")
-    r.check(f"A. access matrix: {n} requests over {len([e for e in ENDPOINTS if not e.public and e.path != '/api/auth/logout'])} protected endpoints (logout is tested in C)", not bad, "; ".join(bad[:5]))
+    r.check(f"A. access matrix: {n} requests over {len([e for e in ENDPOINTS if not e.public and e.path not in ENDS_SESSION])} protected endpoints (session-ending ones are tested in C)", not bad, "; ".join(bad[:5]))
 
     # ---------------------------------------------------------------- B. cross-company data
     emp_b_id = ids["emp_b"][1]
@@ -189,6 +193,13 @@ def main() -> int:  # noqa: C901 - a linear script
     time.sleep(1.1)
     http.post("/api/auth/logout", headers=lo_token)
     r.check("C. a token is dead after logout", http.get("/api/me", headers=lo_token).status_code == 401)
+    r.check("C. signing out other devices without a token is refused", http.post("/api/auth/sessions/revoke-others").status_code == 401)
+    old = {"Authorization": f"Bearer {token_for(c, ids['uw'])}"}
+    time.sleep(1.1)
+    fresh = http.post("/api/auth/sessions/revoke-others", headers=old)
+    r.check("C. signing out other devices kills the older token", http.get("/api/me", headers=old).status_code == 401)
+    r.check("C. and the fresh token it returns works", fresh.status_code == 200 and http.get(
+        "/api/me", headers={"Authorization": f"Bearer {fresh.json().get('access_token')}"}).status_code == 200)
 
     # ---------------------------------------------------------------- D. headers
     probes = {"health": http.get("/api/health"), "401": http.get("/api/me"), "404": http.get("/api/nope"),
