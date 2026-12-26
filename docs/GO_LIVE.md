@@ -22,9 +22,10 @@ Three things stop them reaching production:
 2. **Create the tables.** `alembic upgrade head`. It enables the `pg_trgm` extension, which ships with PostgreSQL; on a managed database (Azure and others) allow that extension in the server settings first.
 3. **Real catalogue.** Load IGI's real providers, products and plans through the portal (Providers page, plans). Do not run `--illustrative`.
 4. **First administrator.** `python -m app.bootstrap --username <name> --email <address>`. It asks for the password twice at a hidden prompt and works only while no staff account exists. Further administrators, desk staff and HR users are created in the portal (Accounts).
-5. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.
-6. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
-7. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).
-8. **Capacity.** Set `WEB_CONCURRENCY` to about the number of CPU cores (the image defaults to 2). Keep `WEB_CONCURRENCY x DB_POOL_MAX` under the database's `max_connections`. Rate limits are counted per worker. See `docs/PERFORMANCE.md`, which has the server sizes and settings for 10,000 people, and why sign-in should then go through SAP.
-9. **Web server.** Put nginx in front with `deploy/nginx.conf` and `deploy/lounge-headers.conf` (HTTPS, security headers, the site itself, several application servers). Change the lines marked CHANGE. A CDN for the static files is optional: follow "CDN" in the frontend README.
-10. **Load test.** On a staging copy, run `scripts/simulate_users.py --users 10000` from another machine before the launch.
+5. **Scheduled jobs.** Add both to cron: `python -m app.maintain_policies` once a day, and `python -m app.send_payroll` every 15 minutes (it emails each company's HR its deduction file on the day and time set under "HR accounts" in the portal).
+6. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.
+7. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
+8. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).
+9. **Capacity.** Set `WEB_CONCURRENCY` to about the number of CPU cores (the image defaults to 2). Keep `WEB_CONCURRENCY x DB_POOL_MAX` under the database's `max_connections`. Rate limits are counted per worker. See `docs/PERFORMANCE.md`, which has the server sizes and settings for 10,000 people, and why sign-in should then go through SAP.
+10. **Web server.** Put nginx in front with `deploy/nginx.conf` and `deploy/lounge-headers.conf` (HTTPS, security headers, the site itself, several application servers). Change the lines marked CHANGE. A CDN for the static files is optional: follow "CDN" in the frontend README.
+11. **Load test.** On a staging copy, run `scripts/simulate_users.py --users 10000` from another machine before the launch.

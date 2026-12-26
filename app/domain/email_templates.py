@@ -93,6 +93,11 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
 
 
 def _render_week5(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None:
+    if template == "payroll_file":
+        return (f"Payroll deductions for {p['company']}, {p['month']}",
+                f"Attached is the deduction file for {p['company']} for {p['month']}, with {p['rows']} line(s).\n"
+                "It lists everything due this month, including deductions not yet approved. "
+                "Please check and approve them in the staff portal." + _FOOTER)
     """Policy, claims and securities emails. Nothing the employee wrote (claim description, pictures) goes in an email."""
     if template == "policy_renewal_due":
         return (f"Your {p['product']} policy ends in {p['days_left']} days",

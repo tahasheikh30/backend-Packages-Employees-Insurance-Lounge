@@ -25,6 +25,7 @@ ALLOWED = {
     "payroll.py": {"_META", "_FROM"},
     "directory_runs.py": {"_COLS"},                              # constant column list
     "dashboard.py": {"_APPLICATIONS", "_ANNUAL", "_POLICIES", "_BY_PRODUCT", "clause", "provider", "name"},   # `name` is one of two constant column expressions
+    "payroll_schedule.py": {"lock", "_HR"},                        # fixed clauses
     "policy_history.py": {"_COLS", "_DETAIL_COLS", "_FROM", "_FILTERED", "' AND '.join(where)", "order", "clause", "page"},   # `order` is one of two constants, `page` is built from these
     "unit_of_work.py": {"name", "self._sp"},                     # savepoint names built from a counter
 }

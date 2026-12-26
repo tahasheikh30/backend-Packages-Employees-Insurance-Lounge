@@ -74,14 +74,21 @@ class DeductionRepository(Repository):
         return len(rows), sum((Decimal(r["amount"]) for r in rows), Decimal(0))
 
     def approved_rows(self, scope: AccessScope, company_id: UUID, period: date) -> list[ExportRow]:
+        return self._export_rows(scope, company_id, period, ["approved"])
+
+    def due_rows(self, company_id: UUID, period: date) -> list[ExportRow]:
+        """Everything payroll has still to take that month, approved or not: what the scheduled email lists."""
+        return self._export_rows(AccessScope.everything(), company_id, period, ["scheduled", "approved"])
+
+    def _export_rows(self, scope: AccessScope, company_id: UUID, period: date, statuses: list[str]) -> list[ExportRow]:
         clause, params = scope_clause(scope, "dl.company_id")
         rows = self._all(
             "SELECT e.employee_no, p.full_name, e.department, pol.policy_number, pr.name AS product, pl.name AS plan, dl.period, dl.amount, c.name AS company "  # nosec B608
             "FROM deduction_lines dl JOIN employments e ON e.id=dl.employment_id AND e.company_id=dl.company_id JOIN persons p ON p.id=e.person_id "
             "JOIN policies pol ON pol.id=dl.policy_id AND pol.company_id=dl.company_id JOIN plans pl ON pl.id=pol.plan_id "
             "JOIN products pr ON pr.id=pl.product_id JOIN companies c ON c.id=dl.company_id "
-            f"WHERE {clause} AND dl.company_id=%s AND dl.period=%s AND dl.status='approved' ORDER BY e.employee_no, pol.policy_number, dl.id",
-            params + [company_id, period],
+            f"WHERE {clause} AND dl.company_id=%s AND dl.period=%s AND dl.status = ANY(%s) ORDER BY e.employee_no, pol.policy_number, dl.id",
+            params + [company_id, period, statuses],
         )
         return [
             ExportRow(

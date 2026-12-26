@@ -42,10 +42,12 @@ class ConsoleNotifier:
 
 class SmtpNotifier:
     def __init__(self, host: str, port: int, user: str, password: str, sender: str, cipher: FieldCipher | None = None,
-                 documents: Callable[[str], tuple[int, bytes | None]] | None = None) -> None:
+                 documents: Callable[[str], tuple[int, bytes | None]] | None = None,
+                 payroll_file: Callable[[str, str], bytes] | None = None) -> None:
         self._host, self._port, self._user, self._password, self._sender = host, port, user, password, sender
         self._cipher = cipher
         self._documents = documents       # request id -> (how many papers, a zip of them or None when too big)
+        self._payroll_file = payroll_file  # (company id, export id) -> the CSV
 
     def send(self, recipient: str, template: str, payload: Mapping[str, Any]) -> None:
         subject, body = render(template, payload)
@@ -62,10 +64,15 @@ class SmtpNotifier:
                 noun = "document" if count == 1 else "documents"
                 body += (f"\n\n{count} uploaded {noun} attached as a zip file." if archive
                          else f"\n\n{count} uploaded {noun} too large to attach. Open the request in the staff portal.")
+        sheet = None
+        if template == "payroll_file" and self._payroll_file:
+            sheet = self._payroll_file(str(payload["company_id"]), str(payload["export_id"]))
         short = str(payload.get("reference", ""))[:8]
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = self._sender, recipient, subject
         msg.set_content(body)
+        if sheet:
+            msg.add_attachment(sheet, maintype="text", subtype="csv", filename=str(payload["filename"]))
         if pdf:
             msg.add_attachment(pdf, maintype="application", subtype="pdf", filename=f"request-{short}.pdf")
         if archive:
