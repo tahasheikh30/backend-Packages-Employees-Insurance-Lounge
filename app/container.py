@@ -34,6 +34,7 @@ from app.services.deductions import DeductionService
 from app.services.dependents import DependentService
 from app.services.directory_sync import DirectorySyncService
 from app.services.employees import EmployeeService
+from app.services.error_tracking import ErrorTracker
 from app.services.notifications import NotificationService
 from app.services.payroll import PayrollService
 from app.services.payroll_schedule import PayrollScheduleService
@@ -79,6 +80,7 @@ class Container:
     dashboard: DashboardService
     insurer_history: InsurerPolicyHistory
     employer_history: EmployerPolicyHistory
+    errors: ErrorTracker
     sso: SsoService | None = None
     directory_sync: DirectorySyncService | None = None
 
@@ -122,16 +124,17 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     sso_on = saml is not None                    # employees sign in with SAP; staff keep password + OTP
     employees = EmployeeService(uow, clock, hasher, cipher, blind, reader or ExcelReader(), sso_only=sso_on)
     catalogue = CatalogueService(uow, clock, settings.catalogue_cache_seconds)
+    errors = ErrorTracker(uow, clock, settings.errors_email)
     alerts = StaffAlerts(settings.underwriting_email, settings.claims_email, settings.securities_email, cipher)
     return Container(
-        settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
+        errors=errors, settings=settings, db=db, clock=clock, hasher=hasher, tokens=tokens, notifier=notifier,
         auth=AuthService(uow, clock, hasher, tokens, policy, otp_key, sso_enforced=sso_on),
         admin=AdminService(uow, clock, hasher, {"default_underwriting_email": settings.underwriting_email,
                                                 "default_claims_email": settings.claims_email,
-                                                "securities_email": settings.securities_email},
+                                                "securities_email": settings.securities_email, "errors_email": settings.errors_email},
                         settings.audit_full_verify_seconds),
         employees=employees,
-        notifications=NotificationService(uow, clock, notifier, settings.email_senders),
+        notifications=NotificationService(uow, clock, notifier, errors, settings.email_senders),
         catalogue=catalogue,
         dependents=DependentService(uow, clock, cipher, blind),
         applications=ApplicationService(uow, clock, catalogue, alerts, cipher),

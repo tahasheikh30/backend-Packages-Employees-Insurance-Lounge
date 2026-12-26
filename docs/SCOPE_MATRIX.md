@@ -53,6 +53,8 @@ A write permission includes the matching read with the same scope. A person can 
 | `privilege.read` | privilege: read | none (grantable) |  |  |  | yes |  |  | yes |
 | `privilege.manage` | privilege: manage | none (grantable) | `privilege.read` |  |  | yes |  |  | yes |
 | `security.manage` | security: manage | none (grantable) |  |  |  |  |  |  | yes |
+| `error.read` | error: read | none (grantable) |  |  |  |  |  |  | yes |
+| `error.manage` | error: manage | none (grantable) | `error.read` |  |  |  |  |  | yes |
 
 ## Presets (starting points)
 

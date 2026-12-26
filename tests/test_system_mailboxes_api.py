@@ -37,7 +37,7 @@ def ask_for_a_securities_account(w: Claims, key: str):
 def test_the_screen_starts_from_what_the_environment_says(w):
     r = w.client.get(URL, headers=w.tok("root"))
     assert r.status_code == 200
-    assert r.json() == {"default_underwriting_email": ENV_UW, "default_claims_email": ENV_CL, "securities_email": ENV_SEC}
+    assert r.json() == {"default_underwriting_email": ENV_UW, "default_claims_email": ENV_CL, "securities_email": ENV_SEC, "errors_email": ""}
 
 
 def test_a_saved_securities_contact_replaces_the_environment_one(w):
@@ -58,7 +58,7 @@ def test_an_empty_value_switches_the_alert_off_even_when_the_environment_has_one
 def test_fields_left_out_are_kept(w):
     assert patch(w, securities_email=NEW_SEC).status_code == 200
     got = w.client.get(URL, headers=w.tok("root")).json()
-    assert got == {"default_underwriting_email": ENV_UW, "default_claims_email": ENV_CL, "securities_email": NEW_SEC}
+    assert got == {"default_underwriting_email": ENV_UW, "default_claims_email": ENV_CL, "securities_email": NEW_SEC, "errors_email": ""}
 
 
 def test_the_default_underwriting_and_claims_mailboxes_are_used_by_providers_without_their_own(w):
