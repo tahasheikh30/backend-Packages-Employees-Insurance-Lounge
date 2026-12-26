@@ -5,15 +5,17 @@ a plain function would be sent to a thread and back for a few microseconds of wo
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Request, Response
 
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import AppError, Forbidden, Unauthorized
 from app.domain.privileges import Permission
 from app.domain.row_access import RowAccess, bind
+from app.services.idempotency import CreateResult
 
 # A user who must change a temporary password may only do these until they have.
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/auth/password/change", "/api/auth/logout", "/api/me"}
@@ -29,6 +31,14 @@ class ServiceUnavailable(AppError):
 
 
 IdempotencyKey = Header(alias="Idempotency-Key", min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+def replay(response: Response, result: CreateResult) -> dict[str, Any]:
+    """Answer an idempotent request, saying so when the answer is the stored one from the first time."""
+    response.status_code = result.status_code
+    if result.replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    return result.body
 
 
 async def container(request: Request) -> Container:

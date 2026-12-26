@@ -7,11 +7,10 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Response, 
 from starlette.concurrency import run_in_threadpool
 
 from app.api import schemas as s
-from app.api.deps import IdempotencyKey, container, require, require_company
+from app.api.deps import IdempotencyKey, container, replay, require, require_company
+from app.api.files import read_upload
 from app.container import Container
-from app.core.spreadsheet import MAX_BYTES
 from app.domain.access import CurrentUser
-from app.domain.errors import ValidationFailed
 from app.domain.privileges import Permission
 
 router = APIRouter(prefix="/api", tags=["hr"])
@@ -59,22 +58,13 @@ def deactivate_employment(company_id: UUID, employment_id: UUID,
 async def upload_employments(company_id: UUID, bg: BackgroundTasks, file: UploadFile = File(...),
                              user: CurrentUser = Depends(require_company(Permission.EMPLOYMENT_MANAGE)),
                              c: Container = Depends(container)) -> dict[str, Any]:
-    content = await file.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
-        raise ValidationFailed("The file is larger than 10 MB")
+    content = await read_upload(file)
     out = await run_in_threadpool(c.employees.upload, user, company_id, file.filename or "upload.xlsx", content)
     bg.add_task(c.notifications.deliver_due, 200)
     return out
 
 
 # ---------------------------------------------------------------- enrollments, deductions and payroll files (week 4)
-def _replay(response: Response, result: Any) -> dict[str, Any]:
-    response.status_code = result.status_code
-    if result.replayed:
-        response.headers["Idempotent-Replayed"] = "true"
-    return result.body  # type: ignore[no-any-return]
-
-
 @router.get("/companies/{company_id}/enrollments")
 def list_enrollments(
     company_id: UUID,
@@ -109,7 +99,7 @@ def approve_deductions(
     user: CurrentUser = Depends(require_company(Permission.DEDUCTION_APPROVE)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    return _replay(response, c.deductions.approve_period(user, company_id, key=idempotency_key, period_text=body.period))
+    return replay(response, c.deductions.approve_period(user, company_id, key=idempotency_key, period_text=body.period))
 
 
 @router.post("/companies/{company_id}/deductions/reconcile")
@@ -122,7 +112,7 @@ def reconcile_deductions(
     c: Container = Depends(container),
 ) -> dict[str, Any]:
     rows = [r.model_dump() for r in body.results]
-    return _replay(response, c.deductions.reconcile(user, company_id, key=idempotency_key, period_text=body.period, rows=rows))
+    return replay(response, c.deductions.reconcile(user, company_id, key=idempotency_key, period_text=body.period, rows=rows))
 
 
 @router.get("/companies/{company_id}/payroll-formats")
@@ -168,7 +158,7 @@ def create_payroll_export(
     user: CurrentUser = Depends(require_company(Permission.PAYROLL_EXPORT)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    return _replay(
+    return replay(
         response, c.payroll.create_export(user, company_id, key=idempotency_key, period_text=body.period, format_id=body.format_id)
     )
 

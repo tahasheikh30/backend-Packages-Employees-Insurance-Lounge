@@ -12,22 +12,20 @@ Exit code 0 only when every check passed.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlparse
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import httpx  # noqa: E402
 import jwt  # noqa: E402
+from target import open_target  # noqa: E402
 
 from app.api.contract import ENDPOINTS  # noqa: E402
-from app.config import Settings  # noqa: E402
-from app.container import build_container  # noqa: E402
 from app.domain.privileges import Preset  # noqa: E402
 from app.repositories.unit_of_work import UnitOfWork  # noqa: E402
 from tests import factories as f  # noqa: E402
@@ -98,17 +96,7 @@ def main() -> int:  # noqa: C901 - a linear script
     ap.add_argument("--base-url", default="http://127.0.0.1:8000")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    s = Settings.from_env(os.environ)
-    name = urlparse(s.database_url).path.lstrip("/")
-    if "test" not in name and "scratch" not in name:
-        print(f"Refusing to run against database {name!r}: its name must contain 'test' or 'scratch'")
-        return 2
-    c = build_container(s)
-    import psycopg2
-    conn = psycopg2.connect(s.database_url)
-    conn.autocommit = True
-    with conn.cursor() as cur:
-        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
+    s, c, conn = open_target()
     a, b, ids = seed(conn, c)
     tokens = {k: token_for(c, v[0] if isinstance(v, tuple) else v) for k, v in ids.items() if k != "lock"}
     H = {k: {"Authorization": f"Bearer {t}"} for k, t in tokens.items()}
@@ -287,7 +275,7 @@ def main() -> int:  # noqa: C901 - a linear script
     total, bad_n = len(r.checks), len(r.failed)
     print(f"\n{total - bad_n}/{total} checks passed")
     if args.out:
-        lines = ["# Security pass result", "", f"Run against `{args.base_url}` on database `{name}`. {total - bad_n} of {total} checks passed.", "",
+        lines = ["# Security pass result", "", f"Run against `{args.base_url}` on database `{conn.info.dbname}`. {total - bad_n} of {total} checks passed.", "",
                  "| Result | Check |", "|---|---|"]
         lines += [f"| {'pass' if ok else '**FAIL**'} | {n_}{(' (' + d + ')') if d and not ok else ''} |" for n_, ok, d in r.checks]
         Path(args.out).write_text("\n".join(lines) + "\n")

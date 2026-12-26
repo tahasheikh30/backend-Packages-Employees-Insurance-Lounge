@@ -20,6 +20,8 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as cv
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, KeepTogether, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
+from app.domain.request_summary import NOT_ON_RECORD
+
 _ASSETS = Path(__file__).parent / "assets"
 _PACKAGES, _IGI = str(_ASSETS / "packages-logo.png"), str(_ASSETS / "igi-logo.png")
 
@@ -29,7 +31,6 @@ CARD, PALE = colors.HexColor("#F5F8FC"), colors.HexColor("#9DB4CF")
 W, H = A4
 MX = 18 * mm
 CW = W - 2 * MX
-NOT_ON_RECORD = "Not on record"
 
 PLAN, EMPLOYEE, IDENTITY, CONTACT, DETAILS, COVERED = (
     "Requested plan",

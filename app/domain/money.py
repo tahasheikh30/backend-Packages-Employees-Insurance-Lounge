@@ -54,3 +54,8 @@ class Money:
 
     def __str__(self) -> str:
         return f"Rs {self.amount:,.2f}"
+
+
+def money_text(value: Money | Decimal | int | str) -> str:
+    """An amount as the API sends it: "1250.00"."""
+    return f"{value.amount if isinstance(value, Money) else Decimal(value):.2f}"

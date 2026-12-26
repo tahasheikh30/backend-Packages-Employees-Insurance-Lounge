@@ -13,8 +13,8 @@ from openpyxl import load_workbook
 
 from app.domain.employee_master import canonical_header
 from app.domain.errors import ValidationFailed
+from app.domain.files import check_size
 
-MAX_BYTES = 10 * 1024 * 1024
 MAX_ENTRIES = 200
 MAX_UNCOMPRESSED = 100 * 1024 * 1024
 MAX_RATIO = 200
@@ -26,8 +26,7 @@ class ExcelReader:
     def read_rows(self, data: bytes) -> list[dict[str, Any]]:
         if not data:
             raise ValidationFailed("The file is empty")
-        if len(data) > MAX_BYTES:
-            raise ValidationFailed("The file is larger than 10 MB")
+        check_size(data)
         if not data.startswith(b"PK"):
             raise ValidationFailed("Upload an Excel .xlsx file")
         self._check_zip(data)

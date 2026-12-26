@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from decimal import Decimal
 from typing import Any, ClassVar
 from uuid import UUID
 
 from app.domain.access import AccessScope, CurrentUser, ProviderScope
 from app.domain.errors import NotFound
+from app.domain.money import money_text
 from app.domain.policy import PolicyStatus
 from app.domain.policy_search import PolicyReach, PolicySearch
 from app.domain.privileges import Permission
@@ -26,12 +26,8 @@ _LISTED = ("id", "status", "policy_number", "start_date", "end_date", "issued_at
            "employee_name", "employee_no", "department", "frequency", "premium_period", "members_count")
 
 
-def _money(value: Any) -> str:
-    return f"{Decimal(value):.2f}"
-
-
 def _listed(p: Row) -> Row:
-    return {**{k: p[k] for k in _LISTED}, "premium_net": _money(p["premium_net"]), "premium_charges": _money(p["premium_charges"]),
+    return {**{k: p[k] for k in _LISTED}, "premium_net": money_text(p["premium_net"]), "premium_charges": money_text(p["premium_charges"]),
             "cancellation_requested": p["cancellation_requested_at"] is not None and p["status"] == PolicyStatus.ACTIVE}
 
 
@@ -87,7 +83,7 @@ class PolicyHistoryService(ABC):
     @staticmethod
     def _instalments(uow: UnitOfWork, policy: Row) -> Row:
         i = uow.policy_history.instalments(policy["id"])
-        return {**i, "total": _money(i["total"]), "collected": _money(i["collected"])}
+        return {**i, "total": money_text(i["total"]), "collected": money_text(i["collected"])}
 
 
 class InsurerPolicyHistory(PolicyHistoryService):
@@ -100,7 +96,7 @@ class InsurerPolicyHistory(PolicyHistoryService):
         out: Row = {
             "application_id": policy["application_id"],
             "cancellation_reason": policy["cancellation_reason"],
-            "cancel_refund": None if policy["cancel_refund"] is None else _money(policy["cancel_refund"]),
+            "cancel_refund": None if policy["cancel_refund"] is None else money_text(policy["cancel_refund"]),
             "members": [{"full_name": m["full_name"], "relation": m["relation"] or "self"}
                         for m in uow.applications.members_for_review(policy["application_id"])],
         }

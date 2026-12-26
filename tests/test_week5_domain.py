@@ -9,7 +9,6 @@ import pytest
 
 from app.domain.claim import (
     CLAIM_TYPES,
-    MAX_DOCUMENT_BYTES,
     NOTE_REQUIRED,
     TRANSITIONS,
     ClaimStatus,
@@ -23,6 +22,7 @@ from app.domain.claim import (
     validate_incident_date,
 )
 from app.domain.errors import Conflict, ValidationFailed
+from app.domain.files import MAX_FILE_BYTES
 from app.domain.securities import inspect_picture
 from tests.helpers import CLAIM_REFERENCE
 
@@ -135,8 +135,8 @@ def test_anything_else_or_a_mismatched_type_is_refused(content, declared):
 
 
 def test_the_size_limit_is_ten_megabytes_exactly():
-    ok = PDF + b"0" * (MAX_DOCUMENT_BYTES - len(PDF))
-    assert inspect_document("big.pdf", "application/pdf", ok).size_bytes == MAX_DOCUMENT_BYTES
+    ok = PDF + b"0" * (MAX_FILE_BYTES - len(PDF))
+    assert inspect_document("big.pdf", "application/pdf", ok).size_bytes == MAX_FILE_BYTES
     with pytest.raises(ValidationFailed):
         inspect_document("big.pdf", "application/pdf", ok + b"0")
 

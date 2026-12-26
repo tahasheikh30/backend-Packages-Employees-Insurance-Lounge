@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import random
 import statistics
 import sys
@@ -24,10 +23,8 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import psycopg2  # noqa: E402
+from target import open_target, percentile  # noqa: E402
 
-from app.config import Settings  # noqa: E402
-from app.container import build_container  # noqa: E402
 from app.repositories.unit_of_work import UnitOfWork  # noqa: E402
 
 PAGE = ("/api/me", "/api/catalogue/products", "/api/policies")
@@ -136,10 +133,9 @@ async def run(base: str, users: int, think: float, ramp: float, seconds: float, 
                            for i in range(users)))
     took = time.monotonic() - started
     lat.sort()
-    q = lambda p: lat[min(len(lat) - 1, int(len(lat) * p))] if lat else 0.0  # noqa: E731
     bad = sum(n for c, n in status.items() if c != 200)
     print(f"{users} users, think {think:g}s, {took:.0f}s: {len(lat)} requests, {len(lat) / took:.0f}/s, failed {bad}")  # noqa: T201
-    print(f"latency ms: p50 {q(.5):.0f}  p95 {q(.95):.0f}  p99 {q(.99):.0f}  mean {statistics.fmean(lat) if lat else 0:.0f}")  # noqa: T201
+    print(f"latency ms: p50 {percentile(lat, .5):.0f}  p95 {percentile(lat, .95):.0f}  p99 {percentile(lat, .99):.0f}  mean {statistics.fmean(lat) if lat else 0:.0f}")  # noqa: T201
     print("status:", dict(status))  # noqa: T201
     return 1 if bad else 0
 
@@ -152,16 +148,7 @@ def main() -> int:
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--ramp", type=float, default=None, help="seconds over which people arrive (default: the think time)")
     args = ap.parse_args()
-    s = Settings.from_env(os.environ)
-    name = urlparse(s.database_url).path.lstrip("/")
-    if "test" not in name and "scratch" not in name:
-        print(f"Refusing to run against database {name!r}")  # noqa: T201
-        return 2
-    c = build_container(s)
-    conn = psycopg2.connect(s.database_url)
-    conn.autocommit = True
-    with conn.cursor() as cur:
-        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
+    _, c, conn = open_target()
     with conn.cursor() as cur:
         cur.execute(SEED, {"n": args.users, "hash": PASSWORD_HASH})
         cur.execute("ANALYZE")

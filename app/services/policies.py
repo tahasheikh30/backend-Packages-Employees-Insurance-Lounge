@@ -11,7 +11,7 @@ from uuid import UUID
 
 from app.domain.access import AccessScope, CurrentUser
 from app.domain.claim import CLAIM_TYPES, claim_forms
-from app.domain.errors import Conflict, Forbidden, NotFound
+from app.domain.errors import Conflict, NotFound
 from app.domain.policy import PolicyStatus, renewable
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
@@ -101,9 +101,7 @@ class PolicyService:
     @staticmethod
     def _person(actor: CurrentUser, permission: Permission = Permission.POLICY_READ_OWN) -> UUID:
         actor.require(permission)
-        if actor.person_id is None:
-            raise Forbidden("Only employees have a policy wallet")
-        return actor.person_id
+        return actor.require_person("Only employees have a policy wallet")
 
     @staticmethod
     def _card(p: dict[str, Any], members: Rows) -> dict[str, Any]:

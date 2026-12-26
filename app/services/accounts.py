@@ -1,7 +1,6 @@
 """Accounts and what each may do. Whoever holds the permission manages accounts and hands out privileges, never more than they hold."""
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -9,7 +8,7 @@ from uuid import UUID
 from app.domain.access import CurrentUser
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.passwords import generate_temporary_password
-from app.domain.people import is_email
+from app.domain.people import clean_email, clean_username
 from app.domain.ports import Clock, PasswordHasher
 from app.domain.privileges import (
     DIMENSION,
@@ -29,8 +28,6 @@ from app.domain.privileges import (
 from app.domain.records import UserRecord
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
-
-USERNAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._@-]{2,79}$")
 
 
 def _view(u: dict[str, Any]) -> dict[str, Any]:
@@ -84,11 +81,7 @@ class AccountService:
         grants = preset_grants(preset, company_ids, provider_ids) if preset is not None else (privileges or [])
         check_shape(grants)
         self._check_can_grant(actor, grants)
-        username, email = username.strip().lower(), email.strip().lower()
-        if not USERNAME_PATTERN.match(username):
-            raise ValidationFailed("Username must be 3 to 80 characters: letters, digits and . _ @ -")
-        if not is_email(email):
-            raise ValidationFailed("Email is not valid")
+        username, email = clean_username(username), clean_email(email)
         temp = generate_temporary_password()
         with self._uow() as uow:
             now = self._clock.now()
@@ -110,9 +103,7 @@ class AccountService:
             uow.users.lock_privilege_managers()
             target = self._target(uow, actor, user_id)
             if email is not None:
-                email = email.strip().lower()
-                if not is_email(email):
-                    raise ValidationFailed("Email is not valid")
+                email = clean_email(email)
                 other = uow.users.find_by_email(email)
                 if other and other.id != user_id:
                     raise Conflict("That email is already in use")

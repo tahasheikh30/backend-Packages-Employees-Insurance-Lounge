@@ -18,6 +18,7 @@ from app.domain.privileges import Permission
 from app.domain.serialization import json_object
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
+from app.services.company_access import scope_for_company
 from app.services.idempotency import CreateResult, fingerprint, run_once
 
 
@@ -53,7 +54,7 @@ class PayrollService:
     def formats(self, actor: CurrentUser, company_id: UUID) -> list[dict[str, Any]]:
         actor.require(Permission.PAYROLL_FORMAT_READ)
         with self._uow() as uow:
-            self._scope(actor, uow, company_id, Permission.PAYROLL_FORMAT_READ)
+            scope_for_company(actor, uow, company_id, Permission.PAYROLL_FORMAT_READ)
             return [_format_view(f) for f in uow.payroll.formats(company_id)]
 
     def save_format(
@@ -63,7 +64,7 @@ class PayrollService:
         actor.require(Permission.PAYROLL_FORMAT_MANAGE)
         PayrollFormat.from_config(config)  # refuse a bad layout before touching the database
         with self._uow() as uow:
-            self._scope(actor, uow, company_id, Permission.PAYROLL_FORMAT_MANAGE)
+            scope_for_company(actor, uow, company_id, Permission.PAYROLL_FORMAT_MANAGE)
             owner = uow.payroll.owner_of(format_id)
             if owner is not None and owner != company_id:
                 raise Conflict("That format id is not available")
@@ -87,7 +88,7 @@ class PayrollService:
     def exports(self, actor: CurrentUser, company_id: UUID, *, limit: int, offset: int) -> dict[str, Any]:
         actor.require(Permission.PAYROLL_EXPORT)
         with self._uow() as uow:
-            self._scope(actor, uow, company_id, Permission.PAYROLL_EXPORT)
+            scope_for_company(actor, uow, company_id, Permission.PAYROLL_EXPORT)
             rows, total = uow.payroll.exports(company_id, limit=limit, offset=offset)
             return {"total": total, "items": [_export_view(r) for r in rows]}
 
@@ -98,7 +99,7 @@ class PayrollService:
         with self._uow() as uow:
 
             def work() -> dict[str, Any]:
-                scope = self._scope(actor, uow, company_id, Permission.PAYROLL_EXPORT)
+                scope = scope_for_company(actor, uow, company_id, Permission.PAYROLL_EXPORT)
                 fmt = uow.payroll.format(company_id, format_id)
                 if fmt is None:
                     raise NotFound("Format not found")
@@ -141,17 +142,10 @@ class PayrollService:
     def download(self, actor: CurrentUser, company_id: UUID, export_id: UUID) -> tuple[str, bytes]:
         actor.require(Permission.PAYROLL_EXPORT)
         with self._uow() as uow:
-            self._scope(actor, uow, company_id, Permission.PAYROLL_EXPORT)
+            scope_for_company(actor, uow, company_id, Permission.PAYROLL_EXPORT)
             meta = uow.payroll.meta(company_id, export_id)
             content = uow.payroll.content(company_id, export_id)
             if meta is None or content is None:
                 raise NotFound("File not found")  # also the answer for another company's file
             audit.record(uow, actor, "payroll_export.downloaded", company_id=company_id, entity_type="payroll_export", entity_id=export_id)
             return filename(meta), content
-
-    @staticmethod
-    def _scope(actor: CurrentUser, uow: UnitOfWork, company_id: UUID, permission: Permission) -> Any:
-        scope = actor.company_scope(permission).narrow(company_id)
-        if actor.company_scope(permission).is_unrestricted and uow.companies.get(company_id) is None:
-            raise NotFound("Company not found")
-        return scope

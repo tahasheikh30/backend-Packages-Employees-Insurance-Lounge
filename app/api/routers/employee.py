@@ -9,7 +9,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Requ
 from starlette.concurrency import run_in_threadpool
 
 from app.api import schemas as s
-from app.api.deps import IdempotencyKey, container, require
+from app.api.deps import IdempotencyKey, container, replay, require
+from app.api.files import read_upload
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import ValidationFailed
@@ -128,9 +129,7 @@ async def add_application_document(
     user: CurrentUser = Depends(require(Permission.APPLICATION_CREATE_OWN)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    content = await file.read(MAX_DOCUMENT_BYTES + 1)
-    if len(content) > MAX_DOCUMENT_BYTES:
-        raise ValidationFailed("The file is larger than 10 MB")
+    content = await read_upload(file)
     return await run_in_threadpool(
         c.applications.add_document, user, application_id, kind, filename=file.filename, declared_type=file.content_type, content=content
     )
@@ -220,7 +219,7 @@ def request_cancellation(
 ) -> dict[str, Any]:
     result = c.policies.request_cancellation(user, policy_id, body.reason, key=idempotency_key)
     bg.add_task(c.notifications.deliver_due)
-    return _replay(response, result)
+    return replay(response, result)
 
 
 @router.post("/policies/{policy_id}/renewal-request", status_code=201)
@@ -234,7 +233,7 @@ def request_renewal(
 ) -> dict[str, Any]:
     result = c.policies.request_renewal(user, policy_id, key=idempotency_key)
     bg.add_task(c.notifications.deliver_due)
-    return _replay(response, result)
+    return replay(response, result)
 
 
 @router.get("/policies/{policy_id}")
@@ -245,16 +244,6 @@ def get_policy(
 
 
 # ---------------------------------------------------------------- claims and securities requests (week 5)
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
-
-
-def _replay(response: Response, result: Any) -> dict[str, Any]:
-    response.status_code = result.status_code
-    if result.replayed:
-        response.headers["Idempotent-Replayed"] = "true"
-    return result.body  # type: ignore[no-any-return]
-
-
 @router.post("/claims", status_code=201)
 def create_claim(
     body: s.ClaimIn,
@@ -269,7 +258,7 @@ def create_claim(
         description=body.description, amount_claimed=body.amount_claimed, details=body.details,
     )
     bg.add_task(c.notifications.deliver_due)
-    return _replay(response, result)
+    return replay(response, result)
 
 
 @router.get("/claims")
@@ -297,9 +286,7 @@ async def add_claim_document(
     user: CurrentUser = Depends(require(Permission.CLAIM_CREATE_OWN)),
     c: Container = Depends(container),
 ) -> dict[str, Any]:
-    content = await file.read(MAX_DOCUMENT_BYTES + 1)
-    if len(content) > MAX_DOCUMENT_BYTES:
-        raise ValidationFailed("The file is larger than 10 MB")
+    content = await read_upload(file)
     return await run_in_threadpool(
         c.claims.add_document, user, claim_id, filename=file.filename, declared_type=file.content_type, content=content,
         kind=kind
@@ -328,13 +315,10 @@ async def request_securities_account(
         raise ValidationFailed("Only the three pictures are asked for here")
     pictures: dict[str, Picture] = {}
     for kind, upload in (("cnic_front", cnic_front), ("cnic_back", cnic_back), ("cheque_leaf", cheque_leaf)):
-        content = await upload.read(MAX_DOCUMENT_BYTES + 1)
-        if len(content) > MAX_DOCUMENT_BYTES:
-            raise ValidationFailed("A picture is larger than 10 MB")
-        pictures[kind] = Picture(upload.filename, upload.content_type, content)
+        pictures[kind] = Picture(upload.filename, upload.content_type, await read_upload(upload, "A picture"))
     result = await run_in_threadpool(c.securities.request, user, key=idempotency_key, pictures=pictures, employment_id=employment_id)
     bg.add_task(c.notifications.deliver_due)
-    return _replay(response, result)
+    return replay(response, result)
 
 
 @router.get("/securities-requests")
