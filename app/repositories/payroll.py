@@ -70,6 +70,15 @@ class PayrollRepository(Repository):
             (company_id, format_id, period, user_id, row_count, total, content, sha256, now),
         )
 
+    def add_standard_format(self, company_id: UUID, config: dict[str, Any]) -> UUID:
+        """For a company that has no layout of its own yet."""
+        return self._value(
+            UUID,
+            "INSERT INTO payroll_export_formats (company_id, code, name, config) VALUES (%s,'auto','Standard CSV',%s) "
+            "ON CONFLICT (company_id, code) DO UPDATE SET is_active=true, config=EXCLUDED.config RETURNING id",
+            (company_id, json.dumps(config)),
+        )
+
     def meta(self, company_id: UUID, export_id: UUID) -> dict[str, Any] | None:
         return self._one(f"SELECT {_META} {_FROM} WHERE x.company_id=%s AND x.id=%s", (company_id, export_id))
 

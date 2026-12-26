@@ -3,6 +3,7 @@ and booleans are strict (only true/false, never "yes" or 1)."""
 from __future__ import annotations
 
 from datetime import date
+from datetime import time as Time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -127,6 +128,14 @@ class SignInCodesIn(Body):
 
     employees: StrictBool
     staff: StrictBool
+
+
+class PayrollScheduleIn(Body):
+    """Pakistan time. The day stops at 28 so that every month has it."""
+
+    enabled: StrictBool
+    day: int = Field(ge=1, le=28)
+    time: Time
 
 
 class PrivilegeIn(Body):

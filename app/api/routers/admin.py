@@ -70,6 +70,24 @@ def set_sign_in_codes(body: s.SignInCodesIn, user: CurrentUser = Depends(require
     return c.admin.set_sign_in_codes(user, {AccountKind.EMPLOYEE: body.employees, AccountKind.STAFF: body.staff})
 
 
+@router.get("/hr-accounts")
+def hr_accounts(user: CurrentUser = Depends(require(Permission.USER_READ)), c: Container = Depends(container)) -> list[dict[str, Any]]:
+    return c.admin.hr_accounts(user)
+
+
+@router.get("/payroll-schedule")
+def get_payroll_schedule(user: CurrentUser = Depends(require(Permission.INTEGRATION_READ)),
+                         c: Container = Depends(container)) -> dict[str, Any]:
+    return c.payroll_schedule.get(user)
+
+
+@router.put("/payroll-schedule")
+def set_payroll_schedule(body: s.PayrollScheduleIn, user: CurrentUser = Depends(require(Permission.INTEGRATION_MANAGE)),
+                         c: Container = Depends(container)) -> dict[str, Any]:
+    send_time = body.time.replace(second=0, microsecond=0, tzinfo=None)
+    return c.payroll_schedule.save(user, enabled=body.enabled, day=body.day, send_time=send_time)
+
+
 @router.get("/users")
 def list_users(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=1_000_000),
                kind: Literal["staff", "employee"] | None = Query(default=None),

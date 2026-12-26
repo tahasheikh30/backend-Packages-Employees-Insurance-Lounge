@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from app.domain.access import CurrentUser
+from app.domain.access import AccessScope, CurrentUser
 from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from app.domain.passwords import generate_temporary_password
 from app.domain.ports import Clock, PasswordHasher
@@ -228,6 +228,18 @@ class AdminService:
                 states: dict[str, Any] = {kind.value: "on" if required else "off" for kind, required in changed.items()}
                 audit.record(uow, actor, "settings.sign_in_codes_changed", entity_type="sign_in_code_rules", **states)
             return _sign_in_view(uow.sign_in_rules.code_required())
+
+    # ------------------------------------------------------------------ each company's HR
+    def hr_accounts(self, actor: CurrentUser) -> list[dict[str, Any]]:
+        """Every company with the accounts that receive its payroll file, so one with nobody stands out."""
+        actor.require(Permission.USER_READ)
+        with self._uow().reading() as uow:
+            accounts, sent = uow.payroll_schedule.hr_accounts(), uow.payroll_schedule.last_sent()
+            keys = ("id", "username", "email", "is_active")
+            return [{"id": c["id"], "name": c["name"], "is_active": c["is_active"],
+                     "last_sent": f"{sent[c['id']]:%Y-%m}" if c["id"] in sent else None,
+                     "accounts": [{k: a[k] for k in keys} for a in accounts if a["company_id"] == c["id"]]}
+                    for c in uow.companies.list(AccessScope.everything())]
 
     # ------------------------------------------------------------------ privileges
     def get_privileges(self, actor: CurrentUser, user_id: UUID) -> dict[str, Any]:

@@ -35,6 +35,7 @@ from app.services.directory_sync import DirectorySyncService
 from app.services.employees import EmployeeService
 from app.services.notifications import NotificationService
 from app.services.payroll import PayrollService
+from app.services.payroll_schedule import PayrollScheduleService
 from app.services.plans import PlanService
 from app.services.policies import PolicyService
 from app.services.policy_cancellation import PolicyCancellationService
@@ -71,6 +72,7 @@ class Container:
     cancellations: PolicyCancellationService
     deductions: DeductionService
     payroll: PayrollService
+    payroll_schedule: PayrollScheduleService
     claims: ClaimService
     securities: SecuritiesService
     dashboard: DashboardService
@@ -102,7 +104,14 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         items = [(r["kind"], r["mime_type"], cipher.decrypt_bytes(bytes(r["content_enc"]), application_documents.CONTEXT)) for r in rows]
         return len(items), application_documents.bundle(items)
 
-    notifier = notifier or _notifier(settings, cipher, request_documents)
+    def payroll_file(company_id: str, export_id: str) -> bytes:
+        with uow() as u:
+            content = u.payroll.content(UUID(company_id), UUID(export_id))
+        if content is None:
+            raise LookupError("The payroll file is gone")       # the delivery is retried, never sent without its file
+        return content
+
+    notifier = notifier or _notifier(settings, cipher, request_documents, payroll_file)
 
     saml = saml or (Saml(settings.saml) if settings.saml else None)
     directory = directory or (SuccessFactorsDirectory(settings.successfactors, clock) if settings.successfactors else None)
@@ -131,6 +140,7 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
         cancellations=PolicyCancellationService(uow, clock),
         deductions=DeductionService(uow, clock),
         payroll=PayrollService(uow, clock),
+        payroll_schedule=PayrollScheduleService(uow, clock),
         claims=ClaimService(uow, clock, alerts),
         securities=SecuritiesService(uow, clock, cipher, alerts),
         dashboard=DashboardService(uow, clock),
@@ -141,7 +151,8 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
     )
 
 
-def _notifier(s: Settings, cipher: FieldCipher | None = None, documents: Callable[[str], tuple[int, bytes | None]] | None = None) -> Any:
+def _notifier(s: Settings, cipher: FieldCipher | None = None, documents: Callable[[str], tuple[int, bytes | None]] | None = None,
+              payroll_file: Callable[[str, str], bytes] | None = None) -> Any:
     if s.notifier == "console":
         return ConsoleNotifier()
-    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from, cipher, documents)
+    return SmtpNotifier(s.smtp_host, s.smtp_port, s.smtp_user, s.smtp_password, s.smtp_from, cipher, documents, payroll_file)

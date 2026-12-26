@@ -22,6 +22,7 @@ from app.repositories.idempotency import IdempotencyRepository
 from app.repositories.otp import OtpRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.payroll import PayrollRepository
+from app.repositories.payroll_schedule import PayrollScheduleRepository
 from app.repositories.policies import PolicyRepository
 from app.repositories.policy_history import PolicyHistoryRepository
 from app.repositories.securities import SecuritiesRepository
@@ -55,6 +56,7 @@ class UnitOfWork:
         self.sso, self.directory_runs = SsoRepository(c), DirectoryRunRepository(c)
         self.settings, self.dashboard, self.policy_history = SettingsRepository(c), DashboardRepository(c), PolicyHistoryRepository(c)
         self.sign_in_rules = SignInRuleRepository(c)
+        self.payroll_schedule = PayrollScheduleRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
