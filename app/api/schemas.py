@@ -69,11 +69,14 @@ class ChangePasswordIn(Body):
 
 
 class PreferencesIn(Body):
-    """Any of the display choices. At least one must be given."""
+    """Any of the account's choices. At least one must be given."""
     theme: Literal["system", "light", "dark"] | None = None
     density: Literal["comfortable", "compact"] | None = None
     text_size: Literal["normal", "large"] | None = None
     animations: StrictBool | None = None
+    email_request_updates: StrictBool | None = None
+    email_claim_updates: StrictBool | None = None
+    email_renewal_reminders: StrictBool | None = None
 
     def given(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)

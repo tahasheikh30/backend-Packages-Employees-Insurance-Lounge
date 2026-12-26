@@ -75,6 +75,18 @@ def logout(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)), c:
     return Response(status_code=204)
 
 
+@router.post("/auth/sessions/revoke-others")
+def sign_out_others(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
+                    c: Container = Depends(container)) -> dict[str, object]:
+    return _session(c.auth.sign_out_others(user.id))
+
+
+@router.get("/me/sign-ins")
+def my_sign_ins(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
+                c: Container = Depends(container)) -> list[dict[str, object]]:
+    return c.auth.recent_sign_ins(user.id)
+
+
 @router.get("/me")
 def me(user: CurrentUser = Depends(signed_in), c: Container = Depends(container)) -> dict[str, object]:
     user.require(Permission.PROFILE_READ_OWN)

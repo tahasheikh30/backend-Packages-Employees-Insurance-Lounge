@@ -5,13 +5,24 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from app.domain.notifications import opt_out_key
 from app.repositories.base import Repository
 
 
 class OutboxRepository(Repository):
-    def enqueue(self, recipient: str, template: str, payload: dict[str, Any], now: datetime) -> UUID:
+    def enqueue(self, recipient: str, template: str, payload: dict[str, Any], now: datetime) -> UUID | None:
+        """Queues the email, unless it is one the recipient may switch off and has."""
+        key = opt_out_key(template, payload)
+        if key and self._opted_out(recipient, key):
+            return None
         return self._value(UUID, "INSERT INTO notifications_outbox (recipient, template, payload, available_at) "
                             "VALUES (%s,%s,%s,%s) RETURNING id", (recipient, template, json.dumps(payload), now))
+
+    def _opted_out(self, recipient: str, key: str) -> bool:
+        """The address may be the account's own or the work address of any of the person's jobs."""
+        return bool(self._scalar(
+            "SELECT 1 FROM users u WHERE u.preferences ->> %s = 'false' AND (lower(u.email)=lower(%s) OR u.person_id IN "
+            "(SELECT e.person_id FROM employments e WHERE lower(e.work_email)=lower(%s)))", (key, recipient, recipient)))
 
     def claim_next(self, now: datetime, lease: timedelta) -> dict[str, Any] | None:
         """Takes the oldest email that is due and hides it from other senders for `lease`. The caller commits at once and sends

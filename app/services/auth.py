@@ -26,6 +26,7 @@ from app.services import audit
 
 GENERIC_LOGIN = "Invalid credentials, or the account is temporarily locked"
 GENERIC_CODE = "The code is invalid or has expired"
+SIGN_INS_SHOWN = 10
 LOCK_AFTER = 5
 LOCK_MINUTES = 15
 
@@ -34,6 +35,12 @@ LOCK_MINUTES = 15
 class SessionResult:
     token: str
     must_change_password: bool
+
+
+def _sign_in_method(details: dict[str, object]) -> str:
+    if details.get("method") == "sso":
+        return "sap"
+    return "code" if details.get("one_time_code") else "password"
 
 
 class AuthService:
@@ -148,6 +155,23 @@ class AuthService:
         with self._uow() as uow:
             uow.users.revoke_sessions(user_id, self._clock.now())
             audit.record(uow, user_id, "auth.logout", entity_type="user", entity_id=user_id)
+
+    def sign_out_others(self, user_id: UUID) -> SessionResult:
+        """Ends every session but the caller's, who is handed a fresh one."""
+        with self._uow() as uow:
+            now = self._clock.now()
+            user = uow.users.get(user_id, for_update=True)
+            if user is None or not user.is_active:
+                raise Unauthorized("Not allowed")
+            # A token made at or before the cut-off is refused, so the cut-off sits just before the new one.
+            uow.users.revoke_sessions(user_id, now - timedelta(milliseconds=1))
+            audit.record(uow, user_id, "auth.other_sessions_revoked", entity_type="user", entity_id=user_id)
+            return SessionResult(self._tokens.issue(user.id, user.fingerprint), user.must_change_password)
+
+    def recent_sign_ins(self, user_id: UUID) -> list[dict[str, object]]:
+        with self._uow() as uow:
+            rows = uow.audit.sign_ins(user_id, limit=SIGN_INS_SHOWN)
+        return [{"at": r["ts"], "method": _sign_in_method(r["details"])} for r in rows]
 
     def profile(self, user_id: UUID) -> dict[str, object]:
         with self._uow() as uow:
