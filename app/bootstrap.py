@@ -17,21 +17,16 @@ from app.config import Settings
 from app.container import Container, build_container
 from app.domain.errors import AppError, ConfigError, Conflict, ValidationFailed
 from app.domain.passwords import validate_new_password
-from app.domain.people import is_email
+from app.domain.people import clean_email, clean_username
 from app.domain.ports import Clock, PasswordHasher
 from app.domain.privileges import AccountKind, Preset, preset_grants
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
-from app.services.accounts import USERNAME_PATTERN
 
 
 def create_first_admin(uow_factory: Callable[[], UnitOfWork], hasher: PasswordHasher, clock: Clock, *,
                        username: str, email: str, password: str) -> UUID:
-    username, email = username.strip().lower(), email.strip().lower()
-    if not USERNAME_PATTERN.match(username):
-        raise ValidationFailed("Username must be 3 to 80 characters: letters, digits and . _ @ -")
-    if not is_email(email):
-        raise ValidationFailed("Email is not valid")
+    username, email = clean_username(username), clean_email(email)
     validate_new_password(password, username=username)
     with uow_factory() as uow:
         uow.users.lock_first_admin()

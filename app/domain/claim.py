@@ -15,6 +15,7 @@ from enum import StrEnum
 from pathlib import PurePath
 
 from app.domain.errors import Conflict, ValidationFailed
+from app.domain.files import check_size
 
 
 class ClaimStatus(StrEnum):
@@ -264,7 +265,6 @@ def new_reference(year: int, pick: Callable[[str], str] = secrets.choice) -> str
 
 
 # ---------------------------------------------------------------- documents
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_DOCUMENTS_PER_CLAIM = 10
 _SIGNATURES = ((b"%PDF-", "application/pdf", ".pdf"), (b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"))
 _DECLARED_ALIASES = {"image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg"}
@@ -296,8 +296,7 @@ def inspect_document(
     only checked for agreement), at most 10 MB, and no PDF with scripts or launch actions."""
     if not content:
         raise ValidationFailed("The file is empty")
-    if len(content) > MAX_DOCUMENT_BYTES:
-        raise ValidationFailed("The file is larger than 10 MB")
+    check_size(content)
     found = next(((mime, ext) for magic, mime, ext in _SIGNATURES if content.startswith(magic)), None)
     if found is None or (allowed is not None and found[0] not in allowed):
         raise ValidationFailed(f"Only {what} can be uploaded")

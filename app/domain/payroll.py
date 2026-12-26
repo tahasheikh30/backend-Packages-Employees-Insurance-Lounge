@@ -15,6 +15,7 @@ from datetime import date
 from typing import Any
 
 from app.domain.errors import ValidationFailed
+from app.domain.files import FORMULA_START
 from app.domain.money import Money
 
 FIELDS: dict[str, str] = {
@@ -31,7 +32,6 @@ FIELDS: dict[str, str] = {
 REQUIRED = ("employee_no", "amount")
 DELIMITERS = frozenset({",", ";", "|", "\t"})
 MAX_COLUMNS = 12
-_DANGEROUS_START = ("=", "+", "-", "@", "\t", "\r")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "delimiter": ",",
@@ -42,7 +42,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
 def neutralise(cell: str) -> str:
     """A leading = + - @ (or tab or carriage return) makes Excel read the cell as a formula; a quote defuses it."""
-    return "'" + cell if cell.startswith(_DANGEROUS_START) else cell
+    return "'" + cell if cell.startswith(FORMULA_START) else cell
 
 
 @dataclass(frozen=True)

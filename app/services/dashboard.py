@@ -10,13 +10,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from typing import Any, ClassVar
 
 from app.domain.access import AccessScope, CurrentUser, ProviderScope
 from app.domain.claim import OPEN as OPEN_CLAIMS
 from app.domain.claim import ClaimStatus
 from app.domain.deduction import add_months
+from app.domain.money import money_text
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
 from app.domain.records import Row, Rows
@@ -74,10 +74,6 @@ def _waiting(rows: Rows, statuses: tuple[str, ...], today: Today) -> Row:
     return {status: one(status) for status in statuses}
 
 
-def _money(value: Any) -> str:
-    return f"{Decimal(value):.2f}"
-
-
 def _days(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 
@@ -106,8 +102,10 @@ class RequestsSection(DashboardSection):
 def _policy_book(uow: UnitOfWork, companies: AccessScope, providers: ProviderScope, today: Today) -> Row:
     totals = uow.dashboard.policy_totals(companies, providers, today.day, today.day + timedelta(days=ENDING_SOON_DAYS))
     return {
-        **totals, "annual_premium": _money(totals["annual_premium"]),
-        "products": [{**r, "annual_premium": _money(r["annual_premium"])} for r in uow.dashboard.policies_by_product(companies, providers)],
+        **totals, "annual_premium": money_text(totals["annual_premium"]),
+        "products": [
+            {**r, "annual_premium": money_text(r["annual_premium"])} for r in uow.dashboard.policies_by_product(companies, providers)
+        ],
     }
 
 
@@ -130,7 +128,7 @@ class ClaimsSection(DashboardSection):
         return {
             "waiting": _waiting(uow.dashboard.claims_open(scope, self.WAITING), self.WAITING, today),
             "months": _monthly(months, reported=uow.dashboard.claims_reported(scope, months[0])),
-            "settled": settled["n"], "settled_amount": _money(settled["amount"]), "average_days": _days(settled["days"]),
+            "settled": settled["n"], "settled_amount": money_text(settled["amount"]), "average_days": _days(settled["days"]),
         }
 
 
@@ -157,7 +155,7 @@ class DeductionsSection(DashboardSection):
         months = today.months(PAYROLL_MONTHS_SHOWN)
         found: dict[str, dict[str, Row]] = {_key(m): {} for m in months}
         for r in uow.dashboard.deductions_by_month(actor.company_scope(self.permission), months[0], months[-1]):
-            found[r["month"]][r["status"]] = {"count": r["n"], "amount": _money(r["amount"])}
+            found[r["month"]][r["status"]] = {"count": r["n"], "amount": money_text(r["amount"])}
         return {"months": [{"month": month, "by_status": by_status} for month, by_status in found.items()]}
 
 

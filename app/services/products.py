@@ -36,7 +36,7 @@ class ProductService:
     # ------------------------------------------------------------------ reads
     def list(self, actor: CurrentUser) -> Rows:
         scope = actor.provider_scope(Permission.PLAN_READ)
-        if scope.provider_ids is not None and not scope.provider_ids:
+        if scope.is_empty:
             return []
         with self._uow() as uow:
             discounts = uow.catalogue.discounts(self._clock.now().date())
@@ -46,7 +46,7 @@ class ProductService:
         """Everything the staff screens offer as a choice, so none of it is written into the frontend."""
         scope = actor.provider_scope(Permission.PLAN_MANAGE)
         with self._uow() as uow:
-            providers = [] if scope.provider_ids is not None and not scope.provider_ids else uow.catalogue.providers(scope.provider_ids)
+            providers = [] if scope.is_empty else uow.catalogue.providers(scope.provider_ids)
             categories, icons = uow.catalogue.categories(), uow.catalogue.icons()
         return {
             "providers": [{"id": p["id"], "code": p["code"], "name": p["name"], "kind": p["kind"]} for p in providers],

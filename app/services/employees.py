@@ -7,7 +7,7 @@ from dataclasses import asdict
 from typing import Any
 from uuid import UUID
 
-from app.domain.access import AccessScope, CurrentUser
+from app.domain.access import CurrentUser
 from app.domain.employee_master import (
     EmployeeInput,
     RowError,
@@ -22,6 +22,7 @@ from app.domain.records import Rows
 from app.domain.row_access import unrestricted
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
+from app.services.company_access import scope_for_company
 
 CNIC_CONTEXT = "persons.cnic"
 PROFILE_CONTEXT = "persons.profile"
@@ -51,7 +52,7 @@ class EmployeeService:
              offset: int) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_READ)
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_READ)
+            scope = scope_for_company(actor, uow, company_id, Permission.EMPLOYMENT_READ)
             rows, total = uow.employments.list(scope, company_id=company_id, q=q, status=status, limit=limit, offset=offset)
             return {"total": total, "items": [self._view(r) for r in rows]}
 
@@ -91,7 +92,7 @@ class EmployeeService:
         data = self._validated(raw)
         with self._uow() as uow:
             now = self._clock.now()
-            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
+            scope = scope_for_company(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             try:
                 with uow.savepoint():
                     employment_id, _ = self._upsert(uow, company_id, data, now)
@@ -106,7 +107,7 @@ class EmployeeService:
     def update(self, actor: CurrentUser, company_id: UUID, employment_id: UUID, fields: Mapping[str, Any]) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         with self._uow() as uow:
-            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
+            scope = scope_for_company(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             row = uow.employments.get(scope, employment_id, company_id=company_id, for_update=True)
             if row is None:
                 raise NotFound("Employee not found")          # also the answer for another company's employee
@@ -131,7 +132,7 @@ class EmployeeService:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         with self._uow() as uow:
             now = self._clock.now()
-            scope = self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
+            scope = scope_for_company(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             row = uow.employments.get(scope, employment_id, company_id=company_id, for_update=True)
             if row is None:
                 raise NotFound("Employee not found")
@@ -154,7 +155,7 @@ class EmployeeService:
         rejected: list[RowError] = []
         with self._uow() as uow:
             now = self._clock.now()
-            self._scope(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
+            scope_for_company(actor, uow, company_id, Permission.EMPLOYMENT_MANAGE)
             today = now.date()
             for index, raw in enumerate(rows, start=2):               # row 1 is the heading
                 data, errors = validate_row(raw, index, today)
@@ -176,11 +177,6 @@ class EmployeeService:
                 "rejected_count": rejected_rows, "rejected": [asdict(r) for r in rejected[:MAX_REJECTED_SHOWN]]}
 
     # ------------------------------------------------------------------ internals
-    def _scope(self, actor: CurrentUser, uow: UnitOfWork, company_id: UUID, permission: Permission) -> AccessScope:
-        scope = actor.company_scope(permission).narrow(company_id)          # Forbidden if the company is not theirs
-        if actor.company_scope(permission).is_unrestricted and uow.companies.get(company_id) is None:
-            raise NotFound("Company not found")
-        return scope
 
     def _validated(self, raw: Mapping[str, Any]) -> EmployeeInput:
         data, errors = validate_row(raw, 1, self._clock.now().date())

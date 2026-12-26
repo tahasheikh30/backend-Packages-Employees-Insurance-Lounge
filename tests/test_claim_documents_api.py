@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.claim import MAX_DOCUMENT_BYTES
+from app.domain.files import MAX_FILE_BYTES
 from tests import factories as f
 from tests.env import Env
 from tests.w5 import JPEG, PDF, PNG, Claims
@@ -65,7 +65,7 @@ def test_a_file_name_cannot_carry_a_path_or_markup(w):
 
 def test_exactly_ten_megabytes_is_fine_and_one_byte_more_is_not(w):
     cid = w.filed("amna")
-    ok = PDF + b"0" * (MAX_DOCUMENT_BYTES - len(PDF))
+    ok = PDF + b"0" * (MAX_FILE_BYTES - len(PDF))
     assert w.upload("amna", cid, "big.pdf", ok).status_code == 201
     assert w.upload("amna", cid, "bigger.pdf", ok + b"0").status_code in (413, 422)
     assert w.count("SELECT count(*) FROM claim_documents") == 1

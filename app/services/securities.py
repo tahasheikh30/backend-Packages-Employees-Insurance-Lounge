@@ -77,10 +77,9 @@ class SecuritiesService:
         return json_object({"id": row["id"], "status": row["status"], "created_at": row["created_at"], "documents": docs})
 
     def list_own(self, actor: CurrentUser) -> list[dict[str, Any]]:
-        if actor.person_id is None:
-            raise Forbidden("Only employees can see securities requests")
+        person = actor.require_person("Only employees can see securities requests")
         with self._uow() as uow:
-            rows = uow.securities.list_for_person(actor.person_id)
+            rows = uow.securities.list_for_person(person)
             docs = uow.securities.documents_for([r["id"] for r in rows])
             return [json_object({**r, "documents": docs[r["id"]]}) for r in rows]
 

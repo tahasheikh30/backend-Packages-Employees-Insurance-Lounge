@@ -9,7 +9,7 @@ from uuid import UUID
 
 from app.domain.access import CurrentUser
 from app.domain.employee_master import masked_id
-from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.people import MAX_DEPENDENTS, MAX_PARENTS, check_dependent, clean_name, normalise_id_number
 from app.domain.ports import BlindIndexer, Clock, FieldEncryptor
 from app.repositories.unit_of_work import UnitOfWork
@@ -24,9 +24,7 @@ class DependentService:
 
     @staticmethod
     def _person(actor: CurrentUser) -> UUID:
-        if actor.person_id is None:
-            raise Forbidden("Only employees have dependents")
-        return actor.person_id
+        return actor.require_person("Only employees have dependents")
 
     @staticmethod
     def _view(d: dict[str, Any]) -> dict[str, Any]:
@@ -70,9 +68,7 @@ class DependentService:
     def update(self, actor: CurrentUser, dependent_id: UUID, raw: Mapping[str, Any]) -> dict[str, Any]:
         person = self._person(actor)
         with self._uow() as uow:
-            current = uow.dependents.get(person, dependent_id, for_update=True)
-            if current is None or not current["is_active"]:
-                raise NotFound("Dependent not found")
+            current = self._current(uow, person, dependent_id)
             fields: dict[str, Any] = {}
             if "full_name" in raw:
                 fields["full_name"] = clean_name(raw["full_name"])
@@ -91,13 +87,18 @@ class DependentService:
     def remove(self, actor: CurrentUser, dependent_id: UUID) -> None:
         person = self._person(actor)
         with self._uow() as uow:
-            current = uow.dependents.get(person, dependent_id, for_update=True)
-            if current is None or not current["is_active"]:
-                raise NotFound("Dependent not found")
+            self._current(uow, person, dependent_id)
             if uow.dependents.has_open_application(dependent_id):
                 raise Conflict("This person is covered by a request that is still open")
             uow.dependents.deactivate(dependent_id)
             audit.record(uow, actor, "dependent.removed", entity_type="dependent", entity_id=dependent_id)
+
+    @staticmethod
+    def _current(uow: UnitOfWork, person: UUID, dependent_id: UUID) -> dict[str, Any]:
+        found = uow.dependents.get(person, dependent_id, for_update=True)
+        if found is None or not found["is_active"]:
+            raise NotFound("Dependent not found")
+        return found
 
     def _id_fields(self, value: Any) -> tuple[bytes | None, bytes | None, str | None]:
         if value in (None, ""):

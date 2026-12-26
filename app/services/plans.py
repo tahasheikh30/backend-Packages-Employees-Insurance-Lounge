@@ -45,7 +45,7 @@ class PlanService:
 
     def list(self, actor: CurrentUser, *, product_id: UUID | None) -> Rows:
         scope = actor.provider_scope(Permission.PLAN_READ)
-        if scope.provider_ids is not None and not scope.provider_ids:
+        if scope.is_empty:
             return []
         with self._uow() as uow:
             plans = uow.catalogue.plans(

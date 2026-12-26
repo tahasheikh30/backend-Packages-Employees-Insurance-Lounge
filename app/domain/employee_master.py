@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from app.domain.files import FORMULA_START
 from app.domain.people import is_email
 
 _HEADER_ALIASES = {
@@ -42,7 +43,6 @@ MAX_EXTRA_COLUMNS = 20
 
 _EMPNO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$")
 _PHONE = re.compile(r"^\+?[0-9][0-9 -]{6,18}[0-9]$")
-_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 def normalise_digits(value: str) -> str:
@@ -102,7 +102,7 @@ def _clean_label(value: str, name: str, errors: list[str], *, maxlen: int, requi
         errors.append(f"{name} is too long")
     if any(ord(c) < 32 or ord(c) == 127 for c in value):
         errors.append(f"{name} contains invalid characters")
-    if value.startswith(_FORMULA_START):
+    if value.startswith(FORMULA_START):
         errors.append(f"{name} must not start with = + - or @")     # spreadsheet formula injection
     return value
 

@@ -72,6 +72,10 @@ class ProviderScope:
     def is_unrestricted(self) -> bool:
         return self.provider_ids is None
 
+    @property
+    def is_empty(self) -> bool:
+        return self.provider_ids is not None and not self.provider_ids
+
     def includes(self, provider_id: UUID) -> bool:
         return self.provider_ids is None or provider_id in self.provider_ids
 
@@ -93,6 +97,12 @@ class CurrentUser:
     @property
     def is_staff(self) -> bool:
         return self.kind is AccountKind.STAFF
+
+    def require_person(self, otherwise: str) -> UUID:
+        """The person behind an employee account; staff accounts have none and get `otherwise` as the refusal."""
+        if self.person_id is None:
+            raise Forbidden(otherwise)
+        return self.person_id
 
     def grant_for(self, permission: Permission) -> Grant | None:
         return self.grants.get(permission) if self.is_active and self.is_staff else None

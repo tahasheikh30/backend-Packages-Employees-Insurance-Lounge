@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
 from app.api import schemas as s
 from app.api.deps import IdempotencyKey, container, require
+from app.api.files import document_response
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.privileges import Permission
@@ -122,12 +123,7 @@ def application_document(
     application_id: UUID, kind: str, user: CurrentUser = Depends(require(Permission.APPLICATION_READ)), c: Container = Depends(container)
 ) -> Response:
     meta, content = c.underwriting.read_document(user, application_id, kind)
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(meta["filename"]))[:100] or "document"
-    return Response(
-        content,
-        media_type=str(meta["mime_type"]),
-        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-    )
+    return document_response(meta, content)
 
 
 @router.post("/applications/{application_id}/start-review")
@@ -247,12 +243,7 @@ def claim_document(
     claim_id: UUID, document_id: UUID, user: CurrentUser = Depends(require(Permission.CLAIM_READ)), c: Container = Depends(container)
 ) -> Response:
     meta, content = c.claims.read_document(user, claim_id, document_id)
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(meta["filename"]))[:100] or "document"
-    return Response(
-        content,
-        media_type=str(meta["mime_type"]),
-        headers={"Content-Disposition": f'attachment; filename="{safe}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-    )
+    return document_response(meta, content)
 
 
 @router.post("/claims/death", status_code=201)

@@ -30,7 +30,7 @@ from app.domain.claim import (
     turnaround_days,
     validate_incident_date,
 )
-from app.domain.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from app.domain.errors import Conflict, NotFound, ValidationFailed
 from app.domain.policy import PolicyStatus
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
@@ -53,6 +53,10 @@ def _nominee(inputs: dict[str, Any] | None) -> dict[str, str] | None:
     """The nominee a term life policy named when it was requested (the name and relationship only; the CNIC stays with the application)."""
     name = (inputs or {}).get("beneficiary_name")
     return {"name": str(name), "relationship": str((inputs or {}).get("beneficiary_relationship", ""))} if name else None
+
+
+# What the employee and the claims desk both see of a claim, before their own fields.
+_LISTED = ("id", "reference", "status", "claim_type", "incident_date", "description", "review_note")
 
 
 class ClaimService:
@@ -281,21 +285,13 @@ class ClaimService:
 
     @staticmethod
     def _owner(actor: CurrentUser) -> tuple[UUID, AccessScope]:
-        if actor.person_id is None:
-            raise Forbidden("Only employees have claims")
-        return actor.person_id, actor.own_scope()
+        return actor.require_person("Only employees have claims"), actor.own_scope()
 
     @staticmethod
     def _view(uow: UnitOfWork, c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         docs = documents if documents is not None else uow.claims.documents_for([c["id"]])[c["id"]]
         return json_object({
-            "id": c["id"],
-            "reference": c["reference"],
-            "status": c["status"],
-            "claim_type": c["claim_type"],
-            "incident_date": c["incident_date"],
-            "description": c["description"],
-            "review_note": c["review_note"],
+            **{k: c[k] for k in _LISTED},
             **ClaimService._facts(c, docs),
             "policy": {
                 "id": c["policy_id"], "policy_number": c["policy_number"], "product": c["product_name"],
@@ -311,13 +307,7 @@ class ClaimService:
     @staticmethod
     def _item(c: dict[str, Any], documents: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         return json_object({
-            "id": c["id"],
-            "reference": c["reference"],
-            "status": c["status"],
-            "claim_type": c["claim_type"],
-            "incident_date": c["incident_date"],
-            "description": c["description"],
-            "review_note": c["review_note"],
+            **{k: c[k] for k in _LISTED},
             "policy_number": c["policy_number"],
             "product": c["product_name"],
             "plan": c["plan_name"],

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +14,7 @@ from app.domain.access import AccessScope, CurrentUser
 from app.domain.application import ApplicationStatus, ensure_transition
 from app.domain.deduction import first_deduction_period, schedule
 from app.domain.errors import Conflict, NotFound, ValidationFailed
-from app.domain.money import Money
+from app.domain.money import Money, money_text
 from app.domain.policy import PolicyStatus, ensure_policy_transition, validate_policy_number, validate_term
 from app.domain.ports import Clock
 from app.domain.privileges import Permission
@@ -28,10 +27,6 @@ from app.services.idempotency import CreateResult, fingerprint, run_once
 STATUSES = {s.value for s in ApplicationStatus}
 
 
-def _money(value: Any) -> str:
-    return f"{Decimal(value):.2f}"
-
-
 def policy_view(p: dict[str, Any]) -> dict[str, Any]:
     return json_object(
         {
@@ -41,8 +36,8 @@ def policy_view(p: dict[str, Any]) -> dict[str, Any]:
             "policy_number": p["policy_number"],
             "start_date": p["start_date"],
             "end_date": p["end_date"],
-            "premium_net": _money(p["premium_net"]),
-            "premium_charges": _money(p["premium_charges"]),
+            "premium_net": money_text(p["premium_net"]),
+            "premium_charges": money_text(p["premium_charges"]),
             "frequency": p["frequency"],
             "product": p["product_name"],
             "plan": p["plan_name"],
@@ -84,10 +79,10 @@ class UnderwritingService:
                     "product": a["product_name"],
                     "plan": a["plan_name"],
                     "category": a["category"],
-                    "premium_gross": _money(a["premium_gross"]),
+                    "premium_gross": money_text(a["premium_gross"]),
                     "discount_percent": f"{a['discount_percent']:.2f}",
-                    "premium_net": _money(a["premium_net"]),
-                    "premium_charges": _money(a["premium_charges"]),
+                    "premium_net": money_text(a["premium_net"]),
+                    "premium_charges": money_text(a["premium_charges"]),
                     "premium_period": a["premium_period"],
                     "frequency": a["frequency"],
                     "details": a["details"],
@@ -280,7 +275,7 @@ class UnderwritingService:
                 "company": r["company_name"],
                 "employee_name": r["employee_name"],
                 "employee_no": r["employee_no"],
-                "premium_net": _money(r["premium_net"]),
+                "premium_net": money_text(r["premium_net"]),
                 "frequency": r["frequency"],
                 "submitted_at": r["submitted_at"],
             }

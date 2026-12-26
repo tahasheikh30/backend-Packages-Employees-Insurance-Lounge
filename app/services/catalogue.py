@@ -12,9 +12,9 @@ from uuid import UUID
 
 from app.core.ttl_cache import CachedValue
 from app.domain.access import CurrentUser
-from app.domain.deduction import CONSENT_TEXT_VERSION
-from app.domain.errors import Forbidden, NotFound, ValidationFailed
-from app.domain.money import Money
+from app.domain.deduction import ALLOWED_FREQUENCIES, CONSENT_TEXT_VERSION, FREQUENCY_COUNT
+from app.domain.errors import NotFound, ValidationFailed
+from app.domain.money import Money, money_text
 from app.domain.people import age_on
 from app.domain.ports import Clock
 from app.domain.pricing import (
@@ -35,23 +35,16 @@ from app.domain.pricing import (
 from app.domain.serialization import json_safe
 from app.repositories.unit_of_work import UnitOfWork
 
-FREQUENCIES = {"monthly": 12, "quarterly": 4, "half_yearly": 2, "annual": 1}
-ALLOWED_FREQUENCIES = {"year": ("monthly", "quarterly", "half_yearly", "annual"), "month": ("monthly",), "trip": ("annual",)}
-
 
 def _json(data: Any) -> bytes:
     return json.dumps(json_safe(data), ensure_ascii=False, separators=(",", ":")).encode()
-
-
-def money_text(m: Money) -> str:
-    return f"{m.amount:.2f}"
 
 
 def instalment_options(period: str, net: Money) -> list[dict[str, Any]]:
     """What each payroll frequency would deduct each time (the first instalment carries any odd cents)."""
     out = []
     for freq in ALLOWED_FREQUENCIES[period]:
-        count = FREQUENCIES[freq] if period == "year" else 1
+        count = FREQUENCY_COUNT[freq] if period == "year" else 1
         parts = net.split(count)
         out.append({"frequency": freq, "count": count, "first_amount": money_text(parts[0]), "total": money_text(net)})
     return out
@@ -174,8 +167,7 @@ class CatalogueService:
         member_ids: Sequence[UUID],
         insured_dependent_id: UUID | None = None,
     ) -> Priced:
-        if actor.person_id is None:
-            raise Forbidden("Only employees can request a quote")
+        person = actor.require_person("Only employees can request a quote")
         today = self._clock.now().date()
         plan = uow.catalogue.plan(plan_id)
         if plan is None or not self._current(plan, today):
@@ -185,7 +177,7 @@ class CatalogueService:
         self._check_family_choice(plan["category"], terms, member_ids, insured_dependent_id)
         inputs = strategy.normalise(raw_inputs, terms)
         check_trip_start(inputs, today)
-        members, dependent_ids, insured_id = self._people(uow, actor.person_id, member_ids, insured_dependent_id, today)
+        members, dependent_ids, insured_id = self._people(uow, person, member_ids, insured_dependent_id, today)
         rates = [Rate(r["method"], dict(r["criteria"]), Decimal(r["amount"])) for r in uow.catalogue.rates(plan_id)]
         breakdown = strategy.price(rates, inputs, members, terms)
         discount = uow.catalogue.discount(plan["product_id"], today)

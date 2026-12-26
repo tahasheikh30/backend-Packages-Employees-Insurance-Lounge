@@ -9,23 +9,18 @@ The rate limiters would answer 429 under this load, so run the server with a hig
 from __future__ import annotations
 
 import argparse
-import os
 import statistics
 import sys
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import httpx  # noqa: E402
-import psycopg2  # noqa: E402
 from security_pass import seed, token_for  # noqa: E402
-
-from app.config import Settings  # noqa: E402
-from app.container import build_container  # noqa: E402
+from target import open_target, percentile  # noqa: E402
 
 
 def run_scenario(base: str, method: str, path: str, headers: dict, users: int, seconds: float, json_body=None,
@@ -58,9 +53,8 @@ def run_scenario(base: str, method: str, path: str, headers: dict, users: int, s
         t.join()
     took = time.monotonic() - started
     lat.sort()
-    q = lambda p: lat[min(len(lat) - 1, int(len(lat) * p))] if lat else 0.0  # noqa: E731
     return {"path": f"{method} {path}", "requests": len(lat), "rps": len(lat) / took, "errors": errors,
-            "p50": q(0.50), "p95": q(0.95), "p99": q(0.99), "mean": statistics.fmean(lat) if lat else 0.0}
+            "p50": percentile(lat, 0.50), "p95": percentile(lat, 0.95), "p99": percentile(lat, 0.99), "mean": statistics.fmean(lat) if lat else 0.0}
 
 
 def main() -> int:
@@ -72,16 +66,7 @@ def main() -> int:
     ap.add_argument("--p99-ms", type=float, default=1000)
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    s = Settings.from_env(os.environ)
-    name = urlparse(s.database_url).path.lstrip("/")
-    if "test" not in name and "scratch" not in name:
-        print(f"Refusing to run against database {name!r}")
-        return 2
-    c = build_container(s)
-    conn = psycopg2.connect(s.database_url)
-    conn.autocommit = True
-    with conn.cursor() as cur:
-        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
+    _, c, conn = open_target()
     a, _b, ids = seed(conn, c, prefix="ld")
     h = {k: {"Authorization": f"Bearer {token_for(c, v[0] if isinstance(v, tuple) else v)}"} for k, v in ids.items()}
     scenarios = [
