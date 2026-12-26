@@ -27,6 +27,10 @@ class AuditRepository(Repository):
                    "VALUES (%s,%s,%s,%s,%s,%s)",
                    (actor_id, company_id, action, entity_type, entity_id, json.dumps(details or {}, default=str)))
 
+    def sign_ins(self, user_id: UUID, *, limit: int) -> list[dict[str, Any]]:
+        return self._all("SELECT ts, details FROM audit_log WHERE actor_id=%s AND action='auth.login' ORDER BY id DESC LIMIT %s",
+                         (user_id, limit))
+
     def list(self, scope: AccessScope, *, limit: int, offset: int, action: str | None = None) -> list[dict[str, Any]]:
         """Entries for companies in scope, plus company-less (platform) entries for unrestricted scopes."""
         clause, params = scope_clause(scope, "company_id")

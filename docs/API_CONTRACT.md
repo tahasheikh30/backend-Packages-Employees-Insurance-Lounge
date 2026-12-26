@@ -99,8 +99,8 @@
 | 6 | GET | `/api/integrations/directory/runs` | Directory sync history | `integration.read` | group_admin, super_admin | global |  |
 | 6 | GET | `/api/integrations/directory/runs/{run_id}` | One directory sync run, with what was rejected and why | `integration.read` | group_admin, super_admin | global |  |
 | 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |
-| 6 | GET | `/api/me/preferences` | Own saved display choices (theme, density, text size, animations) | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
-| 6 | PATCH | `/api/me/preferences` | Save display choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 6 | GET | `/api/me/preferences` | Own saved choices: theme, density, text size, animations and optional emails | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 6 | PATCH | `/api/me/preferences` | Save own choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/admin/hr-accounts` | Each company with the HR accounts that receive its payroll file | `user.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/mailboxes` | The default underwriting and claims mailboxes and the IGI Securities contact | `integration.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/mailboxes` | Set those mailboxes (empty switches an alert off) | `integration.manage` | group_admin, super_admin | global |  |
@@ -115,10 +115,12 @@
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
 | 7 | POST | `/api/applications/{application_id}/documents-done` | Tell underwriting the papers are sent; it then gets the request email with a PDF and a zip of the papers (once) | `application.create_own` | employee | self |  |
 | 7 | POST | `/api/applications/{application_id}/documents/{kind}` | Send a paper or picture with a vehicle request (PDF/JPEG/PNG, 10 MB, stored encrypted) | `application.create_own` | employee | self |  |
+| 7 | POST | `/api/auth/sessions/revoke-others` | Sign out every other device and get a fresh session | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/dashboard` | Figures about the caller's own work, one section per permission held | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/hr/policies` | Search every policy of the caller's companies: who bought what, and what became of it | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 7 | GET | `/api/hr/policies/choices` | Companies and products to filter those policies by | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 7 | GET | `/api/hr/policies/{policy_id}` | One policy with its payments and the employee's other policies; never claims (audited) | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
+| 7 | GET | `/api/me/sign-ins` | Own last ten sign-ins: when and how | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | POST | `/api/policies/{policy_id}/cancellation-request` | Ask for the policy to be cancelled with a reason (emails underwriting) | `policy.cancel_own` | employee | self | yes |
 | 7 | POST | `/api/policies/{policy_id}/renewal-request` | Ask for the policy to be renewed (emails underwriting) | `policy.renew_own` | employee | self | yes |
 | 7 | GET | `/api/securities-desk/requests` | IGI Securities account requests (open by default) | `securities.read` | securities_desk, super_admin | global |  |
