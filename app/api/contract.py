@@ -36,7 +36,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     # ---- platform and authentication (weeks 1-2)
     E("GET", "/api/health", "Liveness check", None, "public", public=True, week=1),
     E("GET", "/api/ready", "Readiness check: also asks the database", None, "public", public=True, week=1),
-    E("POST", "/api/auth/login", "Step 1: username and password; sends the email OTP", None, "public", public=True, week=2),
+    E("POST", "/api/auth/login", "Step 1: username and password; sends the email OTP, or signs in where codes are switched off", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/verify", "Step 2: verify the emailed OTP and receive the session token", None, "public", public=True, week=2),
     E("POST", "/api/auth/otp/resend", "Resend the OTP (rate limited)", None, "public", public=True, week=2),
     E("POST", "/api/auth/password/forgot", "Send a password-reset OTP (same answer for unknown accounts)", None, "public", public=True, week=2),
@@ -149,6 +149,8 @@ ENDPOINTS: tuple[Endpoint, ...] = (
     E("PUT", "/api/admin/users/{user_id}/privileges", "Replace an account's privileges (never more than the caller holds)", P.PRIVILEGE_MANAGE, "global", week=7),
     E("GET", "/api/admin/mailboxes", "The default underwriting and claims mailboxes and the IGI Securities contact", P.INTEGRATION_READ, "global", week=7),
     E("PATCH", "/api/admin/mailboxes", "Set those mailboxes (empty switches an alert off)", P.INTEGRATION_MANAGE, "global", week=7),
+    E("GET", "/api/admin/sign-in-codes", "Whether employees and staff are asked for an emailed sign-in code", P.SECURITY_MANAGE, "global", week=7),
+    E("PUT", "/api/admin/sign-in-codes", "Switch the sign-in code on or off for employees and for staff", P.SECURITY_MANAGE, "global", week=7),
     E("GET", "/api/admin/providers", "Providers with their underwriting and claims mailboxes", P.PROVIDER_READ, "global", week=7),
     E("PATCH", "/api/admin/providers/{provider_id}", "Set a provider's underwriting and claims mailboxes", P.PROVIDER_MANAGE, "global", week=7),
     E("GET", "/api/admin/companies", "List companies", P.COMPANY_READ, "global", week=2),

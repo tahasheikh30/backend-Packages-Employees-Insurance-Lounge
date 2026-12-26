@@ -52,6 +52,7 @@ A write permission includes the matching read with the same scope. A person can 
 | `integration.manage` | integration: manage | none (grantable) | `integration.read` |  |  | yes |  |  | yes |
 | `privilege.read` | privilege: read | none (grantable) |  |  |  | yes |  |  | yes |
 | `privilege.manage` | privilege: manage | none (grantable) | `privilege.read` |  |  | yes |  |  | yes |
+| `security.manage` | security: manage | none (grantable) |  |  |  |  |  |  | yes |
 
 ## Presets (starting points)
 
