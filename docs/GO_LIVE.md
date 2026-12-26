@@ -23,7 +23,7 @@ Three things stop them reaching production:
 3. **Create the tables.** `alembic upgrade head`. It enables the `pg_trgm` extension, which ships with PostgreSQL; on a managed database (Azure and others) allow that extension in the server settings first.
 4. **Real catalogue.** Load IGI's real providers, products and plans through the portal (Providers page, plans). Do not run `--illustrative`.
 5. **First administrator.** `python -m app.bootstrap --username <name> --email <address>`. It asks for the password twice at a hidden prompt and works only while no staff account exists. Further administrators, desk staff and HR users are created in the portal (Accounts).
-6. **Scheduled jobs.** Add both to cron: `python -m app.maintain_policies` once a day, and `python -m app.send_payroll` every 15 minutes (it emails each company's HR its deduction file on the day and time set under "HR accounts" in the portal).
+6. **Scheduled jobs.** Add both to cron: `python -m app.maintain_policies` once a day, and `python -m app.send_payroll` every 15 minutes (it emails each company's HR its deduction file on the day and time set under "HR accounts" in the portal). The "System health" page in the staff portal shows if either stops. Point an outside uptime monitor at `/api/ready`.
 7. **Shared mailboxes.** Sign in and set the underwriting, claims and securities mailboxes on the Providers page.
 8. **Employees.** Load them by SAP sync or the employee upload, never by hand-written SQL.
 9. **Check.** Sign in, confirm the emailed code arrives from the real SMTP server, and confirm `/api/docs` is off (`ENABLE_DOCS` unset).

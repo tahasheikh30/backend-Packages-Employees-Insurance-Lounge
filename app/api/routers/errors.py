@@ -1,4 +1,4 @@
-"""Error tracking: the browser reports a failure; administrators read the list and mark faults fixed."""
+"""Watching the system: the browser reports a failure; administrators read the faults and the health checks."""
 from __future__ import annotations
 
 from typing import Any
@@ -26,6 +26,11 @@ def report(body: s.BrowserErrorIn, user: CurrentUser = Depends(require(Permissio
 def errors(fixed: bool = False, user: CurrentUser = Depends(require(Permission.ERROR_READ)),
            c: Container = Depends(container)) -> list[dict[str, Any]]:
     return c.errors.listed(user, fixed=fixed)
+
+
+@router.get("/admin/health")
+def system_health(user: CurrentUser = Depends(require(Permission.ERROR_READ)), c: Container = Depends(container)) -> dict[str, Any]:
+    return c.health.report(user)
 
 
 @router.post("/admin/errors/{report_id}/resolve", status_code=204)

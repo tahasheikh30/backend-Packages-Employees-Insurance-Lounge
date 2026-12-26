@@ -7,11 +7,12 @@ import sys
 
 from app.config import Settings
 from app.container import build_container
+from app.domain.health import PAYROLL
 
 
 def main() -> int:
     c = build_container(Settings.from_env(os.environ))
-    companies = c.payroll_schedule.run_due()
+    companies = c.health.run_job(PAYROLL, c.payroll_schedule.run_due)
     c.notifications.deliver_due(limit=500)
     print(f"companies={companies}")
     return 0

@@ -61,21 +61,11 @@ def create_app(settings: Settings, container: Container | None = None) -> FastAP
 
     @app.get("/api/ready")
     def ready(request: Request) -> JSONResponse:
-        """For load balancers and deployment checks: 200 only when the database answers."""
+        """For load balancers and deployment checks: 200 only when the database answers and is up to date."""
         c: Container | None = request.app.state.container
-        if c is None:
-            return JSONResponse({"status": "unavailable"}, status_code=503)
-        conn = None
-        try:
-            conn = c.db.acquire()
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-            return JSONResponse({"status": "ok"})
-        except Exception:    # noqa: BLE001 - any failure means "not ready"; the detail stays out of the response
-            return JSONResponse({"status": "unavailable"}, status_code=503)
-        finally:
-            if conn is not None:
-                c.db.release(conn)
+        if c is None or not c.health.ready():
+            return JSONResponse({"status": "unavailable"}, status_code=503)     # the reason is logged, never sent
+        return JSONResponse({"status": "ok"})
 
     app.include_router(auth.router)          # routes are tried in this order, so the ones employees use come first
     app.include_router(employee.router)
