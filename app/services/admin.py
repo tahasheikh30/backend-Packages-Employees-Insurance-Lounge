@@ -52,6 +52,10 @@ def _mailbox(value: str) -> str:
     return value
 
 
+def _sign_in_view(required: dict[AccountKind, bool]) -> dict[str, bool]:
+    return {"employees": required[AccountKind.EMPLOYEE], "staff": required[AccountKind.STAFF]}
+
+
 def _grant_view(g: Grant) -> dict[str, Any]:
     return {"permission": g.permission.value, "everything": g.everything, "ids": sorted(g.targets)}
 
@@ -205,6 +209,25 @@ class AdminService:
     def _mailbox_view(self, uow: UnitOfWork) -> dict[str, str]:
         saved = uow.settings.all()
         return {k: saved.get(k, env) for k, env in self._mailbox_defaults.items()}
+
+    # ------------------------------------------------------------------ emailed sign-in codes
+    def get_sign_in_codes(self, actor: CurrentUser) -> dict[str, bool]:
+        actor.require(Permission.SECURITY_MANAGE)
+        with self._uow().reading() as uow:
+            return _sign_in_view(uow.sign_in_rules.code_required())
+
+    def set_sign_in_codes(self, actor: CurrentUser, wanted: dict[AccountKind, bool]) -> dict[str, bool]:
+        actor.require(Permission.SECURITY_MANAGE)
+        now = self._clock.now()
+        with self._uow() as uow:
+            before = uow.sign_in_rules.code_required()
+            changed = {kind: required for kind, required in wanted.items() if required != before[kind]}
+            for kind, required in changed.items():
+                uow.sign_in_rules.set(kind, required, actor.id, now)
+            if changed:
+                states: dict[str, Any] = {kind.value: "on" if required else "off" for kind, required in changed.items()}
+                audit.record(uow, actor, "settings.sign_in_codes_changed", entity_type="sign_in_code_rules", **states)
+            return _sign_in_view(uow.sign_in_rules.code_required())
 
     # ------------------------------------------------------------------ privileges
     def get_privileges(self, actor: CurrentUser, user_id: UUID) -> dict[str, Any]:

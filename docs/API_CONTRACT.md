@@ -16,7 +16,7 @@
 | 2 | POST | `/api/admin/users` | Create a staff account from a preset or an explicit privilege list | `user.manage` | group_admin, super_admin | global |  |
 | 2 | PATCH | `/api/admin/users/{user_id}` | Edit, activate or deactivate an account | `user.manage` | group_admin, super_admin | global |  |
 | 2 | POST | `/api/admin/users/{user_id}/reset-password` | Issue a new temporary password | `user.manage` | group_admin, super_admin | global |  |
-| 2 | POST | `/api/auth/login` | Step 1: username and password; sends the email OTP | public | anyone | public |  |
+| 2 | POST | `/api/auth/login` | Step 1: username and password; sends the email OTP, or signs in where codes are switched off | public | anyone | public |  |
 | 2 | POST | `/api/auth/logout` | End the session | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 2 | POST | `/api/auth/otp/resend` | Resend the OTP (rate limited) | public | anyone | public |  |
 | 2 | POST | `/api/auth/otp/verify` | Step 2: verify the emailed OTP and receive the session token | public | anyone | public |  |
@@ -106,6 +106,8 @@
 | 7 | GET | `/api/admin/permissions` | Everything that can be granted, with its scope kind, and the account presets | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/providers` | Providers with their underwriting and claims mailboxes | `provider.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/providers/{provider_id}` | Set a provider's underwriting and claims mailboxes | `provider.manage` | group_admin, super_admin | global |  |
+| 7 | GET | `/api/admin/sign-in-codes` | Whether employees and staff are asked for an emailed sign-in code | `security.manage` | super_admin | global |  |
+| 7 | PUT | `/api/admin/sign-in-codes` | Switch the sign-in code on or off for employees and for staff | `security.manage` | super_admin | global |  |
 | 7 | GET | `/api/admin/users/{user_id}/privileges` | Read an account's privileges, each with its own scope | `privilege.read` | group_admin, super_admin | global |  |
 | 7 | PUT | `/api/admin/users/{user_id}/privileges` | Replace an account's privileges (never more than the caller holds) | `privilege.manage` | group_admin, super_admin | global |  |
 | 7 | POST | `/api/applications/{application_id}/documents-done` | Tell underwriting the papers are sent; it then gets the request email with a PDF and a zip of the papers (once) | `application.create_own` | employee | self |  |

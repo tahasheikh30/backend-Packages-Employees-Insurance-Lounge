@@ -1,4 +1,4 @@
-"""Sign-in: password, then an emailed one-time code. Also password change and reset.
+"""Sign-in: password, then an emailed one-time code unless the super admin has switched codes off. Also password change and reset.
 
 Design rules carried over from the Attendance app, plus its two findings designed out:
 * Privileges (each permission with its own scope) are read from the database on every request; the token only identifies.
@@ -44,8 +44,10 @@ class AuthService:
         self._policy, self._otp_key = policy, otp_key
 
     # ------------------------------------------------------------------ step 1: password
-    def login(self, identifier: str, password: str) -> UUID:
-        """The password check is slow on purpose (about a quarter of a second), so no database connection is held during it: a
+    def login(self, identifier: str, password: str) -> UUID | SessionResult:
+        """The id of the emailed code's challenge, or the session itself where codes are switched off for this kind of account.
+
+        The password check is slow on purpose (about a quarter of a second), so no database connection is held during it: a
         morning rush of sign-ins must not take the connections everyone else needs."""
         with self._uow().reading() as uow:
             user = uow.users.find_for_login(identifier)
@@ -53,7 +55,7 @@ class AuthService:
             self._hasher.verify_decoy(password)
             raise Unauthorized(GENERIC_LOGIN)
         correct = self._hasher.verify(password, user.password_hash)
-        challenge: UUID | None = None
+        outcome: UUID | SessionResult | None = None
         with self._uow() as uow:
             checked, user = user, uow.users.get(user.id, for_update=True)
             # Locked, switched off or given a new password while we were checking: the answer no longer counts.
@@ -62,23 +64,22 @@ class AuthService:
             elif not correct:
                 uow.users.register_failure(user.id, self._clock.now(), LOCK_AFTER, LOCK_MINUTES)
                 audit.record(uow, None, "auth.login_failed", entity_type="user", entity_id=user.id)
-            else:
-                challenge = self._issue_otp(uow, user, "login", enforce_resend=False)
+            elif uow.sign_in_rules.code_required()[user.kind]:
+                outcome = self._issue_otp(uow, user, "login", enforce_resend=False)
                 audit.record(uow, user.id, "auth.password_ok", entity_type="user", entity_id=user.id)
-        if challenge is None:
+            else:
+                outcome = self._start_session(uow, user, one_time_code=False)
+        if outcome is None:
             raise Unauthorized(GENERIC_LOGIN)
-        return challenge
+        return outcome
 
     # ------------------------------------------------------------------ step 2: code
     def verify_login_code(self, challenge_id: UUID, code: str) -> SessionResult:
         result: SessionResult | None = None
         with self._uow() as uow:
-            now = self._clock.now()
             user = self._check_code(uow, challenge_id, code, "login")
             if user is not None:
-                uow.users.register_success(user.id, now)
-                audit.record(uow, user.id, "auth.login", entity_type="user", entity_id=user.id)
-                result = SessionResult(self._tokens.issue(user.id, user.fingerprint), user.must_change_password)
+                result = self._start_session(uow, user, one_time_code=True)
         if result is None:
             raise Unauthorized(GENERIC_CODE)
         return result
@@ -194,6 +195,11 @@ class AuthService:
 
     def _sso_only(self, user: UserRecord) -> bool:
         return self._sso_enforced and user.kind is AccountKind.EMPLOYEE
+
+    def _start_session(self, uow: UnitOfWork, user: UserRecord, *, one_time_code: bool) -> SessionResult:
+        uow.users.register_success(user.id, self._clock.now())
+        audit.record(uow, user.id, "auth.login", entity_type="user", entity_id=user.id, one_time_code=one_time_code)
+        return SessionResult(self._tokens.issue(user.id, user.fingerprint), user.must_change_password)
 
     def _issue_otp(self, uow: UnitOfWork, user: UserRecord, purpose: str, *, enforce_resend: bool) -> UUID:
         now, p = self._clock.now(), self._policy

@@ -87,6 +87,7 @@ class Permission(StrEnum):
     INTEGRATION_MANAGE = "integration.manage"
     PRIVILEGE_READ = "privilege.read"
     PRIVILEGE_MANAGE = "privilege.manage"
+    SECURITY_MANAGE = "security.manage"                  # how people sign in; no preset below the super admin holds it
 
 
 P = Permission

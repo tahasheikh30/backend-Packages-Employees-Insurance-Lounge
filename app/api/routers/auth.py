@@ -12,6 +12,7 @@ from app.api.deps import container, current_user, require
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.privileges import Permission
+from app.services.auth import SessionResult
 
 router = APIRouter(prefix="/api", tags=["auth"])
 SENT = "If the details are correct, a code has been sent to your registered email"
@@ -23,17 +24,22 @@ async def _password_check(request: Request, fn: Callable[..., Any], *args: Any) 
     return await to_thread.run_sync(partial(fn, *args), limiter=request.app.state.password_checks)
 
 
+def _session(r: SessionResult) -> dict[str, object]:
+    return {"access_token": r.token, "token_type": "bearer", "must_change_password": r.must_change_password}
+
+
 @router.post("/auth/login")
 async def login(body: s.LoginIn, request: Request, bg: BackgroundTasks, c: Container = Depends(container)) -> dict[str, object]:
-    cid = await _password_check(request, c.auth.login, body.identifier, body.password)
+    outcome = await _password_check(request, c.auth.login, body.identifier, body.password)
+    if isinstance(outcome, SessionResult):
+        return _session(outcome)
     bg.add_task(c.notifications.deliver_due)
-    return {"challenge_id": cid, "message": "A code has been sent to your registered email"}
+    return {"challenge_id": outcome, "message": "A code has been sent to your registered email"}
 
 
 @router.post("/auth/otp/verify")
 def verify(body: s.OtpVerifyIn, c: Container = Depends(container)) -> dict[str, object]:
-    r = c.auth.verify_login_code(body.challenge_id, body.code)
-    return {"access_token": r.token, "token_type": "bearer", "must_change_password": r.must_change_password}
+    return _session(c.auth.verify_login_code(body.challenge_id, body.code))
 
 
 @router.post("/auth/otp/resend")
@@ -60,7 +66,7 @@ async def reset(body: s.ResetIn, request: Request, c: Container = Depends(contai
 async def change(body: s.ChangePasswordIn, request: Request, user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)),
            c: Container = Depends(container)) -> dict[str, object]:
     r = await _password_check(request, c.auth.change_password, user.id, body.current_password, body.new_password)
-    return {"access_token": r.token, "token_type": "bearer", "must_change_password": False}
+    return _session(r)
 
 
 @router.post("/auth/logout", status_code=204)

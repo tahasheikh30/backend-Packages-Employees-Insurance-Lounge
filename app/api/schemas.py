@@ -122,6 +122,13 @@ class MailboxesIn(Body):
     securities_email: _Mailbox | None = None
 
 
+class SignInCodesIn(Body):
+    """Whether each kind of account is asked for an emailed code. Real true or false only, so nothing is switched off by a typo."""
+
+    employees: StrictBool
+    staff: StrictBool
+
+
 class PrivilegeIn(Body):
     """One permission and its own scope: everything, or a list of companies (or providers, depending on the permission)."""
 

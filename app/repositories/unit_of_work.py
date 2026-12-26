@@ -26,6 +26,7 @@ from app.repositories.policies import PolicyRepository
 from app.repositories.policy_history import PolicyHistoryRepository
 from app.repositories.securities import SecuritiesRepository
 from app.repositories.settings import SettingsRepository
+from app.repositories.sign_in_rules import SignInRuleRepository
 from app.repositories.sso import SsoRepository
 from app.repositories.users import UserRepository
 
@@ -53,6 +54,7 @@ class UnitOfWork:
         self.claims, self.securities = ClaimRepository(c), SecuritiesRepository(c)
         self.sso, self.directory_runs = SsoRepository(c), DirectoryRunRepository(c)
         self.settings, self.dashboard, self.policy_history = SettingsRepository(c), DashboardRepository(c), PolicyHistoryRepository(c)
+        self.sign_in_rules = SignInRuleRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:

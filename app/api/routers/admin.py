@@ -58,6 +58,18 @@ def set_mailboxes(body: s.MailboxesIn, user: CurrentUser = Depends(require(Permi
     return c.admin.set_mailboxes(user, body.model_dump())
 
 
+@router.get("/sign-in-codes")
+def get_sign_in_codes(user: CurrentUser = Depends(require(Permission.SECURITY_MANAGE)),
+                      c: Container = Depends(container)) -> dict[str, bool]:
+    return c.admin.get_sign_in_codes(user)
+
+
+@router.put("/sign-in-codes")
+def set_sign_in_codes(body: s.SignInCodesIn, user: CurrentUser = Depends(require(Permission.SECURITY_MANAGE)),
+                      c: Container = Depends(container)) -> dict[str, bool]:
+    return c.admin.set_sign_in_codes(user, {AccountKind.EMPLOYEE: body.employees, AccountKind.STAFF: body.staff})
+
+
 @router.get("/users")
 def list_users(limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0, le=1_000_000),
                kind: Literal["staff", "employee"] | None = Query(default=None),
