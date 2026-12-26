@@ -41,6 +41,8 @@ def create_app(settings: Settings, container: Container | None = None) -> FastAP
         docs_url="/api/docs" if settings.enable_docs else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if settings.enable_docs else None,
+        # A trailing slash is "not found", not a redirect: the redirect would be built from the request's own Host header.
+        redirect_slashes=False,
     )
     app.state.container = container
     app.state.password_checks = CapacityLimiter(settings.sign_in_threads)      # see app/api/routers/auth.py
