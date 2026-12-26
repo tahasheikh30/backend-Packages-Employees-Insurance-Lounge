@@ -3,6 +3,9 @@ name: DAST
 on:
   workflow_dispatch:
   schedule: [{ cron: "0 3 * * 1" }]
+
+permissions:
+  contents: read
 jobs:
   dast:
     runs-on: ubuntu-latest
@@ -27,6 +30,7 @@ jobs:
       AUTH_RATE_LIMIT_PER_IP: "100000"
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements-dev.txt
