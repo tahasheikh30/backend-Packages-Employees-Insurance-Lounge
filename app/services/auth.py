@@ -14,7 +14,7 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 from app.domain.access import CurrentUser
-from app.domain.errors import Forbidden, RateLimited, Unauthorized
+from app.domain.errors import Forbidden, RateLimited, Unauthorized, ValidationFailed
 from app.domain.otp import OtpPolicy, code_matches, generate_code, hash_code
 from app.domain.passwords import validate_new_password
 from app.domain.ports import Clock, PasswordHasher, TokenCodec
@@ -29,6 +29,7 @@ GENERIC_CODE = "The code is invalid or has expired"
 SIGN_INS_SHOWN = 10
 LOCK_AFTER = 5
 LOCK_MINUTES = 15
+TOO_MANY_WRONG = f"Too many wrong passwords. Try again in {LOCK_MINUTES} minutes"
 
 
 @dataclass(frozen=True)
@@ -128,12 +129,15 @@ class AuthService:
             raise Unauthorized(GENERIC_CODE)
 
     def change_password(self, user_id: UUID, current: str, new: str) -> SessionResult:
+        # A wrong or locked-out attempt is refused without 401: the session itself is still good, and 401 would sign the person out.
         result: SessionResult | None = None
         with self._uow() as uow:
             now = self._clock.now()
             user = uow.users.get(user_id, for_update=True)
-            if user is None or not user.is_active or user.is_locked(now):
+            if user is None or not user.is_active:
                 raise Unauthorized("Not allowed")
+            if user.is_locked(now):
+                raise RateLimited(TOO_MANY_WRONG)
             if self._sso_only(user):
                 raise Forbidden("Employees sign in with their SAP account; change the password there")
             if self._hasher.verify(current, user.password_hash):
@@ -148,7 +152,7 @@ class AuthService:
                 uow.users.register_failure(user.id, now, LOCK_AFTER, LOCK_MINUTES)
                 audit.record(uow, user.id, "auth.password_change_failed", entity_type="user", entity_id=user.id)
         if result is None:
-            raise Unauthorized("The current password is incorrect")
+            raise ValidationFailed("The current password is incorrect")
         return result
 
     def logout(self, user_id: UUID) -> None:

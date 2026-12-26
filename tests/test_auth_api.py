@@ -131,9 +131,19 @@ def test_wrong_password_changes_lock_only_that_account(env, hr):
     h = env.sign_in(acct)
     for _ in range(5):
         r = env.client.post("/api/auth/password/change", headers=h, json={"current_password": "Wrong-pass-1", "new_password": "Brand-new-pass1"})
-        assert r.status_code == 401
+        assert r.status_code == 422
     assert env.start_login(acct.username).status_code == 401           # that account is locked
     assert env.start_login(colleague.username).status_code == 200      # a colleague on the same address is not
+
+
+def test_once_locked_a_password_change_says_so_and_even_the_right_password_waits(env, hr):
+    h = env.sign_in(hr[0])
+    for _ in range(5):
+        env.client.post("/api/auth/password/change", headers=h, json={"current_password": "Wrong-pass-1", "new_password": "Brand-new-pass1"})
+    r = env.client.post("/api/auth/password/change", headers=h, json={"current_password": PASSWORD, "new_password": "Brand-new-pass1"})
+    assert r.status_code == 429 and r.json()["detail"] == "Too many wrong passwords. Try again in 15 minutes"
+    assert env.client.get("/api/me", headers=h).status_code == 200     # not signed out
+    assert env.start_login(hr[0].username).status_code == 401          # and the password did not change behind the lock
 
 
 def test_inactive_account_cannot_sign_in(env, hr):
@@ -238,7 +248,9 @@ def test_change_password_policy(env, hr, new, code):
 def test_wrong_current_password_is_refused(env, hr):
     h = env.sign_in(hr[0])
     r = env.client.post("/api/auth/password/change", headers=h, json={"current_password": "Wrong-pass-1", "new_password": "Brand-new-pass1"})
-    assert r.status_code == 401
+    assert r.status_code == 422 and r.json()["detail"] == "The current password is incorrect"
+    assert env.client.get("/api/me", headers=h).status_code == 200      # a wrong password does not end the session
+    assert f.one(env.conn, "SELECT count(*) FROM audit_log WHERE action='auth.password_change_failed'") == 1
 
 
 def test_temporary_password_users_may_only_change_it(env):
