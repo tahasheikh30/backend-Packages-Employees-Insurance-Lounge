@@ -36,7 +36,9 @@ class PooledDatabase:
         self._dsn = dsn
         # A runaway query is cancelled instead of holding a pooled connection, and a request that dies mid-transaction cannot
         # keep its locks for ever.
-        self._limits = f"SET statement_timeout = {int(statement_timeout_ms)}; SET idle_in_transaction_session_timeout = 60000"
+        # Compiling a query (JIT) costs about 30 ms, more than any page's query takes to run.
+        self._session = (f"SET statement_timeout = {int(statement_timeout_ms)}; SET idle_in_transaction_session_timeout = 60000; "
+                         "SET jit = off")
         self._idle: deque[tuple[Any, float]] = deque()
         self._slots = threading.BoundedSemaphore(maxconn)
         self._timeout = acquire_timeout
@@ -48,7 +50,7 @@ class PooledDatabase:
                                 keepalives_interval=10, keepalives_count=3)
         conn.autocommit = True
         with conn.cursor() as cur:          # set after connecting, not as a start-up option: PgBouncer refuses those
-            cur.execute(self._limits)
+            cur.execute(self._session)
         conn.autocommit = False
         return conn
 

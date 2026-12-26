@@ -30,7 +30,6 @@ TRANSITIONS: dict[ApplicationStatus, frozenset[ApplicationStatus]] = {
     S.WITHDRAWN: frozenset(),
     S.ISSUED: frozenset(),
 }
-TERMINAL = frozenset(s for s, nxt in TRANSITIONS.items() if not nxt)
 
 
 def ensure_transition(current: str, target: ApplicationStatus) -> None:

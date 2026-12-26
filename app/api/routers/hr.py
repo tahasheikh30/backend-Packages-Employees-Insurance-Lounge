@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api", tags=["hr"])
 @router.get("/hr/companies")
 def my_companies(user: CurrentUser = Depends(require(Permission.EMPLOYMENT_READ)),
                  c: Container = Depends(container)) -> list[dict[str, Any]]:
-    return c.admin.my_companies(user)
+    return c.companies.pickable(user)
 
 
 @router.get("/companies/{company_id}/employments")

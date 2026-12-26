@@ -6,9 +6,9 @@ from uuid import uuid4
 
 import pytest
 
-from app.domain.claim import REFERENCE_RE
 from tests import factories as f
 from tests.env import Env
+from tests.helpers import CLAIM_REFERENCE
 from tests.w5 import Claims
 
 
@@ -22,7 +22,7 @@ def test_an_employee_reports_a_claim_on_their_active_policy(w):
     r = w.claim("amna", pid)
     assert r.status_code == 201
     c = r.json()
-    assert REFERENCE_RE.match(c["reference"]) and c["status"] == "intimated" and c["claim_type"] == "Accident damage"
+    assert CLAIM_REFERENCE.match(c["reference"]) and c["status"] == "intimated" and c["claim_type"] == "Accident damage"
     assert c["incident_date"] == w.today.isoformat() and c["description"] == "Rear-ended at a signal" and c["documents"] == [] and c["review_note"] is None
     assert c["policy"]["id"] == pid and c["policy"]["policy_number"] == "POL-W5-0001" and c["policy"]["product"].startswith("Motor")
     assert c["provider"] == "IGI General" and c["version"] == 1 and c["created_at"]

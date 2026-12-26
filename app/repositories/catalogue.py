@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Set
+from collections.abc import Sequence, Set
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -68,7 +68,15 @@ class CatalogueRepository(Repository):
         )
 
     def rates(self, plan_id: UUID) -> list[dict[str, Any]]:
-        return self._all("SELECT id, method, criteria, amount FROM plan_rates WHERE plan_id=%s ORDER BY id", (plan_id,))
+        return self.rates_of([plan_id]).get(plan_id, [])
+
+    def rates_of(self, plan_ids: Sequence[UUID]) -> dict[UUID, list[dict[str, Any]]]:
+        """The rate tables of several plans in one query."""
+        found: dict[UUID, list[dict[str, Any]]] = {}
+        for r in self._all("SELECT id, plan_id, method, criteria, amount FROM plan_rates WHERE plan_id = ANY(%s::uuid[]) ORDER BY id",
+                           (list(plan_ids),)):
+            found.setdefault(r["plan_id"], []).append(r)
+        return found
 
     def discount(self, product_id: UUID, on: date) -> Decimal:
         row = self._one(

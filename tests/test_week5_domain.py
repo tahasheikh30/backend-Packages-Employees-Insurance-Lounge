@@ -11,7 +11,6 @@ from app.domain.claim import (
     CLAIM_TYPES,
     MAX_DOCUMENT_BYTES,
     NOTE_REQUIRED,
-    REFERENCE_RE,
     TRANSITIONS,
     ClaimStatus,
     claim_kind,
@@ -25,6 +24,7 @@ from app.domain.claim import (
 )
 from app.domain.errors import Conflict, ValidationFailed
 from app.domain.securities import inspect_picture
+from tests.helpers import CLAIM_REFERENCE
 
 PDF = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 20
@@ -107,7 +107,7 @@ def test_descriptions_are_trimmed_bounded_and_free_of_control_characters():
 # ================================================================ the reference
 def test_references_have_the_agreed_shape_and_are_not_guessable_in_order():
     refs = {new_reference(2026) for _ in range(200)}
-    assert len(refs) == 200 and all(REFERENCE_RE.match(r) for r in refs)
+    assert len(refs) == 200 and all(CLAIM_REFERENCE.match(r) for r in refs)
     assert all(not set("01OIL") & set(r[9:]) for r in refs)
 
 

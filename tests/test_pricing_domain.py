@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.application import TERMINAL, TRANSITIONS, ApplicationStatus, ensure_transition
+from app.domain.application import TRANSITIONS, ApplicationStatus, ensure_transition
 from app.domain.errors import Conflict, ValidationFailed
 from app.domain.money import Money
 from app.domain.pricing import (
@@ -261,8 +261,9 @@ def test_every_illegal_transition_is_refused():
 
 
 def test_terminal_states_have_no_exits_and_cannot_be_withdrawn():
-    assert {S.REJECTED, S.WITHDRAWN, S.ISSUED} == TERMINAL
-    for t in TERMINAL:
+    terminal = {s for s, onward in TRANSITIONS.items() if not onward}
+    assert {S.REJECTED, S.WITHDRAWN, S.ISSUED} == terminal
+    for t in terminal:
         with pytest.raises(Conflict):
             ensure_transition(t.value, S.WITHDRAWN)
 

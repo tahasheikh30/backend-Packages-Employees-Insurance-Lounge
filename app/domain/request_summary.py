@@ -21,6 +21,9 @@ _PROFILE_ANSWERS = ("source_of_income", "customer_profile", "politically_exposed
 DETAILS = "Details entered"
 IDENTITY = "Identity"
 CONTACT = "Contact and customer profile"
+NOT_ON_RECORD = "Not on record"
+
+type Pairs = list[tuple[str, str]]          # a label and its value
 
 
 def _label(key: str) -> str:
@@ -63,7 +66,7 @@ def build(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], 
         "sections": [
             ("Employee", [
                 ("Name", a["employee_name"]), ("Employee number", a["employee_no"]), ("Company", a["company_name"]),
-                ("Department", a.get("department") or "Not on record"), ("Grade", a.get("grade") or "Not on record"),
+                ("Department", a.get("department") or NOT_ON_RECORD), ("Grade", a.get("grade") or NOT_ON_RECORD),
                 ("Work email", a["work_email"]),
             ]),
             ("Requested plan", [
@@ -93,22 +96,26 @@ def _model(a: Mapping[str, Any]) -> str:
     return "Takaful (wakala)" + (f", wakala fee {Decimal(str(fee)).normalize():f}% of the contribution" if fee else "")
 
 
+def _relation(member: Mapping[str, Any]) -> str:
+    return str(member["relation"]).replace("_", " ").capitalize()
+
+
 def _bought_for(members: Sequence[Mapping[str, Any]]) -> str:
     """The email names only the relationship; who the person is stays in the PDF."""
     insured = next((m for m in members if m.get("insured")), None)
-    return "Myself" if insured is None else f"A family member ({str(insured['relation']).replace('_', ' ').capitalize()})"
+    return "Myself" if insured is None else f"A family member ({_relation(insured)})"
 
 
 def _declaration(application: Mapping[str, Any]) -> str:
     when = application.get("insured_declared_at")
     if not when:
-        return "Not on record"
+        return NOT_ON_RECORD
     return (f"The employee confirmed on {str(when)[:10]} that they have an insurable interest in this person, "
             "and that this person knows about the cover and agrees to it")
 
 
 def _yes_no(value: str | None) -> str:
-    return {"yes": "Yes", "no": "No"}.get((value or "").lower(), "Not on record")
+    return {"yes": "Yes", "no": "No"}.get((value or "").lower(), NOT_ON_RECORD)
 
 
 def _answer(entered: Mapping[str, Any], profile: Mapping[str, Any], key: str) -> str | None:
@@ -117,7 +124,59 @@ def _answer(entered: Mapping[str, Any], profile: Mapping[str, Any], key: str) ->
 
 
 def _gap(value: Any) -> str:
-    return str(value) if value else "Not on record"
+    return str(value) if value else NOT_ON_RECORD
+
+
+def _date_or_gap(value: date | None) -> str:
+    return value.isoformat() if value else NOT_ON_RECORD
+
+
+def _age_or_gap(born: date | None, today: date) -> str:
+    return f"{age_on(born, today)} years" if born else NOT_ON_RECORD
+
+
+def _cnic(value: str) -> str:
+    digits = "".join(c for c in value if c.isdigit())
+    return f"{digits[:5]}-{digits[5:12]}-{digits[12:]}" if len(digits) == 13 else digits
+
+
+def _entered_rows(entered: Mapping[str, Any], keys: Sequence[str]) -> Pairs:
+    return [(_label(k), str(entered[k])) for k in keys if entered.get(k)]
+
+
+def _identity(cnic: str, application: Mapping[str, Any], sap: Mapping[str, Any] | None, *, travel: bool) -> Pairs:
+    rows: Pairs = [("CNIC", _cnic(cnic)), ("Date of birth", _date_or_gap(application.get("employee_dob")))]
+    if sap is not None:
+        profile, gender = sap.get("profile") or {}, sap.get("gender")
+        rows += [("Gender", gender.capitalize() if gender else NOT_ON_RECORD), ("CNIC issuance date", _gap(profile.get("cnic_issue_date")))]
+        if not travel:
+            rows += [("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
+    return rows + _entered_rows(_entered(application), ("passport_no", "mother_name"))
+
+
+def _contact(application: Mapping[str, Any], sap: Mapping[str, Any] | None, *, travel: bool) -> Pairs:
+    rows: Pairs = [("Mobile", _gap(application.get("mobile")))]
+    if sap is None:
+        return rows
+    profile, entered = sap.get("profile") or {}, _entered(application)
+    rows += [("Telephone", _gap(profile.get("telephone"))), ("City", _gap(profile.get("city"))),
+             ("Residential address", _gap(profile.get("address")))]
+    if not travel:
+        rows += [("Source of income", _gap(_answer(entered, profile, "source_of_income"))),
+                 ("Profile of customer", _gap(_answer(entered, profile, "customer_profile"))),
+                 ("Politically exposed person (PEP)", _yes_no(_answer(entered, profile, "politically_exposed"))),
+                 ("Related to a PEP", _yes_no(_answer(entered, profile, "related_to_pep")))]
+    return rows
+
+
+def _insured_person(application: Mapping[str, Any], members: Sequence[Mapping[str, Any]], today: date) -> Pairs:
+    """The family member the plan is bought for, if it is not the employee."""
+    insured = next((m for m in members if m.get("insured")), None)
+    if insured is None:
+        return []
+    return [("Name", insured["full_name"]), ("Relationship", _relation(insured)),
+            ("Date of birth", _date_or_gap(insured["date_of_birth"])), ("Age", _age_or_gap(insured["date_of_birth"], today)),
+            ("CNIC / B-form number", _gap(insured.get("id_number"))), ("Declaration", _declaration(application))]
 
 
 def sensitive_sections(
@@ -128,47 +187,20 @@ def sensitive_sections(
     customer details held in SAP (vehicle plans), the vehicle registration, engine and chassis numbers and the names of
     the people covered. `sap` is {"gender": ..., "profile": {...}} and is None for plans that do not ask for it. A gap
     is shown as "Not on record" rather than left out."""
-    digits = "".join(c for c in cnic if c.isdigit())
-    shown = f"{digits[:5]}-{digits[5:12]}-{digits[12:]}" if len(digits) == 13 else digits
-    dob = application.get("employee_dob")
-    identity: list[tuple[str, str]] = [("CNIC", shown), ("Date of birth", dob.isoformat() if dob else "Not on record")]
-    contact: list[tuple[str, str]] = [("Mobile", _gap(application.get("mobile")))]
-    entered = _entered(application)
-    travel = application.get("category") == "travel"
-    if sap is not None:
-        profile = sap.get("profile") or {}
-        gender = sap.get("gender")
-        identity.append(("Gender", gender.capitalize() if gender else "Not on record"))
-        identity.append(("CNIC issuance date", _gap(profile.get("cnic_issue_date"))))
-        if not travel:
-            identity += [("Father / husband name", _gap(profile.get("father_name"))), ("NTN", _gap(profile.get("ntn")))]
-        contact += [("Telephone", _gap(profile.get("telephone"))), ("City", _gap(profile.get("city"))),
-                    ("Residential address", _gap(profile.get("address")))]
-        if not travel:
-            contact += [("Source of income", _gap(_answer(entered, profile, "source_of_income"))),
-                        ("Profile of customer", _gap(_answer(entered, profile, "customer_profile"))),
-                        ("Politically exposed person (PEP)", _yes_no(_answer(entered, profile, "politically_exposed"))),
-                        ("Related to a PEP", _yes_no(_answer(entered, profile, "related_to_pep")))]
-    identity += [(_label(k), str(entered[k])) for k in ("passport_no", "mother_name") if entered.get(k)]
-    numbers = [(_label(k), str(entered[k])) for k in ("engine_no", "chassis_no", "registration_no") if entered.get(k)]
-    beneficiary = [(_label(k), str(entered[k])) for k in _BENEFICIARY if entered.get(k)]
-    history = [(_label("medical_history"), str(entered["medical_history"]))] if entered.get("medical_history") else []
-    answers = [(a["label"], a["value"]) for a in (application.get("details") or {}).get("answers", [])]
-    insured = next((m for m in members if m.get("insured")), None)
-    person = [("Name", insured["full_name"]), ("Relationship", str(insured["relation"]).replace("_", " ").capitalize()),
-              ("Date of birth", insured["date_of_birth"].isoformat() if insured["date_of_birth"] else "Not on record"),
-              ("Age", f"{age_on(insured['date_of_birth'], today)} years" if insured["date_of_birth"] else "Not on record"),
-              ("CNIC / B-form number", _gap(insured.get("id_number"))),
-              ("Declaration", _declaration(application)),
-              ] if insured else []
+    entered, travel = _entered(application), application.get("category") == "travel"
+    sections: list[tuple[str, Pairs]] = [
+        ("Insured person (the employee is buying and paying for this person)", _insured_person(application, members, today)),
+        (IDENTITY, _identity(cnic, application, sap, travel=travel)),
+        (CONTACT, _contact(application, sap, travel=travel)),
+        (DETAILS, _entered_rows(entered, ("engine_no", "chassis_no", "registration_no"))),
+        ("Beneficiary", _entered_rows(entered, _BENEFICIARY)),
+        ("Medical history", _entered_rows(entered, ("medical_history",))),
+        ("Plan questions", [(a["label"], a["value"]) for a in (application.get("details") or {}).get("answers", [])]),
+    ]
     return {
-        "sections": [*([("Insured person (the employee is buying and paying for this person)", person)] if person else []),
-                     (IDENTITY, identity), (CONTACT, contact), *([(DETAILS, numbers)] if numbers else []),
-                     *([("Beneficiary", beneficiary)] if beneficiary else []), *([("Medical history", history)] if history else []),
-                     *([("Plan questions", answers)] if answers else [])],
-        "covered": [{"relation": m["relation"], "name": m["full_name"], "age": f"{age_on(m['date_of_birth'], today)} years"
-                     if m["date_of_birth"] else "Not on record",
-                     "dob": m["date_of_birth"].isoformat() if m["date_of_birth"] else "Not on record"}
+        "sections": [(title, rows) for title, rows in sections if rows],
+        "covered": [{"relation": m["relation"], "name": m["full_name"], "age": _age_or_gap(m["date_of_birth"], today),
+                     "dob": _date_or_gap(m["date_of_birth"])}
                     for m in members if m["relation"] and not m.get("insured")],
     }
 

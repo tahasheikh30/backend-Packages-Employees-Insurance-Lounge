@@ -12,6 +12,12 @@ RELATIONS = ("spouse", "child", "parent")
 MAX_DEPENDENTS = 8
 MAX_PARENTS = 2
 _FORMULA = ("=", "+", "-", "@")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+
+
+def is_email(value: str) -> bool:
+    """Exactly one plausible address, so nothing extra can reach a mail header."""
+    return len(value) <= 254 and _EMAIL.fullmatch(value) is not None
 
 
 def age_on(dob: date, today: date) -> int:

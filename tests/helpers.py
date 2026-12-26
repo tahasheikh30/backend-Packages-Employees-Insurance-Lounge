@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -37,3 +38,6 @@ def workbook_bytes(rows, header=("Employee ID", "Name", "CNIC", "Email", "Depart
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+CLAIM_REFERENCE = re.compile(r"^CLM-\d{4}-[A-HJKMNP-Z2-9]{8}$")

@@ -131,7 +131,7 @@ def application_document(
 
 
 @router.post("/applications/{application_id}/start-review")
-def start_review(application_id: UUID, bg: BackgroundTasks, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
+def start_review(application_id: UUID, user: CurrentUser = Depends(require(Permission.APPLICATION_REVIEW)),
                  c: Container = Depends(container)) -> dict[str, Any]:
     return c.underwriting.start_review(user, application_id)
 

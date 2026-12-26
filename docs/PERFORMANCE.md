@@ -140,3 +140,15 @@ Same data, same machine. The search now picks the ids of one page first and join
 | Ending from a date | 191 ms | 46 ms |
 
 A search of one or two letters cannot use a trigram index and matches a large part of everything: about 0.4 s, as before. The other three new indexes are for cover in force (two) and the payroll totals by month.
+
+## With row level security on
+Measured on 30,000 employees, 30,000 policies and 180,000 deduction lines, connected as an ordinary role. **Measure with an ordinary role:
+a superuser skips the row rules, so its timings say nothing about production.**
+
+| Page | Before | After | Why |
+| --- | --- | --- | --- |
+| Policy search by name or number, all companies | 2745 ms | 77 ms | Joins misjudged under the row rules, now matched through hashes |
+| Policy search, HR of one company | 2745 ms | 150 ms | The same |
+| Staff plan list | 39 queries | 4 queries | One query per plan, now one for all (`tests/test_query_counts.py`) |
+
+JIT is off for the app's connections: compiling took about 30 ms a query, longer than the queries themselves.
