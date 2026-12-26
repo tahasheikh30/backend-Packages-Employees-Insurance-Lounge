@@ -124,6 +124,16 @@ class MailboxesIn(Body):
     default_underwriting_email: _Mailbox | None = None
     default_claims_email: _Mailbox | None = None
     securities_email: _Mailbox | None = None
+    errors_email: _Mailbox | None = None
+
+
+class BrowserErrorIn(Body):
+    """What failed on a person's screen. It is cleaned again on the server before anything is kept."""
+
+    kind: str = Field(max_length=80)
+    message: str = Field(max_length=1000)
+    stack: str = Field(default="", max_length=4000)
+    page: str = Field(max_length=300)
 
 
 class SignInCodesIn(Body):

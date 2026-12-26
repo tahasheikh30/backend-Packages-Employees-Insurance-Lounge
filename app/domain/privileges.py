@@ -88,6 +88,8 @@ class Permission(StrEnum):
     PRIVILEGE_READ = "privilege.read"
     PRIVILEGE_MANAGE = "privilege.manage"
     SECURITY_MANAGE = "security.manage"                  # how people sign in; no preset below the super admin holds it
+    ERROR_READ = "error.read"                            # the list of failures; super admin only
+    ERROR_MANAGE = "error.manage"
 
 
 P = Permission
@@ -136,6 +138,7 @@ IMPLIES: dict[Permission, frozenset[Permission]] = {
     P.COMPANY_MANAGE: frozenset({P.COMPANY_READ}),
     P.INTEGRATION_MANAGE: frozenset({P.INTEGRATION_READ}),
     P.PRIVILEGE_MANAGE: frozenset({P.PRIVILEGE_READ}),
+    P.ERROR_MANAGE: frozenset({P.ERROR_READ}),
 }
 
 GRANTABLE: frozenset[Permission] = frozenset(p for p in Permission if DIMENSION[p] is not Dimension.SELF)

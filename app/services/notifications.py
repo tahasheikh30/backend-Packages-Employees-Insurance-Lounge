@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from app.domain.ports import Clock, Notifier
 from app.repositories.unit_of_work import UnitOfWork
+from app.services.error_tracking import ErrorTracker
 
 log = logging.getLogger("lounge.notifications")
 GIVE_UP_AFTER = 5
@@ -18,7 +19,8 @@ class NotificationService:
     """No database connection is held while the mail server is being talked to, and only a few request threads ever send: a slow
     mail server delays email, never the pages other people are opening."""
 
-    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, notifier: Notifier, senders: int = 2) -> None:
+    def __init__(self, uow: Callable[[], UnitOfWork], clock: Clock, notifier: Notifier, errors: ErrorTracker, senders: int = 2) -> None:
+        self._errors = errors
         self._uow, self._clock, self._notifier = uow, clock, notifier
         self._senders = threading.BoundedSemaphore(senders)
         self._asked = threading.Event()
@@ -47,8 +49,10 @@ class NotificationService:
                 break
             try:
                 self._notifier.send(item["recipient"], item["template"], item["payload"])
-            except Exception:                              # noqa: BLE001 - a failing mailbox must not stop the batch
+            except Exception as exc:                       # noqa: BLE001 - a failing mailbox must not stop the batch
                 log.warning("delivery failed template=%s attempt=%s", item["template"], item["attempts"] + 1)
+                if item["template"] != "staff_error":      # an alert about a failing alert would feed itself
+                    self._errors.exception(exc, f"email {item['template']}")
                 with self._uow() as uow:
                     uow.outbox.mark_failed(item["id"], item["attempts"] + 1, self._clock.now(), give_up_after=GIVE_UP_AFTER)
             else:

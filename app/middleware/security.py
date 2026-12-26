@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from urllib.parse import unquote
 
+from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = logging.getLogger("lounge.error")
@@ -50,8 +52,8 @@ class CatchAllMiddleware:
     middleware, so even error responses carry the headers (Starlette's own outermost handler would
     build the 500 outside them). No stack trace or detail ever leaves the server."""
 
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
+    def __init__(self, app: ASGIApp, report: Callable[[Exception, str], None] | None = None) -> None:
+        self.app, self._report = app, report
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -74,6 +76,10 @@ class CatchAllMiddleware:
                 tb = tb.tb_next
             where = f"{tb.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{tb.tb_lineno}" if tb else "unknown"
             log.error("unhandled %s at %s on %s %s", type(exc).__name__, where, scope.get("method"), scope.get("path"))
+            if self._report:
+                # The route's pattern, not the address: an address holds ids.
+                route = getattr(scope.get("route"), "path", "(unknown route)")
+                await run_in_threadpool(self._report, exc, f"{scope.get('method')} {route}")
             if started:
                 raise
             body = json.dumps({"detail": "Internal server error", "code": "internal_error"}).encode()

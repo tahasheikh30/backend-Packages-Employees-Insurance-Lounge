@@ -101,6 +101,8 @@
 | 6 | POST | `/api/integrations/directory/sync` | Pull the employee directory from SAP SuccessFactors now (runs in the background) | `integration.manage` | group_admin, super_admin | global |  |
 | 6 | GET | `/api/me/preferences` | Own saved choices: theme, density, text size, animations and optional emails | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 6 | PATCH | `/api/me/preferences` | Save own choices; only the ones named change | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 7 | GET | `/api/admin/errors` | Failures from the server and the browser, one line per fault | `error.read` | super_admin | global |  |
+| 7 | POST | `/api/admin/errors/{report_id}/resolve` | Mark a fault as fixed (it reopens if it happens again) | `error.manage` | super_admin | global |  |
 | 7 | GET | `/api/admin/hr-accounts` | Each company with the HR accounts that receive its payroll file | `user.read` | group_admin, super_admin | global |  |
 | 7 | GET | `/api/admin/mailboxes` | The default underwriting and claims mailboxes and the IGI Securities contact | `integration.read` | group_admin, super_admin | global |  |
 | 7 | PATCH | `/api/admin/mailboxes` | Set those mailboxes (empty switches an alert off) | `integration.manage` | group_admin, super_admin | global |  |
@@ -117,6 +119,7 @@
 | 7 | POST | `/api/applications/{application_id}/documents/{kind}` | Send a paper or picture with a vehicle request (PDF/JPEG/PNG, 10 MB, stored encrypted) | `application.create_own` | employee | self |  |
 | 7 | POST | `/api/auth/sessions/revoke-others` | Sign out every other device and get a fresh session | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/dashboard` | Figures about the caller's own work, one section per permission held | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
+| 7 | POST | `/api/errors` | Report a failure on the caller's screen (cleaned of personal data before it is kept) | `profile.read_own` | company_hr, employee, group_admin, securities_desk, super_admin, underwriter | self |  |
 | 7 | GET | `/api/hr/policies` | Search every policy of the caller's companies: who bought what, and what became of it | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 7 | GET | `/api/hr/policies/choices` | Companies and products to filter those policies by | `enrollment.read` | company_hr, group_admin, super_admin | company |  |
 | 7 | GET | `/api/hr/policies/{policy_id}` | One policy with its payments and the employee's other policies; never claims (audited) | `enrollment.read` | company_hr, group_admin, super_admin | company |  |

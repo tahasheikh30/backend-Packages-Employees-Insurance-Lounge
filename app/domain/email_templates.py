@@ -65,8 +65,12 @@ def _render_staff(template: str, p: Mapping[str, Any]) -> tuple[str, str] | None
     """Alerts to the underwriting and claims mailboxes. They name the case and who it is for, never what the employee wrote
     (claim description, medical details), identity numbers or bank details."""
     if template not in {"staff_new_request", "staff_renewal_request", "staff_cancellation_request", "staff_claim_submitted",
-                        "staff_securities_request"}:
+                        "staff_securities_request", "staff_error"}:
         return None
+    if template == "staff_error":
+        return (f"Insurance Lounge error: {p['kind']}",
+                f"A new {p['source']} error has been recorded.\nType: {p['kind']}\nWhere: {p['location']}"
+                "\n\nSign in to the Insurance Lounge and open Errors for the details. This is an automatic message.")
     who = f"Employee: {p['employee']}\nCompany: {p['company']}\n"
     if template == "staff_new_request":
         detail = "\n\n" + request_summary.as_text(request_summary.decode(p["summary"])) if p.get("summary") else ""

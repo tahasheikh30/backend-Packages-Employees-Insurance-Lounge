@@ -72,7 +72,8 @@ class AdminService:
         self._chain_lock = threading.Lock()
         self._chain_checkpoint: tuple[datetime, int, str] | None = None     # (when the whole chain was last checked, last id, its hash)
         # What the environment says, shown until an administrator saves a value.
-        self._mailbox_defaults = mailbox_defaults or {"default_underwriting_email": "", "default_claims_email": "", "securities_email": ""}
+        self._mailbox_defaults = mailbox_defaults or {"default_underwriting_email": "", "default_claims_email": "", "securities_email": "",
+                                                      "errors_email": ""}
 
     # ------------------------------------------------------------------ catalogue of what can be granted
     @staticmethod

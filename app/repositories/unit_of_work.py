@@ -19,6 +19,7 @@ from app.repositories.deductions import DeductionRepository
 from app.repositories.dependents import DependentRepository
 from app.repositories.directory_runs import DirectoryRunRepository
 from app.repositories.employments import EmploymentRepository
+from app.repositories.error_reports import ErrorReportRepository
 from app.repositories.idempotency import IdempotencyRepository
 from app.repositories.otp import OtpRepository
 from app.repositories.outbox import OutboxRepository
@@ -57,6 +58,7 @@ class UnitOfWork:
         self.settings, self.dashboard, self.policy_history = SettingsRepository(c), DashboardRepository(c), PolicyHistoryRepository(c)
         self.sign_in_rules = SignInRuleRepository(c)
         self.payroll_schedule = PayrollScheduleRepository(c)
+        self.error_reports = ErrorReportRepository(c)
         return self
 
     def __exit__(self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:

@@ -84,6 +84,7 @@ class Settings:
     smtp_password: str
     smtp_from: str
     underwriting_email: str   # where new-request and renewal alerts go; empty switches them off
+    errors_email: str         # told once about each new fault until an administrator saves one in the portal; empty = off
     securities_email: str     # where securities-account alerts go until an administrator saves one in the portal; empty = off
     claims_email: str         # where submitted-claim alerts go; empty switches them off
     rate_limit_per_ip: int         # requests a minute from one address that carry no valid session
@@ -147,6 +148,7 @@ class Settings:
             underwriting_email=_mailbox(env, "UNDERWRITING_EMAIL"),
             claims_email=_mailbox(env, "CLAIMS_EMAIL"),
             securities_email=_mailbox(env, "SECURITIES_EMAIL"),
+            errors_email=_mailbox(env, "ERRORS_EMAIL"),
             rate_limit_per_ip=_int(env, "RATE_LIMIT_PER_IP", 2000, 10, 1_000_000),
             rate_limit_per_user=_int(env, "RATE_LIMIT_PER_USER", 600, 10, 100_000),
             auth_rate_limit_per_ip=_int(env, "AUTH_RATE_LIMIT_PER_IP", 60, 5, 100_000),
