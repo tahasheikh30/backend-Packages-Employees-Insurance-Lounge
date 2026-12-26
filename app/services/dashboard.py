@@ -201,6 +201,6 @@ class DashboardService:
 
     def figures(self, actor: CurrentUser) -> dict[str, Any]:
         today = Today(self._clock.now())
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             held = (s for s in self._sections if actor.grant_for(s.permission) is not None)
             return json_object({"as_of": today.day, "sections": {s.name: s.figures(uow, actor, today) for s in held}})

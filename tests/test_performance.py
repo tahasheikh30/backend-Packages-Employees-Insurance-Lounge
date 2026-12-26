@@ -8,6 +8,7 @@ import pytest
 
 from app.domain.privileges import Preset
 from tests import factories as f
+from tests.conftest import as_owner
 from tests.env import Env
 
 
@@ -75,6 +76,7 @@ def test_a_second_view_only_checks_entries_added_since_the_first(env, monkeypatc
 
 
 def test_the_whole_chain_is_rechecked_after_the_interval_so_tampering_is_still_found(env, monkeypatch):
+    as_owner(env.conn)
     root = env.sign_in(env.staff("root", Preset.SUPER_ADMIN))
     starts = spy_on_verification(env, monkeypatch)
     assert read_audit(env, root)["chain_ok"] is True
@@ -96,6 +98,7 @@ def test_with_the_interval_set_to_zero_every_view_checks_everything(conn, monkey
 
 
 def test_a_bad_chain_is_reported_on_every_view_until_fixed(env):
+    as_owner(env.conn)
     root = env.sign_in(env.staff("root", Preset.SUPER_ADMIN))
     f.run(env.conn, "ALTER TABLE audit_log DISABLE TRIGGER audit_log_no_update")
     f.run(env.conn, "UPDATE audit_log SET action='nothing.happened' WHERE id=(SELECT min(id) FROM audit_log)")

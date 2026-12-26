@@ -23,6 +23,15 @@ from alembic.config import Config
 from tests import factories
 
 DEFAULT_URL = "postgresql://lounge:lounge@localhost:5433/lounge_test"
+APP_ROLE = "lounge_app_test"
+_APP_ROLE_SQL = f"""
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN CREATE ROLE {APP_ROLE} NOLOGIN; END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO {APP_ROLE};
+GRANT ALL ON ALL TABLES IN SCHEMA public TO {APP_ROLE};
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE};
+"""
 
 
 def get_test_database_url() -> str:
@@ -64,17 +73,31 @@ def db_url() -> str:
     cfg = Config("alembic.ini")
     cfg.set_main_option("sqlalchemy.url", url)
     command.upgrade(cfg, "head")
+    c = psycopg2.connect(url)
+    with c, c.cursor() as cur:
+        cur.execute(_APP_ROLE_SQL)
+    c.close()
     return url
 
 
 @pytest.fixture
 def conn(db_url: str) -> Iterator[psycopg2.extensions.connection]:
     c = psycopg2.connect(db_url)
+    # Row level security never binds a superuser, so the tests run as an ordinary role, as the app does in production.
+    with c.cursor() as cur:
+        cur.execute(f"SET ROLE {APP_ROLE}; SET app.access = 'all'")
+    c.commit()
     try:
         yield c
     finally:
         c.rollback()
         c.close()
+
+
+def as_owner(conn) -> None:
+    """Step out of the app's role: for what only the table owner may do, such as tampering or reading constraints."""
+    with conn.cursor() as cur:
+        cur.execute("RESET ROLE")
 
 
 @pytest.fixture

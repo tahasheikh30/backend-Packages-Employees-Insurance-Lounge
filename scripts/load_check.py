@@ -80,6 +80,8 @@ def main() -> int:
     c = build_container(s)
     conn = psycopg2.connect(s.database_url)
     conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("SET app.access = 'all'")          # seeding writes every account's rows: see migration 0031
     a, _b, ids = seed(conn, c, prefix="ld")
     h = {k: {"Authorization": f"Bearer {token_for(c, v[0] if isinstance(v, tuple) else v)}"} for k, v in ids.items()}
     scenarios = [

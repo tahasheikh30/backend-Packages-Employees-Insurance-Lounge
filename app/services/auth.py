@@ -49,7 +49,7 @@ class AuthService:
 
         The password check is slow on purpose (about a quarter of a second), so no database connection is held during it: a
         morning rush of sign-ins must not take the connections everyone else needs."""
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             user = uow.users.find_for_login(identifier)
         if user is None or not self._may_sign_in(user):
             self._hasher.verify_decoy(password)
@@ -150,7 +150,7 @@ class AuthService:
             audit.record(uow, user_id, "auth.logout", entity_type="user", entity_id=user_id)
 
     def profile(self, user_id: UUID) -> dict[str, object]:
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             found = uow.users.with_preferences(user_id)
             if found is None:
                 raise Unauthorized("Invalid or expired session")
@@ -163,7 +163,7 @@ class AuthService:
                                    for p, g in sorted(grants.items(), key=lambda kv: kv[0].value)]}
 
     def preferences(self, user_id: UUID) -> dict[str, object]:
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             return merged(uow.users.preferences(user_id), {})
 
     def set_preferences(self, user_id: UUID, patch: dict[str, object]) -> dict[str, object]:
@@ -175,7 +175,7 @@ class AuthService:
     # ------------------------------------------------------------------ every request
     def authenticate(self, token: str) -> CurrentUser:
         claims = self._tokens.decode(token)
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             found = uow.users.for_session(claims.user_id)
             if found is None:
                 raise Unauthorized("Invalid or expired session")

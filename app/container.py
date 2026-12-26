@@ -11,7 +11,7 @@ from uuid import UUID
 from app.config import Settings
 from app.core.clock import SystemClock
 from app.core.crypto import BlindIndex, FieldCipher
-from app.core.database import Database, PooledDatabase
+from app.core.database import Database, PooledDatabase, bypasses_row_security
 from app.core.hasher import BcryptHasher
 from app.core.notifier import ConsoleNotifier, SmtpNotifier
 from app.core.saml import Saml
@@ -19,6 +19,7 @@ from app.core.spreadsheet import ExcelReader
 from app.core.successfactors import SuccessFactorsDirectory
 from app.core.tokens import JwtCodec
 from app.domain import application_documents
+from app.domain.errors import ConfigError
 from app.domain.otp import OtpPolicy
 from app.domain.ports import Clock, EmployeeDirectory, Notifier, PasswordHasher, SamlAuthority, SpreadsheetReader, TokenCodec
 from app.repositories.unit_of_work import UnitOfWork
@@ -88,6 +89,9 @@ def build_container(settings: Settings, *, db: Database | None = None, clock: Cl
                     directory: EmployeeDirectory | None = None, frontend_url: str = "https://localhost") -> Container:
     clock = clock or SystemClock()
     db = db or PooledDatabase(settings.database_url, 1, settings.db_pool_max, statement_timeout_ms=settings.db_statement_timeout_ms)
+    if settings.environment == "production" and bypasses_row_security(db):
+        raise ConfigError("DATABASE_URL logs in as a superuser or BYPASSRLS role, which switches row level security off. "
+                          "Use an ordinary role (see docs/GO_LIVE.md)")
     hasher = hasher or BcryptHasher(settings.bcrypt_rounds)
     tokens = JwtCodec(settings.jwt_secret, settings.session_hours, clock)
     cipher, blind = FieldCipher(settings.field_encryption_key), BlindIndex(settings.blind_index_key)

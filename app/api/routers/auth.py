@@ -8,7 +8,7 @@ from anyio import to_thread
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 
 from app.api import schemas as s
-from app.api.deps import container, current_user, require
+from app.api.deps import container, require, signed_in
 from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.privileges import Permission
@@ -76,7 +76,7 @@ def logout(user: CurrentUser = Depends(require(Permission.PROFILE_READ_OWN)), c:
 
 
 @router.get("/me")
-def me(user: CurrentUser = Depends(current_user), c: Container = Depends(container)) -> dict[str, object]:
+def me(user: CurrentUser = Depends(signed_in), c: Container = Depends(container)) -> dict[str, object]:
     user.require(Permission.PROFILE_READ_OWN)
     return c.auth.profile(user.id)
 

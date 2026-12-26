@@ -13,6 +13,7 @@ from app.container import Container
 from app.domain.access import CurrentUser
 from app.domain.errors import AppError, Forbidden, Unauthorized
 from app.domain.privileges import Permission
+from app.domain.row_access import RowAccess, bind
 
 # A user who must change a temporary password may only do these until they have.
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/auth/password/change", "/api/auth/logout", "/api/me"}
@@ -47,9 +48,15 @@ def current_user(request: Request, authorization: str | None = Header(default=No
     return user
 
 
+async def signed_in(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+    """The caller, with the database narrowed to what is theirs. It must be `async`: what a threaded dependency sets is lost."""
+    bind(RowAccess.for_user(user))
+    return user
+
+
 def require(permission: Permission) -> Callable[..., Awaitable[CurrentUser]]:
     """Route dependency: signed in AND holding the permission, checked before the body is parsed."""
-    async def dependency(user: CurrentUser = Depends(current_user)) -> CurrentUser:
+    async def dependency(user: CurrentUser = Depends(signed_in)) -> CurrentUser:
         user.require(permission)
         return user
     return dependency

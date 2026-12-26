@@ -19,6 +19,7 @@ from app.domain.passwords import generate_temporary_password
 from app.domain.ports import BlindIndexer, Clock, FieldEncryptor, PasswordHasher, SpreadsheetReader
 from app.domain.privileges import AccountKind, Permission
 from app.domain.records import Rows
+from app.domain.row_access import unrestricted
 from app.repositories.unit_of_work import UnitOfWork
 from app.services import audit
 
@@ -32,6 +33,11 @@ class RowRejected(Exception):
     def __init__(self, field: str, message: str) -> None:
         super().__init__(message)
         self.field, self.message = field, message
+
+# A person may work for two companies of the group: adding or removing one job has to see the others, or they would be added
+# twice, or lose their sign-in while still employed elsewhere. Row level security is lifted for these writes only, and each one
+# still checks the caller's right to the company.
+_group_wide = unrestricted()
 
 
 class EmployeeService:
@@ -52,7 +58,7 @@ class EmployeeService:
     def own(self, actor: CurrentUser) -> Rows:
         if actor.person_id is None:
             return []
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             rows = uow.employments.own(actor.person_id)
         for r in rows:
             r["profile"] = self._open_profile(r.pop("profile_enc", None))
@@ -79,6 +85,7 @@ class EmployeeService:
         return True
 
     # ------------------------------------------------------------------ single changes
+    @_group_wide
     def create(self, actor: CurrentUser, company_id: UUID, raw: Mapping[str, Any]) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         data = self._validated(raw)
@@ -95,6 +102,7 @@ class EmployeeService:
             assert row is not None
             return self._view(row)
 
+    @_group_wide
     def update(self, actor: CurrentUser, company_id: UUID, employment_id: UUID, fields: Mapping[str, Any]) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         with self._uow() as uow:
@@ -117,6 +125,7 @@ class EmployeeService:
             assert fresh is not None
             return self._view(fresh)
 
+    @_group_wide
     def deactivate(self, actor: CurrentUser, company_id: UUID, employment_id: UUID) -> dict[str, Any]:
         """Offboarding. If this was the person's last active employment, their sign-in is switched off at once."""
         actor.require(Permission.EMPLOYMENT_MANAGE)
@@ -134,6 +143,7 @@ class EmployeeService:
             return self._view(fresh)
 
     # ------------------------------------------------------------------ bulk upload
+    @_group_wide
     def upload(self, actor: CurrentUser, company_id: UUID, filename: str, content: bytes) -> dict[str, Any]:
         actor.require(Permission.EMPLOYMENT_MANAGE)
         rows = self._reader.read_rows(content)                      # raises ValidationFailed for unsafe files

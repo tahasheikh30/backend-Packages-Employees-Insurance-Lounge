@@ -7,11 +7,9 @@ import time
 
 import pytest
 
-from app.core.database import PooledDatabase
 from app.core.ratelimit import SlidingWindowLimiter
 from app.core.ttl_cache import CachedValue
 from app.domain.privileges import Preset
-from app.repositories.unit_of_work import UnitOfWork
 from tests import factories as f
 from tests.env import PASSWORD, Env
 
@@ -143,20 +141,3 @@ def test_the_limiter_forgets_idle_callers_first_when_it_is_full(monkeypatch):
     limiter.check("busy")
     limiter.check("new")                                                            # the fourth caller: the two idle ones go
     assert set(limiter._hits) == {"busy", "new"} and limiter.check("busy")[0] is False
-
-
-# ---------------------------------------------------------------- reading without a transaction
-def test_a_reading_unit_opens_no_transaction_and_leaves_the_connection_ready_for_writes(db_url):
-    db = PooledDatabase(db_url, 1, 1)
-    try:
-        with UnitOfWork(db).reading() as uow:
-            uow.users.any_staff_exists()
-            assert uow._conn.autocommit is True
-        with pytest.raises(RuntimeError), UnitOfWork(db) as uow:                      # the same connection, now in a transaction
-            assert uow._conn.autocommit is False
-            uow.companies.create("scale-rollback", "x")
-            raise RuntimeError
-        with UnitOfWork(db).reading() as uow:
-            assert not uow.companies._scalar("SELECT 1 FROM companies WHERE code='scale-rollback'")
-    finally:
-        db.close()

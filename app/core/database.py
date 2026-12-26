@@ -13,7 +13,7 @@ from app.domain.errors import ServiceBusy
 
 
 class Database(Protocol):
-    def acquire(self, *, read_only: bool = False) -> Any: ...
+    def acquire(self) -> Any: ...
     def commit(self, conn: Any) -> None: ...
     def rollback(self, conn: Any) -> None: ...
     def release(self, conn: Any) -> None: ...
@@ -67,15 +67,11 @@ class PooledDatabase:
                 conn.close()
             return False
 
-    def acquire(self, *, read_only: bool = False) -> Any:
-        """`read_only` is for a use case that only reads: each statement stands alone, which at our isolation level (read committed)
-        sees the same data, and it saves the BEGIN and COMMIT round trips. Those were half of what an ordinary page asked for."""
+    def acquire(self) -> Any:
         if not self._slots.acquire(timeout=self._timeout):
             raise ServiceBusy("The service is busy, please try again in a moment")
         try:
-            conn = self._take()
-            conn.autocommit = read_only
-            return conn
+            return self._take()
         except BaseException:
             self._slots.release()
             raise
@@ -115,6 +111,19 @@ class PooledDatabase:
                 self._idle.pop()[0].close()
 
 
+def bypasses_row_security(db: Database) -> bool:
+    """True for a superuser or BYPASSRLS role: PostgreSQL applies no row level security policy to either."""
+    conn = db.acquire()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            found = bool(cur.fetchone()[0])
+        db.commit(conn)
+        return found
+    finally:
+        db.release(conn)
+
+
 class SavepointDatabase:
     """Wraps ONE connection whose outer transaction the test rolls back. Each unit of work becomes
     a savepoint, so commit and rollback behave for real while tests stay isolated."""
@@ -124,7 +133,7 @@ class SavepointDatabase:
         self._n = 0
         self._stack: list[str] = []
 
-    def acquire(self, *, read_only: bool = False) -> Any:
+    def acquire(self) -> Any:
         self._n += 1
         name = f"uow_{self._n}"
         with self._conn.cursor() as cur:
@@ -136,6 +145,8 @@ class SavepointDatabase:
         name = self._stack.pop()
         with conn.cursor() as cur:
             cur.execute(f"RELEASE SAVEPOINT {name}")
+            # A real commit ends the caller's row access with the transaction. Here the test's transaction lives on.
+            cur.execute("SELECT set_config('app.access', 'all', true)")
 
     def rollback(self, conn: Any) -> None:
         name = self._stack.pop()

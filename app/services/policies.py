@@ -77,7 +77,7 @@ class PolicyService:
     def list(self, actor: CurrentUser) -> Rows:
         person = self._person(actor)
         scope = actor.own_scope()
-        with self._uow().reading() as uow:
+        with self._uow() as uow:
             policies = uow.policies.list_for_person(scope, person)
             members = uow.applications.members_of(scope, [p["application_id"] for p in policies])
         return [self._card(p, members.get(p["application_id"], [])) for p in policies]
